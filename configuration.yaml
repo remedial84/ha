@@ -49,10 +49,8 @@ notify:
   - name: allphones
     platform: group
     services:
-      - service: mobile_app_pixel_9_pro_fold
+      - service: mobile_app_mon_pixel_9_pro_fold
       - service: mobile_app_pixel_9_pro_xl
-      - service: mobile_app_yinlay
-      - service: mobile_app_yins_iphone
   - platform: discord
     token: !secret discord_tok
     name: twelve      
@@ -272,8 +270,6 @@ google_assistant:
       expose: false
     light.pantry_1:
       expose: false
-    light.hallway_light:
-      expose: false
     light.stair_bottom_lights:
       expose: false
     light.stair_bottom_1:
@@ -441,6 +437,18 @@ template:
         {% elif delta.days > 1 %}
           2
         {% endif %}
+    - name: "Car Charger Status"
+      unique_id: sensor.car_charger_status
+      state: >
+        {% if not is_state('binary_sensor.car_home', 'on') %}
+          away
+        {% elif is_state('switch.car_charger', 'on') and states('sensor.car_charger_current_consumption') | float(0) > 2000 %}
+          charging
+        {% elif is_state('switch.car_charger', 'on') and states('sensor.car_charger_current_consumption') | float(0) <= 2000 %}
+          connected
+        {% else %}
+          home
+        {% endif %}
   - switch:
     - unique_id: switch.popups_station
       turn_on:
@@ -504,3 +512,6 @@ template:
       default_entity_id: switch.plugged_station
       name: Plugged Station
       state: '{{ is_state(''binary_sensor.plugged_station_running'', ''on'') }}'
+
+shell_command:
+  create_person_ws: 'python3 /config/python_scripts/create_person_ws.py "{{ name }}" "{{ token }}" "{{ trackers }}"'

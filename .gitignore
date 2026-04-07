@@ -18,6 +18,7 @@ sabnzbd.conf
 
 # Folders to Ignore
 .cloud/
+.aarlo/
 backups/
 media/
 tts/

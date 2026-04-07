@@ -174,3 +174,10 @@ sensor.solaredge_exported_energy:
   unit_of_measurement: Wh
 sensor.solaredge_production_energy:
   unit_of_measurement: Wh
+
+sensor.car_charger_status:
+  templates:
+    icon_color: >
+      if (state === 'charging') return 'green';
+      if (state === 'connected') return 'red';
+      return 'grey';

@@ -973,7 +973,7 @@
                         "action": "none"
                       },
                       "entity": [
-                        "switch.car_charger"
+                        "light.storage"
                       ],
                       "image": "/local/maps/down/day/floorplan/light.storage.png?version=C7A78944276BFA9B67FF962B54185FD2",
                       "dark_mode_image": "/local/maps/down/night/floorplan/light.storage.png?version=FC248776D839C7197310B9D2551499D3",
@@ -1452,16 +1452,32 @@
                   }
                 },
                 {
-                  "entity": "switch.car_charger",
-                  "style": {
-                    "left": "84%",
-                    "top": "54%"
-                  },
-                  "type": "state-icon",
-                  "tap_action": {
-                    "action": "toggle"
-                  },
-                  "icon": "mdi:ev-station"
+                  "type": "conditional",
+                  "conditions": [
+                    {
+                      "entity": "input_boolean.car_home",
+                      "state": "on"
+                    }
+                  ],
+                  "elements": [
+                    {
+                      "entity": "sensor.car_charger_status",
+                      "style": {
+                        "left": "84%",
+                        "top": "54%"
+                      },
+                      "type": "state-icon",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "switch.toggle",
+                        "target": {
+                          "entity_id": "switch.car_charger"
+                        }
+                      },
+                      "icon": "mdi:ev-station"
+                    }
+                  ],
+                  "title": "Car"
                 }
               ],
               "image": "/local/maps/down/day/floorplan/base.png?version=48C3E6ECAA838CC205463C0DA47EB530",
@@ -1833,6 +1849,172 @@
                 "action": "toggle"
               },
               "entity": "input_boolean.party_mode"
+            }
+          ]
+        },
+        {
+          "title": "Who Is It?",
+          "icon": "mdi:account-question",
+          "path": "who-is-it",
+          "cards": [
+            {
+              "type": "vertical-stack",
+              "cards": [
+                {
+                  "type": "picture-entity",
+                  "entity": "camera.northwest",
+                  "camera_view": "live"
+                },
+                {
+                  "type": "entities",
+                  "entities": [
+                    {
+                      "entity": "input_select.visitor_name",
+                      "name": "Who is it?"
+                    }
+                  ]
+                },
+                {
+                  "type": "conditional",
+                  "conditions": [
+                    {
+                      "entity": "input_select.visitor_name",
+                      "state": "New Person..."
+                    }
+                  ],
+                  "card": {
+                    "type": "entities",
+                    "entities": [
+                      {
+                        "entity": "input_text.new_visitor_name",
+                        "name": "Enter new name"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "horizontal-stack",
+                  "cards": [
+                    {
+                      "type": "button",
+                      "name": "Arriving (Mark Home)",
+                      "icon": "mdi:home-import-outline",
+                      "tap_action": {
+                        "action": "perform-action",
+                        "perform_action": "script.mark_visitor_home",
+                        "data": {
+                          "location": "home"
+                        }
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "name": "Leaving (Mark Away)",
+                      "icon": "mdi:home-export-outline",
+                      "tap_action": {
+                        "action": "perform-action",
+                        "perform_action": "script.mark_visitor_home",
+                        "data": {
+                          "location": "not_home"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Easter Hunt",
+          "icon": "mdi:egg-easter",
+          "path": "easter-hunt",
+          "cards": [
+            {
+              "type": "vertical-stack",
+              "cards": [
+                {
+                  "type": "markdown",
+                  "content": "## 🥚 Easter egg hunt\n### Wes & Val — 2026\n"
+                },
+                {
+                  "type": "button",
+                  "name": "Easter Bunny welcome",
+                  "icon": "mdi:rabbit",
+                  "icon_height": "60px",
+                  "tap_action": {
+                    "action": "call-service",
+                    "service": "script.turn_on",
+                    "service_data": {
+                      "entity_id": "script.easter_welcome_from_easter_bunny"
+                    }
+                  },
+                  "card_mod": {
+                    "style": "ha-card {\n  background: #FAECE7;\n  border: 2px solid #D85A30;\n  color: #993C1D;\n}\n"
+                  }
+                },
+                {
+                  "type": "markdown",
+                  "content": "### Clue 7 — the jumping clue\n*Answer: 54 jumps*\n"
+                },
+                {
+                  "type": "horizontal-stack",
+                  "cards": [
+                    {
+                      "type": "button",
+                      "name": "That's right!",
+                      "icon": "mdi:check-circle",
+                      "icon_height": "40px",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.turn_on",
+                        "service_data": {
+                          "entity_id": "script.easter_clue_7_correct"
+                        }
+                      },
+                      "card_mod": {
+                        "style": "ha-card {\n  background: #EAF3DE;\n  border: 1px solid #639922;\n  color: #3B6D11;\n}\n"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "name": "Try again",
+                      "icon": "mdi:close-circle",
+                      "icon_height": "40px",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.turn_on",
+                        "service_data": {
+                          "entity_id": "script.easter_clue_7_wrong"
+                        }
+                      },
+                      "card_mod": {
+                        "style": "ha-card {\n  background: #FCEBEB;\n  border: 1px solid #E24B4A;\n  color: #A32D2D;\n}\n"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "markdown",
+                  "content": "---\n### 🏆 Final prize\n"
+                },
+                {
+                  "type": "button",
+                  "name": "Launch celebration!",
+                  "icon": "mdi:party-popper",
+                  "icon_height": "60px",
+                  "tap_action": {
+                    "action": "call-service",
+                    "service": "script.turn_on",
+                    "service_data": {
+                      "entity_id": "script.easter_prize_found"
+                    }
+                  },
+                  "card_mod": {
+                    "style": "ha-card {\n  background: #EEEDFE;\n  border: 2px solid #534AB7;\n  color: #3C3489;\n}\n"
+                  }
+                }
+              ]
             }
           ]
         }

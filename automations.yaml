@@ -18,7 +18,7 @@
   description: ''
   triggers:
   - entity_id:
-    - sensor.solaredge_m1_ac_power
+    - sensor.solaredge_i1_m1_ac_power
     for:
       hours: 0
       minutes: 5
@@ -36,8 +36,10 @@
       seconds: 0
       milliseconds: 500
   - data:
-      media_content_id: http://192.168.14.77:8123/local/sounds/power-overwhelming.wav
-      media_content_type: music
+      media:
+        media_content_id: http://192.168.14.77:8123/local/sounds/power-overwhelming.wav
+        media_content_type: music
+        metadata: {}
     action: media_player.play_media
     target:
       entity_id: media_player.mini_speakers
@@ -58,85 +60,49 @@
 - id: '1592369797333'
   alias: 'Household: Remind rubbish night — Shield playing after sunset'
   description: Notify me to take out the rubbish when watching TV on Wednesday Nights
-  trigger:
+  triggers:
   - entity_id:
     - media_player.shield
     from: idle
-    platform: state
     to: playing
-  condition:
+    trigger: state
+  conditions:
   - after: sunset
     condition: sun
   - condition: state
-    entity_id: sensor.garbage_collection
-    state: '1'
+    entity_id: sensor.garbage
+    state:
+    - '1'
   - condition: state
     entity_id: input_boolean.rubbishnotified
     state: 'off'
-  action:
+  actions:
   - data_template:
       cache: false
-      message: 'Rubbish {% if is_state(''sensor.recycling'', ''1'') %}  and recycling
+      message: 'Rubbish {% if is_state(''sensor.recycling'', ''1'') %} and recycling
         {% endif %} {% if is_state(''sensor.green_waste'', ''1'') %} and green waste
         {% endif %} night.
 
         '
     entity_id: media_player.mini_speakers
-    service: tts.google_translate_say
+    action: tts.google_cloud_say
   - data: {}
     entity_id: input_boolean.rubbishnotified
-    service: input_boolean.turn_on
+    action: input_boolean.turn_on
 - id: '1592372446183'
   alias: 'Household: Reset rubbish notified — Day after collection'
   description: ''
-  trigger:
+  triggers:
   - event: sunset
-    platform: sun
-  condition:
+    trigger: sun
+  conditions:
   - condition: state
-    entity_id: sensor.garbage_collection
-    state: '0'
-  action:
+    entity_id: sensor.garbage
+    state:
+    - '0'
+  actions:
   - entity_id: input_boolean.rubbishnotified
-    service: input_boolean.turn_off
-- id: '1593402323712'
-  alias: Stop Chris watching TV
-  description: Give Mon a button to stop the TV
-  trigger:
-  - entity_id: media_player.living_room_kodi
-    from: idle
-    platform: state
-    to: playing
-  condition:
-  - after: '9:00'
-    before: '17:00'
-    condition: time
-    weekday:
-    - mon
-    - tue
-    - wed
-    - thu
-    - fri
-  - condition: state
-    entity_id: person.chris
-    state: home
-  action:
-  - data_template:
-      data:
-        actions:
-        - action: stop tv
-          title: Stop Him!
-        - action: allow tv
-          title: Allow it, this time
-        image: https://remedial.synology.me:8124{{states.media_player.living_room_kodi.attributes.entity_picture}}
-        tag: stoptv
-      message: Chris is watching {% if states.media_player.living_room_kodi.attributes.media_content_type
-        == "tvshow" %} {{states.media_player.living_room_kodi.attributes.media_series_title}}
-        {% else %} {{states.media_player.living_room_kodi.attributes.media_title}}
-        {% endif %} during work hours. You might want to stop him.
-      title: Chris watching TV. What to do?
-    service: notify.mobile_app_mon_pixel_9_pro_fold
-  mode: single
+    action: input_boolean.turn_off
 - id: '1593511006745'
   alias: 'System: Set dark theme — Sunset'
   description: ''
@@ -163,48 +129,21 @@
 - id: '1594084251662'
   alias: 'Security: Play fire alarm music — Nest Protect triggered'
   description: ''
-  trigger:
+  triggers:
   - entity_id: binary_sensor.nest_protect_family_room_smoke_status
     from: 'off'
-    platform: state
+    trigger: state
   - entity_id: binary_sensor.nest_protect_hallway_smoke_status
     from: 'off'
-    platform: state
+    trigger: state
   - entity_id: binary_sensor.nest_protect_master_bedroom_smoke_status
     from: 'off'
-    platform: state
+    trigger: state
   - entity_id: binary_sensor.nest_protect_stairwell_smoke_status
     from: 'off'
-    platform: state
-  condition: []
-  action:
-  - data:
-      entity_id: media_player.mini_speakers
-      uri: spotify:track:3Cx4yrFaX8CeHwBMReOWXI
-      start_volume: 92
-    service: spotcast.start
-- id: '1594873492885'
-  alias: 'Household: Disable room selection — Rosey started'
-  description: ''
-  trigger:
-  - entity_id: vacuum.xiaomi_vacuum_cleaner
-    from: docked
-    platform: state
-  condition: []
-  action:
-  - data: {}
-    service: python_script.disable_rooms
-- id: '1594873558264'
-  alias: 'Household: Enable room selection — Rosey docked'
-  description: ''
-  trigger:
-  - entity_id: vacuum.xiaomi_vacuum_cleaner
-    platform: state
-    to: docked
-  condition: []
-  action:
-  - data: {}
-    service: python_script.enable_rooms
+    trigger: state
+  conditions: []
+  actions: []
 - id: '1598312344868'
   alias: 'Presence: Check things left on — Everyone left home'
   description: ''
@@ -397,57 +336,6 @@
       state: home
     service: python_script.set_state
   mode: single
-- id: '1600402235296'
-  alias: 'Presence: Announce arrival — Person home'
-  description: ''
-  triggers:
-  - entity_id:
-    - person.chris
-    - person.mon
-    - person.valerie
-    - person.yin_lay
-    - person.than_htay
-    - person.amanda
-    - person.andy
-    - person.angus
-    - person.bill
-    - person.brian
-    - person.cameron
-    - person.frances
-    - person.lauren
-    - person.madeleine
-    - person.sabrina
-    - person.wesley
-    - person.lisa
-    - person.jake
-    - person.kye
-    to:
-    - home
-    for:
-      hours: 0
-      minutes: 0
-      seconds: 0
-    trigger: state
-  conditions: []
-  actions:
-  - wait_for_trigger:
-    - type: opened
-      device_id: ae282a89bda2d7f09741743e193d96b0
-      entity_id: a0b3c78a1ea01bb30572e733eb5f69fa
-      domain: binary_sensor
-      trigger: device
-    timeout:
-      hours: 0
-      minutes: 30
-      seconds: 0
-      milliseconds: 0
-    continue_on_timeout: false
-  - data:
-      direction: home
-      person: '{{ trigger.entity_id }}'
-    action: script.presence_announce_arrival_or_departure
-  mode: queued
-  max: 10
 - id: AnyoneLeavesHome
   alias: 'Presence: Announce departure — Person left home'
   description: ''
@@ -478,48 +366,21 @@
       minutes: 1
       seconds: 0
     trigger: state
+  - trigger: event
+    event_type: person_presence_changed
+    event_data:
+      direction: not_home
   conditions: []
   actions:
+  - variables:
+      departed_person: "{% if trigger.platform == 'event' %}\n  {{ trigger.event.data.person
+        }}\n{% else %}\n  {{ trigger.entity_id }}\n{% endif %}\n"
   - action: script.presence_announce_arrival_or_departure
     data:
       direction: away
-      person: '{{ trigger.entity_id }}'
+      person: '{{ departed_person }}'
   mode: queued
   max: 10
-- id: '1601445013769'
-  alias: 'Spotify: Listening'
-  description: ''
-  trigger:
-  - platform: state
-    entity_id: media_player.spotify_remedial84
-    to: playing
-  condition: []
-  action:
-  - service: notify.twelve
-    data:
-      message: Its Music Time. Remedial is listening to {{ state_attr("media_player.spotify_remedial84",
-        "media_playlist") }} on {{ state_attr("media_player.spotify_remedial84", "source")
-        }}. https://remedial.synology.me:8124{{states.media_player.spotify_remedial84.attributes.entity_picture}}
-      target:
-      - '753490873274204211'
-      data:
-        images:
-        - https://remedial.synology.me:8124{{states.media_player.spotify_remedial84.attributes.entity_picture}}
-  mode: single
-- id: '1607404112738'
-  alias: 'Energy: Turn off car charger — Solar insufficient'
-  description: ''
-  trigger:
-  - platform: numeric_state
-    entity_id: sensor.solaredge_grid_power
-    above: '-1'
-  condition: []
-  action:
-  - type: turn_off
-    device_id: 50bcb8619bd2b2fd3da18d5d81968273
-    entity_id: switch.charger
-    domain: switch
-  mode: single
 - id: '1610769189916'
   alias: 'Household: Turn on pump — Irrigation running'
   description: ''
@@ -601,47 +462,6 @@
       illuminance_cutoff: input_number.bright_enough
       no_motion_wait: input_number.lights_off
       blocker_entity: input_boolean.motion_sensors
-- id: '1637036213791'
-  alias: 'Security: Announce mail — Mailbox motion'
-  description: Do something wwhen mail arrives
-  trigger:
-  - platform: state
-    entity_id: binary_sensor.mailbox_motion
-    from: 'off'
-    to: 'on'
-  condition:
-  - condition: state
-    entity_id: input_boolean.mail
-    state: 'off'
-  action:
-  - data:
-      media_content_id: http://192.168.14.130:8123/local/sounds/mail.wav
-      media_content_type: music
-    service: media_player.play_media
-    target:
-      entity_id: media_player.mini_speakers
-  - service: notify.allphones
-    data:
-      title: Mail
-      message: You've got mail!
-  - service: input_boolean.turn_on
-    target:
-      entity_id: input_boolean.mail
-  - wait_for_trigger:
-    - platform: state
-      entity_id: binary_sensor.mailbox_motion
-      from: 'off'
-      to: 'on'
-    continue_on_timeout: false
-  - wait_for_trigger:
-    - platform: numeric_state
-      entity_id: sensor.mailbox_light_level
-      above: '30'
-    continue_on_timeout: false
-  - service: input_boolean.turn_off
-    target:
-      entity_id: input_boolean.mail
-  mode: single
 - id: '1637301494537'
   alias: 'Lighting: Storage on — Motion detected'
   description: ''
@@ -656,11 +476,11 @@
   description: ''
   triggers:
   - entity_id:
-    - sensor.ble_stabilized_weight_5ccad37be54d
+    - sensor.mi_body_composition_scale_e54d_weight
     trigger: state
   conditions:
   - condition: numeric_state
-    entity_id: sensor.ble_weight
+    entity_id: sensor.mi_body_composition_scale_e54d_weight
     above: 40
     below: 60
   actions:
@@ -675,11 +495,11 @@
   description: ''
   triggers:
   - entity_id:
-    - sensor.ble_stabilized_weight_5ccad37be54d
+    - sensor.mi_body_composition_scale_e54d_weight
     trigger: state
   conditions:
   - condition: numeric_state
-    entity_id: sensor.ble_weight
+    entity_id: sensor.mi_body_composition_scale_e54d_weight
     above: 70
     below: 100
   actions:
@@ -801,22 +621,23 @@
 - id: '1675310756950'
   alias: 'Household: Notify dehumidifier full — Low consumption'
   description: ''
-  trigger:
-  - platform: numeric_state
-    entity_id: sensor.dehumidifier_current_consumption
+  triggers:
+  - entity_id:
+    - sensor.valerie_s_heater_current_consumption
     below: 10
-  condition:
+    trigger: numeric_state
+  conditions:
   - condition: state
     entity_id: switch.dehumidifier
     state: 'on'
-  action:
-  - service: notify.allphones
-    data:
+  actions:
+  - data:
       message: The dehumidifier water is probably full
-  - service: notify.google_assistant_sdk
-    data:
+    action: notify.allphones
+  - data:
       message: The dehumidifier water is probably full
       target: mini
+    action: notify.google_assistant_sdk
   mode: single
 - id: '1676428445706'
   alias: 'Media: Dim lights — TV playing after 8:30pm'
@@ -824,9 +645,9 @@
   triggers:
   - entity_id:
     - media_player.shield
-    - media_player.shield_3
     - media_player.plex_plex_for_android_tv_shield
-    to: playing
+    to:
+    - playing
     trigger: state
   conditions:
   - condition: state
@@ -898,22 +719,23 @@
 - id: '1676429151110'
   alias: 'Media: Brighten lights — TV paused after 8:30pm'
   description: ''
-  trigger:
-  - platform: state
-    entity_id:
+  triggers:
+  - entity_id:
     - media_player.shield
-    - media_player.shield_3
     - media_player.plex_plex_for_android_tv_shield
-    to: paused
-    from: playing
-  condition:
+    to:
+    - paused
+    from:
+    - playing
+    trigger: state
+  conditions:
   - condition: state
     entity_id: group.living_room_lights
     state: 'on'
   - condition: time
     after: '20:30:00'
     before: 05:00:00
-  action:
+  actions:
   - data: {}
     action: switch.turn_on
     target:
@@ -1126,7 +948,7 @@
       message: 'The front door has been left open. Stop the children and close it
         immediately. '
     action: notify.allphones
-  - action: tts.google_translate_say
+  - action: tts.google_cloud_say
     metadata: {}
     data:
       cache: false
@@ -1199,11 +1021,11 @@
   description: ''
   triggers:
   - entity_id:
-    - media_player.shield_3
     - media_player.shield
     - media_player.plex_plex_for_android_tv_shield
     - media_player.shield_2
-    to: playing
+    to:
+    - playing
     trigger: state
   conditions:
   - condition: time
@@ -2333,19 +2155,10 @@
       stop_actions: true
     target:
       entity_id:
-      - automation.announcement_anyone_arrives_home
-      - automation.announcement_anyone_leaves_home
-      - automation.washing_complete
-      - automation.new_autoannouncement_who_is_home_mation
-      - automation.dad_is_sad
-      - automation.mail_arrives
       - automation.rumpus_store_motion_lights
       - automation.pantry_light_on_motion
       - automation.front_steps_light_motion
       - automation.hallway_lights_on_motion
-      - automation.upstairs_light_on
-      - automation.notify_mon_when_theres_power
-      - automation.downstairs_light_on_movement
   - sequence:
     - metadata: {}
       data:
@@ -3051,10 +2864,11 @@
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - metadata: {}
+    - action: switch.turn_on
+      metadata: {}
       target:
-        entity_id: light.pond
-      action: light.turn_on
+        entity_id: switch.pond_lights
+      data: {}
     - delay:
         hours: 0
         minutes: 0
@@ -3103,58 +2917,43 @@
       stop_actions: true
     target:
       entity_id:
-      - automation.announcement_anyone_arrives_home
-      - automation.announcement_anyone_leaves_home
-      - automation.washing_complete
-      - automation.new_autoannouncement_who_is_home_mation
-      - automation.dad_is_sad
-      - automation.mail_arrives
       - automation.rumpus_store_motion_lights
       - automation.pantry_light_on_motion
       - automation.front_steps_light_motion
       - automation.hallway_lights_on_motion
-      - automation.upstairs_light_on
-      - automation.notify_mon_when_theres_power
-      - automation.downstairs_light_on_movement
   mode: single
 - id: '1765510254438'
-  alias: 'Security: Frigate alert Chris — Person detected'
-  description: ''
+  alias: 'Security: Frigate alert — Person arriving detected'
   use_blueprint:
     path: SgtBatten/Stable.yaml
     input:
       camera:
       - camera.northwest
       notify_device: ec6a6e337d275ec4318cb37b4f8a9792
-      base_url: https://ha.remedial.me
-      debug: true
-      tap_action: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
-        | lower | replace(''-'',''_'')}}?token={{state_attr( ''camera.'' ~ camera,
-        ''access_token'')}}'
-      button_1: Home Asisstant
-      url_1: /lovelace
-      attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
-- id: '1765512720046'
-  alias: 'Security: Frigate alert Mon — Person detected'
-  description: ''
-  use_blueprint:
-    path: SgtBatten/Stable.yaml
-    input:
-      camera:
-      - camera.northwest
-      notify_device: 594a3018ba339ef4cac5e3d364059b12
+      notify_group: allphones
       base_url: https://ha.remedial.me
       debug: false
-      tap_action: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
-        | lower | replace(''-'',''_'')}}?token={{state_attr( ''camera.'' ~ camera,
-        ''access_token'')}}'
-      button_1: View Stream
-      url_1: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
-        | lower | replace(''-'',''_'')}}?token={{state_attr( ''camera.'' ~ camera,
-        ''access_token'')}}'
-      url_3: /lovelace
-      button_3: Home Assistant
+      labels:
+      - person
+      zone_filter: true
+      zone_multi: true
+      zone_order_enforced: true
+      zones:
+      - drive
+      - stairs
+      title: "\U0001F6B6‍♂️ Person Arriving"
       attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
+      attachment_2: '{{base_url}}/api/frigate{{client_id}}/notifications/{{review_id}}/review_preview.gif'
+      final_update: true
+      button_1: View Clip
+      url_1: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+      button_2: View Stream
+      url_2: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
+        | lower | replace(''-'',''_'')}}?token={{state_attr(''camera.'' ~ camera,
+        ''access_token'')}}'
+      button_3: Who is it?
+      url_3: /lovelace-things/who-is-it
+      tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
 - id: away_mode_everyone_left
   alias: 'Presence: Away mode — Everyone left home'
   description: 'When the last resident leaves: turn off lights and switches, close
@@ -3267,11 +3066,6 @@
         brightness_pct: 100
     - action: light.turn_on
       target:
-        entity_id: light.foyer
-      data:
-        brightness_pct: 80
-    - action: light.turn_on
-      target:
         entity_id:
         - light.living_room_downlight_1
         - light.living_room_downlight_2
@@ -3289,9 +3083,6 @@
         - cover.living_room_big_window
         - cover.office_window
         - cover.valerie_window
-    - action: scene.turn_on
-      target:
-        entity_id: scene.pre_away_climate
     - action: switch.turn_on
       target:
         entity_id:
@@ -3306,55 +3097,6 @@
   - action: input_boolean.turn_off
     target:
       entity_id: input_boolean.away_mode
-  mode: single
-- id: frigate_front_door_person
-  alias: 'Security: Announce person at front door — Frigate detection'
-  description: 'When Frigate detects a person at the front door zone, announce on
-    speakers and send a notification with snapshot. Acts as a doorbell substitute.
-
-    '
-  triggers:
-  - trigger: mqtt
-    topic: frigate/events
-    payload: new
-    value_template: '{{ value_json.type }}'
-  conditions:
-  - condition: template
-    value_template: "{{ trigger.payload_json.after.label == 'person'\n   and trigger.payload_json.after.entered_zones
-      | length > 0 }}\n"
-  - condition: state
-    entity_id: group.residents
-    state: home
-  - condition: template
-    value_template: '{{ (as_timestamp(now()) - as_timestamp(states.automation.security_announce_person_at_front_door_frigate_detection.attributes.last_triggered
-      | default(''1970-01-01''))) > 120 }}
-
-      '
-  actions:
-  - variables:
-      camera: '{{ trigger.payload_json.after.camera }}'
-      snapshot_url: https://ha.remedial.me/api/frigate/notifications/{{ trigger.payload_json.after.id
-        }}/snapshot.jpg
-  - parallel:
-    - action: script.household_announce_message
-      data:
-        message: Someone is at the front door.
-        entity_id: media_player.mini_speakers
-    - action: notify.mobile_app_pixel_9_pro_xl
-      data:
-        title: Front door
-        message: Someone is at the front door.
-        data:
-          image: '{{ snapshot_url }}'
-          url: https://ha.remedial.me/lovelace
-          tag: front_door
-    - action: notify.mobile_app_mon_pixel_9_pro_fold
-      data:
-        title: တံခါးရှေ့မှာ လူရှိနေပါတယ်
-        message: တံခါးရှေ့မှာ လူရှိနေပါတယ်
-        data:
-          image: '{{ snapshot_url }}'
-          tag: front_door
   mode: single
 - id: kids_bedtime_30min_warning
   alias: 'Valerie: Bedtime 30 minute warning — 8:00pm'
@@ -3422,7 +3164,7 @@
       - action: script.household_announce_message
         data:
           message: Wesley, 10 minutes. Brush your teeth.
-          entity_id: media_player.wesley_speaker
+          entity_id: media_player.mons_office_speaker
   mode: single
 - id: kids_bedtime_830pm
   alias: 'Valerie: Bedtime sequence — 8:30pm'
@@ -3458,13 +3200,6 @@
       entity_id: person.valerie
       state: home
     then:
-    - action: light.turn_on
-      target:
-        entity_id: light.valerie
-      data:
-        brightness_pct: 20
-        kelvin: 2700
-        transition: 30
     - action: media_player.volume_set
       target:
         entity_id: media_player.valerie_speaker
@@ -3479,21 +3214,344 @@
       entity_id: person.wesley
       state: home
     then:
-    - action: light.turn_on
-      target:
-        entity_id: light.wesley
-      data:
-        brightness_pct: 20
-        kelvin: 2700
-        transition: 30
     - action: media_player.volume_set
       target:
         entity_id:
         - media_player.mons_office_speaker
       data:
-        volume_level: 0.2
+        volume_level: 0.36
     - action: tts.google_cloud_say
       data:
-        entity_id: media_player.wesley_speaker
+        entity_id: media_player.mons_office_speaker
         message: Wesley, it's bedtime. Good night.
   mode: single
+- id: '1774434423352'
+  alias: 'System: Sync People to Visitor Dropdown'
+  description: ''
+  triggers:
+  - event: start
+    trigger: homeassistant
+  - event_type: call_service
+    event_data:
+      domain: person
+      service: reload
+    trigger: event
+  actions:
+  - action: input_select.set_options
+    target:
+      entity_id: input_select.visitor_name
+    data:
+      options: '{{ states.person | map(attribute=''name'') | sort | list + [''New
+        Person...''] }}
+
+        '
+  mode: single
+- id: '1774834769365'
+  alias: 'Security: Frigate alert — Vehicle detected'
+  description: ''
+  use_blueprint:
+    path: SgtBatten/Stable.yaml
+    input:
+      camera:
+      - camera.northwest
+      notify_device: ec6a6e337d275ec4318cb37b4f8a9792
+      notify_group: allphones
+      base_url: https://ha.remedial.me
+      debug: false
+      labels:
+      - car
+      zone_filter: true
+      zones:
+      - drive
+      title: "\U0001F697 Vehicle in the Driveway"
+      message: "{% if trigger.payload_json['after']['sub_label'] %}\n  Plate: {{ trigger.payload_json['after']['sub_label']
+        }}\n{% else %}\n  No plate detected\n{% endif %}"
+      attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
+      attachment_2: '{{base_url}}/api/frigate{{client_id}}/notifications/{{review_id}}/review_preview.gif'
+      final_update: true
+      button_1: View Clip
+      url_1: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+      button_2: View Stream
+      url_2: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
+        | lower | replace(''-'',''_'')}}?token={{state_attr(''camera.'' ~ camera,
+        ''access_token'')}}'
+      tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+- id: '1774836880852'
+  alias: 'Presence: Queue arrival'
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id:
+    - person.chris
+    - person.mon
+    - person.valerie
+    - person.yin_lay
+    - person.than_htay
+    - person.amanda
+    - person.andy
+    - person.angus
+    - person.bill
+    - person.brian
+    - person.cameron
+    - person.frances
+    - person.lauren
+    - person.madeleine
+    - person.sabrina
+    - person.wesley
+    - person.lisa
+    - person.jake
+    - person.kye
+    to: home
+  - trigger: event
+    event_type: person_presence_changed
+    event_data:
+      direction: home
+  conditions: []
+  actions:
+  - variables:
+      arrived: "{% if trigger.platform == 'event' %}\n  {{ trigger.event.data.person
+        }}\n{% else %}\n  {{ trigger.entity_id }}\n{% endif %}\n"
+      current_queue: '{{ states(''input_text.arrival_queue'') | from_json }}'
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.arrival_queue
+    data:
+      value: '{{ (current_queue + [arrived]) | unique | list | to_json }}'
+  mode: queued
+  max: 10
+- id: '1774836998676'
+  alias: 'Presence: Announce arrivals on door open'
+  description: ''
+  triggers:
+  - type: opened
+    device_id: ae282a89bda2d7f09741743e193d96b0
+    entity_id: a0b3c78a1ea01bb30572e733eb5f69fa
+    domain: binary_sensor
+    trigger: device
+  conditions:
+  - condition: template
+    value_template: '{{ states(''input_text.arrival_queue'') | from_json | count >
+      0 }}'
+  actions:
+  - data:
+      direction: home
+      queue: '{{ states(''input_text.arrival_queue'') | from_json }}'
+    action: script.presence_announce_arrival_or_departure
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.arrival_queue
+    data:
+      value: '[]'
+  mode: single
+- id: '1774837036840'
+  alias: 'Presence: Clear stale arrival queue'
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id: input_text.arrival_queue
+    not_to: '[]'
+    for:
+      minutes: 30
+  actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.arrival_queue
+    data:
+      value: '[]'
+  mode: single
+- id: '1774996033308'
+  alias: 'Presence: Queue departure'
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id:
+    - person.chris
+    - person.mon
+    - person.valerie
+    - person.yin_lay
+    - person.than_htay
+    - person.amanda
+    - person.andy
+    - person.angus
+    - person.bill
+    - person.brian
+    - person.cameron
+    - person.frances
+    - person.lauren
+    - person.madeleine
+    - person.sabrina
+    - person.wesley
+    - person.jake
+    - person.lisa
+    - person.kye
+    from: home
+    for:
+      minutes: 1
+  - trigger: event
+    event_type: person_presence_changed
+    event_data:
+      direction: not_home
+  conditions:
+  - condition: template
+    value_template: '{% set queue = states(''input_text.departure_queue'') | default(''[]'')
+      | from_json %} {% set entity = trigger.entity_id if trigger.platform == ''state''
+      else trigger.event.data.person %} {{ entity not in queue }}
+
+      '
+  actions:
+  - variables:
+      departed: "{% if trigger.platform == 'event' %}\n  {{ trigger.event.data.person
+        }}\n{% else %}\n  {{ trigger.entity_id }}\n{% endif %}\n"
+      current_queue: '{{ states(''input_text.departure_queue'') | default(''[]'')
+        | from_json }}'
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.departure_queue
+    data:
+      value: '{{ (current_queue + [departed]) | unique | list | to_json }}'
+  mode: queued
+  max: 10
+- id: '1774996080329'
+  alias: 'Presence: Announce departures'
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id: input_text.departure_queue
+    not_to: '[]'
+    for:
+      minutes: 1
+  conditions:
+  - condition: template
+    value_template: '{{ states(''input_text.departure_queue'') | default(''[]'') |
+      from_json | count > 0 }}
+
+      '
+  actions:
+  - variables:
+      queue: '{{ states(''input_text.departure_queue'') | default(''[]'') | from_json
+        }}'
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.departure_queue
+    data:
+      value: '[]'
+  - action: script.presence_announce_arrival_or_departure
+    data:
+      direction: away
+      queue: '{{ queue }}'
+  mode: single
+- id: '1774996107473'
+  alias: 'Presence: Clear stale departure queue'
+  description: ''
+  triggers:
+  - trigger: state
+    entity_id: input_text.departure_queue
+    not_to: '[]'
+    for:
+      minutes: 30
+  actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.departure_queue
+    data:
+      value: '[]'
+  mode: single
+- id: car_direction_detection
+  alias: 'Car: Detect arriving or leaving'
+  description: Uses Frigate zone sequence to determine car direction
+  triggers:
+  - trigger: mqtt
+    topic: frigate/events
+    value_template: '{{ value_json.type }}'
+    payload: end
+  conditions:
+  - condition: template
+    value_template: "{{ value_json.after.label == 'car' and\n   value_json.after.camera
+      == 'northwest' and\n   value_json.after.entered_zones | length >= 2 }}\n"
+  actions:
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ value_json.after.entered_zones[0] == ''drive'' }}
+
+          '
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.car_home
+    - conditions:
+      - condition: template
+        value_template: '{{ value_json.after.entered_zones[0] == ''stairs'' }}
+
+          '
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.car_home
+  mode: single
+- id: car_direction_detection
+  alias: 'Car: Detect arriving or leaving'
+  description: Uses Frigate zone sequence to determine car direction
+  triggers:
+  - trigger: mqtt
+    topic: frigate/events
+    value_template: '{{ value_json.type }}'
+    payload: end
+  conditions:
+  - condition: template
+    value_template: "{{ value_json.after.label == 'car' and\n   value_json.after.camera
+      == 'northwest' and\n   value_json.after.entered_zones | length >= 2 }}\n"
+  actions:
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: '{{ value_json.after.entered_zones[0] == ''drive'' }}
+
+          '
+      sequence:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.car_home
+    - conditions:
+      - condition: template
+        value_template: '{{ value_json.after.entered_zones[0] == ''stairs'' }}
+
+          '
+      sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.car_home
+  mode: single
+- id: '1775520095803'
+  alias: 'Security: Frigate alert — Person leaving detected'
+  description: ''
+  use_blueprint:
+    path: SgtBatten/Stable.yaml
+    input:
+      camera:
+      - camera.northwest
+      notify_device: ec6a6e337d275ec4318cb37b4f8a9792
+      notify_group: allphones
+      base_url: https://ha.remedial.me
+      debug: false
+      labels:
+      - person
+      zone_filter: true
+      zone_multi: true
+      zone_order_enforced: true
+      zones:
+      - stairs
+      - drive
+      title: "\U0001F44B Person Leaving"
+      attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
+      attachment_2: '{{base_url}}/api/frigate{{client_id}}/notifications/{{review_id}}/review_preview.gif'
+      final_update: true
+      button_1: View Clip
+      url_1: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+      button_2: View Stream
+      url_2: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
+        | lower | replace(''-'',''_'')}}?token={{state_attr(''camera.'' ~ camera,
+        ''access_token'')}}'
+      button_3: Who is it?
+      url_3: /lovelace-things/who-is-it
+      tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
