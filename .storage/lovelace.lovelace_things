@@ -3088,20 +3088,20 @@
             {
               "type": "custom:iso-room-card",
               "path": "/local/iso/office",
-              "asset_version": "1",
+              "asset_version": "2",
               "title": "Office",
               "lights": [
                 {
                   "entity": "light.office_1",
                   "layer": "light_office_1",
                   "anchor": "light.office_1",
-                  "name": "Office 1 (window end)"
+                  "name": "Office 1 (door end)"
                 },
                 {
                   "entity": "light.office_2",
                   "layer": "light_office_2",
                   "anchor": "light.office_2",
-                  "name": "Office 2 (door end)"
+                  "name": "Office 2 (window end)"
                 }
               ],
               "cover": {
@@ -3134,7 +3134,13 @@
               "climate": {
                 "entity": "climate.office",
                 "anchor": "climate.office"
-              }
+              },
+              "glints": [
+                {
+                  "layer": "robot_mask",
+                  "every": 8
+                }
+              ]
             }
           ]
         }

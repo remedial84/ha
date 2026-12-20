@@ -8,7 +8,7 @@
  *   power layers           additive glow when an entity is on (e.g. PC screens + RGB)
  * Clickable regions and anchors come from scene.json, written by the Blender build script.
  */
-const ISO_VERSION = "0.1.1";
+const ISO_VERSION = "0.1.2";
 
 const STYLE = `
   :host { display: block; }
@@ -50,6 +50,11 @@ const STYLE = `
     pointer-events: none; box-shadow: 0 0 8px currentColor; background: currentColor; transition: color .3s; }
   .title { position: absolute; left: 16px; top: 12px; color: #fff; font: 500 20px var(--ha-font-family-body, Roboto, sans-serif);
     text-shadow: 0 1px 4px rgba(0,0,0,.5); pointer-events: none; }
+  .glint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
+    -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+    background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.85) 50%, transparent 58%) no-repeat;
+    background-size: 300% 100%; animation: glint var(--every, 7s) ease-in-out infinite; }
+  @keyframes glint { 0%, 70% { background-position: 120% 0; } 100% { background-position: -20% 0; } }
   .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 8px 14px; border-radius: 16px;
     background: rgba(20,22,28,.9); color: #fff; font: 14px var(--ha-font-family-body, Roboto, sans-serif);
     opacity: 0; transition: opacity .3s; pointer-events: none; }
@@ -140,6 +145,15 @@ class IsoRoomCard extends HTMLElement {
     this._tints = {};
 
     this._buildHotspots();
+    for (const g of c.glints || []) {
+      const el = document.createElement("div");
+      el.className = "glint";
+      const url = `url("${this._url(`${g.layer}.${ext}`)}")`;
+      el.style.webkitMaskImage = url;
+      el.style.maskImage = url;
+      if (g.every) el.style.setProperty("--every", `${g.every}s`);
+      this._stage.insertBefore(el, this._svg);
+    }
     this.shadowRoot.querySelector(".loading").remove();
     this._cur = null;
     this._ready = true;
