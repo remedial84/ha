@@ -3114,7 +3114,8 @@
                   "name": "Office PC",
                   "layer": "pc_on",
                   "region": "pc",
-                  "entity": ""
+                  "entity": "switch.office_pc",
+                  "state_entity": "binary_sensor.office_pc_screens"
                 }
               ],
               "info": [

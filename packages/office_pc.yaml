@@ -1,0 +1,32 @@
+# Office PC (TALLCARD): state and control via HASS.Agent (MQTT) + Wake-on-LAN.
+#
+# HASS.Agent on the PC publishes sensors/buttons under the "TALLCARD" device; its entities go
+# unavailable when the PC sleeps or shuts down, which is what "on" is derived from here.
+# The PC is on Wi-Fi, so Wake-on-LAN generally works from sleep, not from a full shutdown.
+
+wake_on_lan:
+
+template:
+  - switch:
+      - name: "Office PC"
+        unique_id: office_pc_power
+        icon: mdi:desktop-tower-monitor
+        state: >
+          {{ states('sensor.tallcard_session_state') not in ['unavailable', 'unknown', 'none'] }}
+        turn_on:
+          - action: wake_on_lan.send_magic_packet
+            data:
+              mac: "60:FF:9E:B5:88:C0"
+        turn_off:
+          - action: button.press
+            target:
+              entity_id: button.tallcard_sleep
+
+  - binary_sensor:
+      - name: "Office PC screens"
+        unique_id: office_pc_screens
+        icon: mdi:monitor
+        device_class: power
+        state: >
+          {{ is_state('switch.office_pc', 'on')
+             and states('sensor.tallcard_monitor_power') | lower in ['poweron', 'on'] }}

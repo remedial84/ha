@@ -8,7 +8,7 @@
  *   power layers           additive glow when an entity is on (e.g. PC screens + RGB)
  * Clickable regions and anchors come from scene.json, written by the Blender build script.
  */
-const ISO_VERSION = "0.1.2";
+const ISO_VERSION = "0.1.3";
 
 const STYLE = `
   :host { display: block; }
@@ -327,7 +327,7 @@ class IsoRoomCard extends HTMLElement {
   _signature() {
     const c = this._config;
     const ids = [c.sun, c.cover && c.cover.entity, c.climate && c.climate.entity,
-      ...c.lights.map((l) => l.entity), ...c.power.map((p) => p.entity), ...c.info.map((i) => i.entity)];
+      ...c.lights.map((l) => l.entity), ...c.power.flatMap((p) => [p.entity, p.state_entity]), ...c.info.map((i) => i.entity)];
     return ids.filter(Boolean).map((id) => {
       const s = this._st(id);
       if (!s) return `${id}:none`;
@@ -350,7 +350,7 @@ class IsoRoomCard extends HTMLElement {
     }
     for (const p of c.power) {
       if (!p.layer) continue;
-      const s = this._st(p.entity);
+      const s = this._st(p.state_entity || p.entity);
       t.power[p.layer] = s && ["on", "home", "playing", "idle"].includes(s.state) ? 1 : 0;
     }
     if (c.cover) {

@@ -6,6 +6,7 @@ homeassistant:
     watchdog: !include packages/watchdog.yaml
     media_groups: !include packages/media_groups.yaml
     media_panel: !include packages/media_panel.yaml
+    office_pc: !include packages/office_pc.yaml
 # Configure a default setup of Home Assistant (frontend, api, etc)
 default_config:
 
