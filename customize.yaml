@@ -66,7 +66,7 @@ person.chris:
     - Remedial
     - Dad
   burmese_name: ခရစ်
- 
+  immich_name: Chris Woodbridge
 person.mon:
   nicknames:
     - Mon
@@ -76,30 +76,30 @@ person.mon:
     - M Cutie
     - MCube
   burmese_name: မွန်
- 
+  immich_name: Myat Mon
 person.valerie:
   nicknames:
     - Val
     - Valerina
+    - Valdermort
   burmese_name: ဗယ်လရီ
- 
+  immich_name: Valerie Woodbridge
 person.wesley:
   nicknames:
     - Wes
+    - Wesley Pesley Mac and Chesley
   burmese_name: ဝက်စ်လီ
- 
+  immich_name: Wesley  Woodbridge
 person.amanda:
   burmese_name: အမန်ဒါ
- 
+  immich_name: Amanda  Woodbridge
 person.angus:
   burmese_name: အန်းဂပ်စ်
- 
 person.andy:
   nicknames:
     - Andrew
     - Andrew Robert Wright
   burmese_name: အန်ဒီ
- 
 person.bill:
   nicknames:
     - William
@@ -108,64 +108,109 @@ person.bill:
     - Bilbo Baggins
     - Uncle Bill
   burmese_name: ဘစ်လ်
- 
+  immich_name: William  Woodbridge
 person.brian:
   nicknames:
     - Gee Pa
     - Paaaaaaaaaaaaaaa
     - Beautiful Man
   burmese_name: ဘရိုင်ယန်
- 
+  immich_name: Brian  Woodbridge
 person.cameron:
   burmese_name: ကင်မရွန်
- 
+  immich_name: Cameron Lamont
 person.frances:
   nicknames:
     - Granny Franny
     - Gee Ma
   burmese_name: ဖရန်စစ်
- 
+  immich_name: Frances  Woodbridge
 person.lauren:
   nicknames:
     - Lozza
   burmese_name: လော်ရင်
- 
+  immich_name: Lauren  Woodbridge
 person.madeleine:
   burmese_name: မက်ဒလင်
- 
+  immich_name: Madeliene Underwood
 person.sabrina:
   burmese_name: ဆာဘရီနာ
- 
 person.yin_lay:
   nicknames:
     - Jet Ja
   burmese_name: ရင်လေး
- 
+  immich_name:  Yin Lay
 person.than_htay:
   nicknames:
     - An Gong
   burmese_name: သန်းထေး
- 
+  immich_name: Than Htay
 person.lisa:
   nicknames:
     - Lease
     - Big Elle
     - Leasey Peasy
   burmese_name: လီဆာ
- 
+  immich_name: Lisa Woodbridge
 person.jake:
   nicknames:
     - Jake
   burmese_name: ဂျိတ်
- 
 person.kye:
   nicknames:
     - Kylie
     - Duffy
     - The Duffmeister
   burmese_name: ကိုင်
+person.alanna:
+  nicknames:
+  - Alanna
+  burmese_name: အလန်နာ
+  immich_name: Alanna Wright
+person.cadence:
+  nicknames:
+  - Cadence
+  - Cay Cay
+  burmese_name: ကေဒင့်စ်
+  immich_name: Cadence Leal
+person.grant:
+  nicknames:
+  - Grant
+  burmese_name: ဂရန့်
+person.james:
+  nicknames:
+  - James
+  burmese_name: ဂျိမ်းစ်
+  immich_name: James Robertson
+person.karen:
+  nicknames:
+  - Karen
+  burmese_name: ကယ်ရင်
+person.ken:
+  nicknames:
+  - Ken
+  burmese_name: ကင်
+  immich_name: Ken McHutcheon
+person.kevin:
+  nicknames:
+  - Kevin
+  burmese_name: ကေဗင်
+person.sadwaa:
+  nicknames:
+  - Sadwaa
+  burmese_name: စဒဝါ
+  immich_name: Ben Sadler
+person.melody:
+  nicknames:
+  - Melody
+  burmese_name: မလိုဒီ
+  immich_name: Melody Leal
+person.darcy:
+  nicknames:
+  - Darcy
+  burmese_name: ဒါစီ
+  immich_name: Darcy Underwood
 
-  
 
 # Power units of measure
 sensor.solaredge_consumption_energy:
@@ -177,7 +222,6 @@ sensor.solaredge_production_energy:
 
 sensor.car_charger_status:
   templates:
-    icon_color: >
-      if (state === 'charging') return 'green';
-      if (state === 'connected') return 'red';
-      return 'grey';
+    icon_color: |
+      if (state == 'charging') return 'green';
+      if (state == 'connected') return 'red';

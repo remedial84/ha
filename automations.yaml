@@ -144,19 +144,6 @@
     trigger: state
   conditions: []
   actions: []
-- id: '1598312344868'
-  alias: 'Presence: Check things left on — Everyone left home'
-  description: ''
-  triggers:
-  - entity_id: group.people
-    from: home
-    trigger: state
-  conditions: []
-  actions:
-  - action: script.household_check_things_left_on
-    data:
-      reason: Everyone left home
-  mode: single
 - id: '1598312516431'
   alias: 'Household: Turn all off — Mobile action'
   description: ''
@@ -261,126 +248,41 @@
 - id: '1598941225629'
   alias: 'Valerie: Set away — Parents left home'
   description: ''
-  trigger:
+  triggers:
   - entity_id: group.parents
     from: home
-    platform: state
     to: not_home
-  condition: []
-  action:
+    trigger: state
+  conditions: []
+  actions:
   - data:
       entity_id: person.valerie
       state: not_home
-    service: python_script.set_state
-  mode: single
-- id: '1598941476960'
-  alias: 'Valerie: Set child care — Parent at child care zone'
-  description: ''
-  trigger:
-  - entity_id: person.chris
-    event: enter
-    platform: zone
-    zone: zone.child_care
-  - entity_id: person.mon
-    event: enter
-    platform: zone
-    zone: zone.child_care
-  condition:
-  - after: 00:00:00
-    before: '12:00:00'
-    condition: time
-  action:
+    action: python_script.set_state
   - data:
-      entity_id: person.valerie
-      state: Child Care
-    service: python_script.set_state
-  mode: single
-- id: '1598941643810'
-  alias: 'Valerie: Set home — Parent left child care zone'
-  description: ''
-  trigger:
-  - entity_id: person.chris
-    event: leave
-    platform: zone
-    zone: zone.child_care
-  - entity_id: person.mon
-    event: leave
-    platform: zone
-    zone: zone.child_care
-  - entity_id: group.parents
-    from: not_home
-    platform: state
-    to: home
-  condition:
-  - after: '12:00:01'
-    before: '23:59:59'
-    condition: time
-  action:
-  - data:
-      entity_id: person.valerie
-      state: home
-    service: python_script.set_state
+      entity_id: person.wesley
+      state: not_home
+    action: python_script.set_state
   mode: single
 - id: '1598941769855'
   alias: 'Valerie: Set home — Parents returned'
   description: ''
-  trigger:
+  triggers:
   - entity_id: group.parents
     from: not_home
-    platform: state
     to: home
-  condition: []
-  action:
+    trigger: state
+  conditions: []
+  actions:
   - data:
       entity_id: person.valerie
       state: home
-    service: python_script.set_state
+    action: python_script.set_state
+  - data:
+      entity_id: person.wesley
+      state: home
+    action: python_script.set_state
   mode: single
-- id: AnyoneLeavesHome
-  alias: 'Presence: Announce departure — Person left home'
-  description: ''
-  triggers:
-  - entity_id:
-    - person.chris
-    - person.mon
-    - person.valerie
-    - person.yin_lay
-    - person.than_htay
-    - person.amanda
-    - person.andy
-    - person.angus
-    - person.bill
-    - person.brian
-    - person.cameron
-    - person.frances
-    - person.lauren
-    - person.madeleine
-    - person.sabrina
-    - person.wesley
-    - person.jake
-    - person.lisa
-    - person.kye
-    from: home
-    for:
-      hours: 0
-      minutes: 1
-      seconds: 0
-    trigger: state
-  - trigger: event
-    event_type: person_presence_changed
-    event_data:
-      direction: not_home
-  conditions: []
-  actions:
-  - variables:
-      departed_person: "{% if trigger.platform == 'event' %}\n  {{ trigger.event.data.person
-        }}\n{% else %}\n  {{ trigger.entity_id }}\n{% endif %}\n"
-  - action: script.presence_announce_arrival_or_departure
-    data:
-      direction: away
-      person: '{{ departed_person }}'
-  mode: queued
-  max: 10
 - id: '1610769189916'
   alias: 'Household: Turn on pump — Irrigation running'
   description: ''
@@ -646,6 +548,8 @@
   - entity_id:
     - media_player.shield
     - media_player.plex_plex_for_android_tv_shield
+    - media_player.shield_2
+    - media_player.living_room_plex_plex_for_android_tv_shield
     to:
     - playing
     trigger: state
@@ -1024,9 +928,9 @@
     - media_player.shield
     - media_player.plex_plex_for_android_tv_shield
     - media_player.shield_2
-    to:
-    - playing
     trigger: state
+    to:
+    - 'on'
   conditions:
   - condition: time
     after: 01:00:00
@@ -1041,301 +945,286 @@
       - media_player.whitefall
       device_id: 9f7b6666222730a2440a804416ad0f90
     action: media_player.turn_off
-  - metadata: {}
+  - action: tts.google_cloud_say
+    metadata: {}
     data:
-      cache: true
+      cache: false
       entity_id: media_player.living_room_speaker
-      message: Valerie. No TV until 7am. Go back to bed.
-    action: tts.google_translate_say
+      message: Valerie. No TV before 7am. Go back to bed.
   mode: single
 - id: '1722321004525'
   alias: 'Fun: Party lights sequence — Hallway button held'
   description: Starting from the hallway make all the lights go on one at a time
-  trigger:
+  triggers:
   - device_id: 9391e1ca8fe0c3819b221825079b6947
     domain: hue
-    platform: device
     type: long_press
     subtype: 1
     unique_id: d4534ace-a24c-4ffa-bae4-48f4805eefbb
-  condition: []
-  action:
-  - service: switch.turn_off
-    metadata: {}
+    trigger: device
+  conditions: []
+  actions:
+  - metadata: {}
     data: {}
     target:
       entity_id: switch.adaptive_lighting_downstairslights
+    action: switch.turn_off
   - sequence:
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_hallway_1
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_hallway_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_hallway_3
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_office_4
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_office_3
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_4
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_office_2
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_office_1
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_store_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_5
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_store_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_2
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_6
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_3
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_hallway_1
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_hallway_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_hallway_3
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_office_4
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_office_3
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_4
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_office_2
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_office_1
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_store_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_5
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_store_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_2
-    - service: light.turn_on
-      metadata: {}
+      action: light.turn_on
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_6
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_3
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
@@ -1345,361 +1234,346 @@
 - id: '1722401451595'
   alias: 'Fun: Party lights sequence — Office button held'
   description: Starting from the office make all the lights go on one at a time
-  trigger:
+  triggers:
   - device_id: dc0d2dd8523d9d5559d1dd89ec15df93
     domain: hue
-    platform: device
     type: long_press
     subtype: 1
     unique_id: 78f6a8dc-648e-421e-9b52-c4a817238811
-  condition: []
-  action:
-  - service: switch.turn_off
-    metadata: {}
+    trigger: device
+  conditions: []
+  actions:
+  - metadata: {}
     data: {}
     target:
       entity_id: switch.adaptive_lighting_downstairslights
+    action: switch.turn_off
   - sequence:
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_office_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_office_3
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_office_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_office_4
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_hallway_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_hallway_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.down_hallway_3
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_4
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_5
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_6
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_3
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_store_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         brightness_pct: 100
-        kelvin: 5420
       target:
         entity_id: light.rumpus_store_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_office_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_office_3
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_office_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_office_4
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_hallway_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_hallway_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.down_hallway_3
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_4
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_5
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_6
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_3
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_store_1
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
         seconds: 1
         milliseconds: 0
-    - service: light.turn_on
-      metadata: {}
+    - metadata: {}
       data:
         effect: prism
       target:
         entity_id: light.rumpus_store_2
+      action: light.turn_on
     - delay:
         hours: 0
         minutes: 0
@@ -1727,7 +1601,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.rumpus_3
       action: light.turn_on
@@ -1739,7 +1612,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.rumpus_6
       action: light.turn_on
@@ -1751,7 +1623,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.rumpus_2
       action: light.turn_on
@@ -1763,7 +1634,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.rumpus_5
       action: light.turn_on
@@ -1775,7 +1645,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.rumpus_1
       action: light.turn_on
@@ -1787,7 +1656,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.rumpus_4
       action: light.turn_on
@@ -1799,7 +1667,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.down_hallway_3
       action: light.turn_on
@@ -1811,7 +1678,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.down_hallway_2
       action: light.turn_on
@@ -1823,7 +1689,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.down_hallway_1
       action: light.turn_on
@@ -1835,7 +1700,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.down_office_4
       action: light.turn_on
@@ -1847,7 +1711,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.down_office_2
       action: light.turn_on
@@ -1859,7 +1722,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.down_office_3
       action: light.turn_on
@@ -1871,7 +1733,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.down_office_1
       action: light.turn_on
@@ -1883,7 +1744,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.rumpus_store_1
       action: light.turn_on
@@ -1895,7 +1755,6 @@
     - metadata: {}
       data:
         brightness_pct: 100
-        color_temp_kelvin: 5420
       target:
         entity_id: light.rumpus_store_2
       action: light.turn_on
@@ -2990,14 +2849,6 @@
         entity_id:
         - switch.pond_lights
         - switch.dehumidifier
-    - action: cover.close_cover
-      target:
-        entity_id:
-        - cover.family_room_window
-        - cover.living_room_small_window
-        - cover.living_room_big_window
-        - cover.office_window
-        - cover.valerie_window
     - action: climate.turn_off
       target:
         entity_id:
@@ -3019,10 +2870,10 @@
   - action: input_boolean.turn_on
     target:
       entity_id: input_boolean.away_mode
-  - action: notify.mobile_app_pixel_9_pro_xl
+  - action: notify.allphones
     data:
       title: Away mode active
-      message: Everyone has left. Lights off, shutters closed, Frigate armed.
+      message: Everyone has left. Lights off, Climate off, Frigate armed.
   mode: single
 - id: away_mode_someone_returned
   alias: 'Presence: Away mode — Someone returned home'
@@ -3037,21 +2888,6 @@
     - person.mon
     - person.valerie
     - person.wesley
-    - person.amanda
-    - person.angus
-    - person.andy
-    - person.bill
-    - person.brian
-    - person.cameron
-    - person.frances
-    - person.lauren
-    - person.madeleine
-    - person.sabrina
-    - person.yin_lay
-    - person.than_htay
-    - person.lisa
-    - person.jake
-    - person.kye
     to: home
   conditions:
   - condition: state
@@ -3059,30 +2895,6 @@
     state: 'on'
   actions:
   - parallel:
-    - action: light.turn_on
-      target:
-        entity_id: light.front_steps
-      data:
-        brightness_pct: 100
-    - action: light.turn_on
-      target:
-        entity_id:
-        - light.living_room_downlight_1
-        - light.living_room_downlight_2
-        - light.living_room_downlight_3
-        - light.living_room_downlight_4
-        - light.living_room_downlight_5
-        - light.living_room_downlight_6
-      data:
-        brightness_pct: 30
-    - action: cover.open_cover
-      target:
-        entity_id:
-        - cover.family_room_window
-        - cover.living_room_small_window
-        - cover.living_room_big_window
-        - cover.office_window
-        - cover.valerie_window
     - action: switch.turn_on
       target:
         entity_id:
@@ -3094,6 +2906,28 @@
     - action: switch.turn_off
       target:
         entity_id: switch.northwest_snapshots
+    - action: script.climate_apply_zone_targets
+      data:
+        reason: Someone returned home
+    - if:
+      - condition: numeric_state
+        entity_id: sensor.front_steps_2_illuminance
+        below: 200
+      then:
+      - parallel:
+        - action: light.turn_on
+          target:
+            entity_id: light.front_steps
+          data: {}
+        - action: light.turn_on
+          target:
+            entity_id:
+            - light.living_room_downlight_1
+            - light.living_room_downlight_2
+            - light.living_room_downlight_3
+            - light.living_room_downlight_4
+            - light.living_room_downlight_5
+            - light.living_room_downlight_6
   - action: input_boolean.turn_off
     target:
       entity_id: input_boolean.away_mode
@@ -3247,7 +3081,7 @@
         '
   mode: single
 - id: '1774834769365'
-  alias: 'Security: Frigate alert — Vehicle detected'
+  alias: 'Security: Frigate alert — Vehicle detected arriving'
   description: ''
   use_blueprint:
     path: SgtBatten/Stable.yaml
@@ -3261,11 +3095,15 @@
       labels:
       - car
       zone_filter: true
+      zone_multi: true
+      zone_order_enforced: true
       zones:
       - drive
-      title: "\U0001F697 Vehicle in the Driveway"
-      message: "{% if trigger.payload_json['after']['sub_label'] %}\n  Plate: {{ trigger.payload_json['after']['sub_label']
-        }}\n{% else %}\n  No plate detected\n{% endif %}"
+      - stairs
+      title: "\U0001F697\U0001F3E0 Vehicle Arriving"
+      message: "{% set plate = trigger.payload_json['after']['recognized_license_plate']
+        %}\n{% if plate %}\n  Plate: {{ plate[0] }} ({{ (plate[1] * 100) | round(0)
+        }}% confidence)\n{% endif %}"
       attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
       attachment_2: '{{base_url}}/api/frigate{{client_id}}/notifications/{{review_id}}/review_preview.gif'
       final_update: true
@@ -3275,6 +3113,8 @@
       url_2: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
         | lower | replace(''-'',''_'')}}?token={{state_attr(''camera.'' ~ camera,
         ''access_token'')}}'
+      button_3: Who is in it?
+      url_3: /lovelace-things/who-is-it
       tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
 - id: '1774836880852'
   alias: 'Presence: Queue arrival'
@@ -3286,21 +3126,6 @@
     - person.mon
     - person.valerie
     - person.yin_lay
-    - person.than_htay
-    - person.amanda
-    - person.andy
-    - person.angus
-    - person.bill
-    - person.brian
-    - person.cameron
-    - person.frances
-    - person.lauren
-    - person.madeleine
-    - person.sabrina
-    - person.wesley
-    - person.lisa
-    - person.jake
-    - person.kye
     to: home
   - trigger: event
     event_type: person_presence_changed
@@ -3361,7 +3186,7 @@
   mode: single
 - id: '1774996033308'
   alias: 'Presence: Queue departure'
-  description: ''
+  description: Adds to departure queue AND removes from arrival queue.
   triggers:
   - trigger: state
     entity_id:
@@ -3369,21 +3194,6 @@
     - person.mon
     - person.valerie
     - person.yin_lay
-    - person.than_htay
-    - person.amanda
-    - person.andy
-    - person.angus
-    - person.bill
-    - person.brian
-    - person.cameron
-    - person.frances
-    - person.lauren
-    - person.madeleine
-    - person.sabrina
-    - person.wesley
-    - person.jake
-    - person.lisa
-    - person.kye
     from: home
     for:
       minutes: 1
@@ -3391,24 +3201,27 @@
     event_type: person_presence_changed
     event_data:
       direction: not_home
-  conditions:
-  - condition: template
-    value_template: '{% set queue = states(''input_text.departure_queue'') | default(''[]'')
-      | from_json %} {% set entity = trigger.entity_id if trigger.platform == ''state''
-      else trigger.event.data.person %} {{ entity not in queue }}
-
-      '
   actions:
   - variables:
       departed: "{% if trigger.platform == 'event' %}\n  {{ trigger.event.data.person
         }}\n{% else %}\n  {{ trigger.entity_id }}\n{% endif %}\n"
-      current_queue: '{{ states(''input_text.departure_queue'') | default(''[]'')
-        | from_json }}'
   - action: input_text.set_value
     target:
       entity_id: input_text.departure_queue
     data:
-      value: '{{ (current_queue + [departed]) | unique | list | to_json }}'
+      value: '{% set queue = states(''input_text.departure_queue'') | default(''[]'')
+        | from_json %} {{ (queue + [departed]) | unique | list | to_json }}
+
+        '
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.arrival_queue
+    data:
+      value: '{% set queue = states(''input_text.arrival_queue'') | default(''[]'')
+        | from_json %} {{ (queue | reject(''equalto'', departed) | list) | to_json
+        }}
+
+        '
   mode: queued
   max: 10
 - id: '1774996080329'
@@ -3456,7 +3269,8 @@
     data:
       value: '[]'
   mode: single
-- id: car_direction_detection
+- &id001
+  id: car_direction_detection
   alias: 'Car: Detect arriving or leaving'
   description: Uses Frigate zone sequence to determine car direction
   triggers:
@@ -3466,13 +3280,15 @@
     payload: end
   conditions:
   - condition: template
-    value_template: "{{ value_json.after.label == 'car' and\n   value_json.after.camera
-      == 'northwest' and\n   value_json.after.entered_zones | length >= 2 }}\n"
+    value_template: "{{ trigger.payload_json.after.label == 'car' and\n   trigger.payload_json.after.camera
+      == 'northwest' and\n   trigger.payload_json.after.entered_zones | length >=
+      2 and\n   trigger.payload_json.after.top_score | float(0) > 0.7 }}\n"
   actions:
   - choose:
     - conditions:
       - condition: template
-        value_template: '{{ value_json.after.entered_zones[0] == ''drive'' }}
+        value_template: '{{ trigger.payload_json.after.entered_zones[0] == ''drive''
+          }}
 
           '
       sequence:
@@ -3481,7 +3297,8 @@
           entity_id: input_boolean.car_home
     - conditions:
       - condition: template
-        value_template: '{{ value_json.after.entered_zones[0] == ''stairs'' }}
+        value_template: '{{ trigger.payload_json.after.entered_zones[0] == ''stairs''
+          }}
 
           '
       sequence:
@@ -3489,39 +3306,7 @@
         target:
           entity_id: input_boolean.car_home
   mode: single
-- id: car_direction_detection
-  alias: 'Car: Detect arriving or leaving'
-  description: Uses Frigate zone sequence to determine car direction
-  triggers:
-  - trigger: mqtt
-    topic: frigate/events
-    value_template: '{{ value_json.type }}'
-    payload: end
-  conditions:
-  - condition: template
-    value_template: "{{ value_json.after.label == 'car' and\n   value_json.after.camera
-      == 'northwest' and\n   value_json.after.entered_zones | length >= 2 }}\n"
-  actions:
-  - choose:
-    - conditions:
-      - condition: template
-        value_template: '{{ value_json.after.entered_zones[0] == ''drive'' }}
-
-          '
-      sequence:
-      - action: input_boolean.turn_on
-        target:
-          entity_id: input_boolean.car_home
-    - conditions:
-      - condition: template
-        value_template: '{{ value_json.after.entered_zones[0] == ''stairs'' }}
-
-          '
-      sequence:
-      - action: input_boolean.turn_off
-        target:
-          entity_id: input_boolean.car_home
-  mode: single
+- *id001
 - id: '1775520095803'
   alias: 'Security: Frigate alert — Person leaving detected'
   description: ''
@@ -3555,3 +3340,943 @@
       button_3: Who is it?
       url_3: /lovelace-things/who-is-it
       tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+- id: car_charger_not_charging_alert
+  alias: 'Car: Alert if not charging'
+  description: Alert if car is home and charger is on but no current draw after 10
+    min
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.car_home
+    to: 'on'
+    for:
+      minutes: 10
+  - trigger: state
+    entity_id: switch.car_charger
+    to: 'on'
+    for:
+      minutes: 10
+  conditions:
+  - condition: state
+    entity_id: input_boolean.car_home
+    state: 'on'
+  - condition: state
+    entity_id: switch.car_charger
+    state: 'on'
+  - condition: numeric_state
+    entity_id: sensor.car_charger_current_consumption
+    below: 2000
+  - condition: time
+    after: 07:00:00
+    before: '22:30:00'
+  actions:
+  - action: tts.google_cloud_say
+    data:
+      entity_id: media_player.mini_speakers
+      message: The car is home and the charger is on, but the car doesn't appear to
+        be charging. You may have forgotten to plug it in.
+  - action: notify.allphones
+    data:
+      title: "\U0001F50C Car Not Charging"
+      message: Car is home and charger is on but no current draw after 10 minutes.
+        Forgot to plug in?
+  mode: single
+- id: '1775525826105'
+  alias: 'Security: Frigate alert — Vehicle detected leaving'
+  description: ''
+  use_blueprint:
+    path: SgtBatten/Stable.yaml
+    input:
+      camera:
+      - camera.northwest
+      notify_device: ec6a6e337d275ec4318cb37b4f8a9792
+      notify_group: allphones
+      base_url: https://ha.remedial.me
+      debug: false
+      labels:
+      - car
+      zone_filter: true
+      zone_multi: true
+      zone_order_enforced: true
+      zones:
+      - stairs
+      - drive
+      title: "\U0001F697\U0001F4A8 Vehicle Leaving"
+      message: "{% set plate = trigger.payload_json['after']['recognized_license_plate']
+        %}\n{% if plate %}\n  Plate: {{ plate[0] }} ({{ (plate[1] * 100) | round(0)
+        }}% confidence)\n{% endif %}"
+      attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
+      attachment_2: '{{base_url}}/api/frigate{{client_id}}/notifications/{{review_id}}/review_preview.gif'
+      final_update: true
+      button_1: View Clip
+      url_1: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+      button_2: View Stream
+      url_2: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
+        | lower | replace(''-'',''_'')}}?token={{state_attr(''camera.'' ~ camera,
+        ''access_token'')}}'
+      button_3: Who is in it?
+      url_3: /lovelace-things/who-is-it
+      tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+- id: '1775709137520'
+  alias: 'Office: Presence Indicator Enforcement'
+  description: Reactively forces light color or releases to Adaptive Lighting
+  triggers:
+  - entity_id:
+    - input_select.chris_work_status
+    - input_select.mon_work_status
+    trigger: state
+  - entity_id:
+    - light.hallway_1
+    - light.hallway_2
+    trigger: state
+  actions:
+  - choose:
+    - conditions:
+      - condition: template
+        value_template: "{{ (trigger.entity_id == 'input_select.chris_work_status'
+          and is_state('input_select.chris_work_status', 'Busy')) or\n   (trigger.entity_id
+          == 'light.hallway_2' and is_state('input_select.chris_work_status', 'Busy'))
+          }}\n"
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.hallway_2
+        data:
+          color_name: red
+          brightness_pct: 100
+    - conditions:
+      - condition: template
+        value_template: "{{ (trigger.entity_id == 'input_select.chris_work_status'
+          and is_state('input_select.chris_work_status', 'Safe')) or\n   (trigger.entity_id
+          == 'light.hallway_2' and is_state('input_select.chris_work_status', 'Safe'))
+          }}\n"
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.hallway_2
+        data:
+          color_name: green
+          brightness_pct: 100
+    - conditions:
+      - condition: template
+        value_template: "{{ (trigger.entity_id == 'input_select.mon_work_status' and
+          is_state('input_select.mon_work_status', 'Busy')) or\n   (trigger.entity_id
+          == 'light.hallway_1' and is_state('input_select.mon_work_status', 'Busy'))
+          }}\n"
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.hallway_1
+        data:
+          color_name: red
+          brightness_pct: 100
+    - conditions:
+      - condition: template
+        value_template: "{{ (trigger.entity_id == 'input_select.mon_work_status' and
+          is_state('input_select.mon_work_status', 'Safe')) or\n   (trigger.entity_id
+          == 'light.hallway_1' and is_state('input_select.mon_work_status', 'Safe'))
+          }}\n"
+      sequence:
+      - action: light.turn_on
+        target:
+          entity_id: light.hallway_1
+        data:
+          color_name: green
+          brightness_pct: 100
+    - conditions:
+      - condition: state
+        entity_id: input_select.chris_work_status
+        state: Free
+      sequence:
+      - action: adaptive_lighting.set_manual_control
+        data:
+          entity_id: switch.adaptive_lighting_mostlights
+          lights: light.hallway_2
+          manual_control: false
+      - action: adaptive_lighting.apply
+        data:
+          entity_id: switch.adaptive_lighting_mostlights
+          lights: light.hallway_2
+    - conditions:
+      - condition: state
+        entity_id: input_select.mon_work_status
+        state: Free
+      sequence:
+      - action: adaptive_lighting.set_manual_control
+        data:
+          entity_id: switch.adaptive_lighting_mostlights
+          lights: light.hallway_1
+          manual_control: false
+      - action: adaptive_lighting.apply
+        data:
+          entity_id: switch.adaptive_lighting_mostlights
+          lights: light.hallway_1
+  mode: parallel
+- id: '1775709215860'
+  alias: 'Office: Auto-Reset Safe State'
+  description: ''
+  triggers:
+  - entity_id:
+    - input_select.chris_work_status
+    - input_select.mon_work_status
+    to: Safe
+    for: 00:05:00
+    trigger: state
+  actions:
+  - action: input_select.select_option
+    target:
+      entity_id: '{{ trigger.entity_id }}'
+    data:
+      option: Free
+- id: climate_morning_warmup
+  alias: 'Climate: Morning warmup — 6:45am'
+  description: Start heating to reach target by 7am. Clears any stale natural shutdown
+    first.
+  triggers:
+  - trigger: time
+    at: 06:45:00
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.climate_windows_open
+    state: 'off'
+  actions:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.climate_nature_shutdown
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Morning warmup
+  mode: single
+- id: climate_day_mode
+  alias: 'Climate: Day mode — 7am'
+  description: Switch to day targets at 7am for anyone already home.
+  triggers:
+  - trigger: time
+    at: 07:00:00
+  conditions:
+  - condition: state
+    entity_id: group.residents
+    state: home
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  actions:
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Day mode start
+  mode: single
+- id: climate_presence_change
+  alias: 'Climate: Recalculate zones — presence change'
+  description: 'Re-applies zone targets when a resident arrives or leaves. Ensures
+    occupied rooms are heated/cooled, empty rooms drop to floor.
+
+    '
+  triggers:
+  - trigger: state
+    entity_id:
+    - person.chris
+    - person.mon
+    - person.valerie
+    - person.wesley
+    to:
+    - home
+    - not_home
+    for:
+      minutes: 2
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: time
+    after: 07:00:00
+    before: '23:00:00'
+  actions:
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Presence change — {{ trigger.to_state.attributes.friendly_name }} {{
+        trigger.to_state.state }}
+  mode: queued
+  max: 4
+- id: climate_night_mode_light
+  alias: 'Climate: Night mode — master bedroom light off'
+  description: Switch to overnight floor temps when master bedroom light goes off
+    after 9pm.
+  triggers:
+  - trigger: state
+    entity_id: light.master_bedroom
+    to: 'off'
+  conditions:
+  - condition: time
+    after: '21:00:00'
+    before: 03:00:00
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  actions:
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Bedtime — master bedroom light off
+  mode: single
+- id: climate_night_mode_backup
+  alias: 'Climate: Night mode backup — 11pm'
+  description: Fallback to overnight floors at 11pm even if bedroom light never changed.
+  triggers:
+  - trigger: time
+    at: '23:00:00'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  actions:
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Bedtime backup — 11pm
+  mode: single
+- id: climate_solar_boost_on
+  alias: 'Climate: Apply solar boost — surplus detected'
+  description: 'When solar exceeds threshold for 5 minutes, re-apply targets. The
+    template sensors already calculate the boosted target; this just triggers a recalculation.
+
+    '
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.solaredge_i1_m1_ac_power
+    above: input_number.climate_solar_threshold
+    for:
+      minutes: 5
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.climate_windows_open
+    state: 'off'
+  - condition: time
+    after: 07:00:00
+    before: '21:00:00'
+  actions:
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Solar boost activated
+  mode: single
+- id: climate_solar_boost_off
+  alias: 'Climate: Remove solar boost — solar insufficient'
+  description: When solar drops below threshold, return to base targets.
+  triggers:
+  - trigger: numeric_state
+    entity_id: sensor.solaredge_i1_m1_ac_power
+    below: input_number.climate_solar_threshold
+    for:
+      minutes: 5
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.climate_windows_open
+    state: 'off'
+  - condition: time
+    after: 07:00:00
+    before: '21:00:00'
+  actions:
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Solar boost deactivated
+  mode: single
+- id: climate_window_advisory
+  alias: 'Climate: Window advisory — outdoor temp better than target'
+  description: 'Notifies when outside is, or is forecast to be within the lead time,
+    better than what the climate system is working towards.
+
+    '
+  triggers:
+  - trigger: state
+    entity_id: sensor.climate_window_would_help
+    to: 'true'
+    for:
+      minutes: 10
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.climate_windows_open
+    state: 'off'
+  - condition: state
+    entity_id: group.residents
+    state: home
+  actions:
+  - variables:
+      outdoor: '{{ states(''sensor.evatt_temp'') | float(0) | round(1) }}'
+      soon: '{{ states(''sensor.climate_outdoor_temp_soon'') | float(outdoor) | round(1)
+        }}'
+      lead: '{{ states(''input_number.climate_window_lead_minutes'') | float(60) |
+        int }}'
+      target: '{{ states(''sensor.climate_heat_target'') if states(''sensor.climate_season'')
+        == ''Winter'' else states(''sensor.climate_cool_target'') }}'
+      message: Outside is {{ outdoor }}°C now, forecast about {{ soon }}°C in {{ lead
+        }} min (target {{ target }}°C). Open the windows and turn the climate off?
+  - action: notify.allphones
+    data:
+      title: "\U0001FA9F Open the windows?"
+      message: '{{ message }}'
+      data:
+        actions:
+        - action: climate_windows_opened
+          title: Yes, opening windows
+        - action: climate_ignore_window_advisory
+          title: No, keep climate running
+        tag: window_advisory
+  - action: script.household_announce_message
+    data:
+      message: '{{ message }}'
+      entity_id: media_player.mini_speakers
+  mode: single
+- id: climate_windows_opened_action
+  alias: 'Climate: Windows opened — turn off climate'
+  triggers:
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: climate_windows_opened
+  actions:
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.climate_windows_open
+  - action: notify.allphones
+    data:
+      message: clear_notification
+      data:
+        tag: window_advisory
+  - action: notify.allphones
+    data:
+      title: "\U0001FA9F Windows mode"
+      message: Climate off. Tap when you close the windows to restore heating/cooling.
+      data:
+        actions:
+        - action: climate_windows_closed
+          title: Closed windows — restore climate
+        tag: windows_open_reminder
+  mode: single
+- id: climate_windows_closed_action
+  alias: 'Climate: Windows closed — restore climate'
+  triggers:
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: climate_windows_closed
+  actions:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.climate_windows_open
+  - action: notify.allphones
+    data:
+      message: clear_notification
+      data:
+        tag: windows_open_reminder
+  mode: single
+- id: climate_home_soon
+  alias: 'Climate: Home soon — preheat on request'
+  description: Triggered by the "Home Soon" button in the no-one-home dashboard card.
+  triggers:
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: climate_home_soon
+  actions:
+  - action: script.climate_home_soon_preheat
+  mode: single
+- id: climate_natural_shutdown_check
+  alias: 'Climate: Natural shutdown check — every 30 min'
+  description: 'Periodically checks whether nature can handle heating so the system
+    can be turned off. Only runs in winter during day hours.
+
+    '
+  triggers:
+  - trigger: time_pattern
+    minutes: /30
+  conditions:
+  - condition: template
+    value_template: '{{ states(''sensor.climate_season'') == ''Winter'' }}'
+  - condition: template
+    value_template: '{{ states(''sensor.climate_period'') == ''day'' }}'
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: state
+    entity_id: group.residents
+    state: home
+  actions:
+  - action: script.climate_check_natural_shutdown
+  mode: single
+- id: climate_nature_shutdown_retrigger_outdoor
+  alias: 'Climate: Natural shutdown re-trigger — outdoor temp dropped'
+  description: 'Restores heating if outdoor temp drops more than 3 degrees below the
+    day target after a natural shutdown. numeric_state ''below'' does not accept templates
+    so the threshold check lives in conditions instead.
+
+    '
+  triggers:
+  - trigger: state
+    entity_id: sensor.evatt_temp
+    for:
+      minutes: 10
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_nature_shutdown
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: template
+    value_template: '{{ states(''sensor.climate_season'') == ''Winter'' }}'
+  - condition: template
+    value_template: '{{ states(''sensor.evatt_temp'') | float(99) < states(''input_number.climate_heat_target_day'')
+      | float(18) - 3 }}'
+  actions:
+  - action: input_boolean.turn_off
+    metadata: {}
+    target:
+      entity_id: input_boolean.climate_nature_shutdown
+    data: {}
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Nature shutdown re-trigger - outdoor temp dropped
+- id: climate_nature_shutdown_retrigger_zone
+  alias: 'Climate: Natural shutdown re-trigger — zone dropped below target'
+  description: 'Restores heating if any active zone drops more than 1°C below its
+    target after a natural shutdown.
+
+    '
+  triggers:
+  - trigger: template
+    value_template: "{% set heat_day    = states('sensor.climate_heat_target')              |
+      float(18) %} {% set heat_office = states('input_number.climate_heat_target_office')
+      | float(19) %} {% set chris_home  = is_state('person.chris',   'home') %} {%
+      set mon_home    = is_state('person.mon',     'home') %} {% set valerie_home=
+      is_state('person.valerie', 'home') %} {% set wesley_home = is_state('person.wesley',
+      \ 'home') %} {% set is_workday  = now().weekday() < 5 %} {% set drop = 1.0 %}
+      {% set living_cold   = state_attr('climate.living',  'current_temperature')
+      | float(99) < heat_day    - drop %} {% set kitchen_cold  = state_attr('climate.kitchen',
+      'current_temperature') | float(99) < heat_day    - drop %} {% set office_cold
+      \  = state_attr('climate.office',  'current_temperature') | float(99) < heat_office
+      - drop\n                       if (chris_home and is_workday) else false %}\n{%
+      set valerie_cold  = state_attr('climate.valerie', 'current_temperature') | float(99)
+      < heat_day    - drop\n                       if valerie_home else false %}\n{%
+      set wesley_cold   = state_attr('climate.wesley',  'current_temperature') | float(99)
+      < heat_day    - drop\n                       if (wesley_home or (mon_home and
+      is_workday)) else false %}\n{{ living_cold or kitchen_cold or office_cold or
+      valerie_cold or wesley_cold }}\n"
+    for:
+      minutes: 5
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_nature_shutdown
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: template
+    value_template: '{{ states(''sensor.climate_season'') == ''Winter'' }}'
+  actions:
+  - action: input_boolean.turn_off
+    metadata: {}
+    target:
+      entity_id: input_boolean.climate_nature_shutdown
+    data: {}
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Nature shutdown re-trigger — zone dropped below target
+- id: car_debug_logger
+  alias: 'Car: Log detection failures'
+  triggers:
+  - trigger: mqtt
+    topic: frigate/events
+    value_template: '{{ value_json.type }}'
+    payload: end
+  conditions:
+  - condition: template
+    value_template: "{{ trigger.payload_json.after.label == 'car' and\n   trigger.payload_json.after.camera
+      == 'northwest' }}\n"
+  actions:
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.car_last_detection_debug
+    data:
+      value: "Score: {{ trigger.payload_json.after.top_score | round(2) }} |  Zones:
+        {{ trigger.payload_json.after.entered_zones | join(' → ') }} |  Met threshold:
+        {{ \n  trigger.payload_json.after.top_score | float(0) > 0.7 and \n  trigger.payload_json.after.entered_zones
+        | length >= 2 \n}} |  {{ now().strftime('%d/%m %H:%M') }}\n"
+  mode: single
+- id: climate_floor_enforcement
+  alias: 'Climate: Floor enforcement — zone below floor temp'
+  description: 'Watches all zones. If any drops below its floor temperature while
+    off, turns it on at floor temp. Only acts when higgins_moon is already running
+    so away mode is not affected.
+
+    '
+  triggers:
+  - trigger: template
+    value_template: '{% set floor = states(''input_number.climate_heat_target_night'')
+      | float(15) %} {% set floor_kids = states(''input_number.climate_heat_target_night_kids'')
+      | float(16.5) %} {{ state_attr(''climate.living'',  ''current_temperature'')
+      | float(99) < floor or state_attr(''climate.kitchen'', ''current_temperature'')
+      | float(99) < floor or state_attr(''climate.office'',  ''current_temperature'')
+      | float(99) < floor or state_attr(''climate.valerie'', ''current_temperature'')
+      | float(99) < floor_kids or state_attr(''climate.wesley'',  ''current_temperature'')
+      | float(99) < floor_kids }}
+
+      '
+    for:
+      minutes: 5
+  conditions:
+  - condition: template
+    value_template: '{{ states(''sensor.climate_season'') == ''Winter'' }}'
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.climate_windows_open
+    state: 'off'
+  actions:
+  - variables:
+      floor: '{{ states(''input_number.climate_heat_target_night'') | float(15) }}'
+      floor_kids: '{{ states(''input_number.climate_heat_target_night_kids'') | float(16.5)
+        }}'
+  - action: climate.set_hvac_mode
+    target:
+      entity_id: climate.higgins_moon
+    data:
+      hvac_mode: heat
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.living'', ''current_temperature'')
+        | float(99) < floor and is_state(''climate.living'', ''off'') }}'
+    then:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.living
+      data:
+        hvac_mode: heat_cool
+    - action: climate.set_temperature
+      target:
+        entity_id: climate.living
+      data:
+        temperature: '{{ floor }}'
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.kitchen'', ''current_temperature'')
+        | float(99) < floor and is_state(''climate.kitchen'', ''off'') }}'
+    then:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.kitchen
+      data:
+        hvac_mode: heat_cool
+    - action: climate.set_temperature
+      target:
+        entity_id: climate.kitchen
+      data:
+        temperature: '{{ floor }}'
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.office'', ''current_temperature'')
+        | float(99) < floor and is_state(''climate.office'', ''off'') }}'
+    then:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.office
+      data:
+        hvac_mode: heat_cool
+    - action: climate.set_temperature
+      target:
+        entity_id: climate.office
+      data:
+        temperature: '{{ floor }}'
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.valerie'', ''current_temperature'')
+        | float(99) < floor_kids and is_state(''climate.valerie'', ''off'') }}'
+    then:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.valerie
+      data:
+        hvac_mode: heat_cool
+    - action: climate.set_temperature
+      target:
+        entity_id: climate.valerie
+      data:
+        temperature: '{{ floor_kids }}'
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.wesley'', ''current_temperature'')
+        | float(99) < floor_kids and is_state(''climate.wesley'', ''off'') }}'
+    then:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.wesley
+      data:
+        hvac_mode: heat_cool
+    - action: climate.set_temperature
+      target:
+        entity_id: climate.wesley
+      data:
+        temperature: '{{ floor_kids }}'
+  mode: single
+- id: climate_floor_recovery
+  alias: 'Climate: Floor recovery — zone back above floor temp'
+  description: 'After floor enforcement turns a zone on, turns it back off once it
+    recovers to floor + 0.5°C. Only acts on zones sitting at floor temp that are not
+    currently occupied.
+
+    '
+  triggers:
+  - trigger: template
+    value_template: '{% set floor = states(''input_number.climate_heat_target_night'')
+      | float(15) %} {% set floor_kids = states(''input_number.climate_heat_target_night_kids'')
+      | float(16.5) %} {{ (state_attr(''climate.living'',  ''current_temperature'')
+      | float(0) >= floor      + 0.5 and state_attr(''climate.living'',  ''temperature'')
+      == floor      and not is_state(''climate.living'',  ''off'')) or (state_attr(''climate.kitchen'',
+      ''current_temperature'') | float(0) >= floor      + 0.5 and state_attr(''climate.kitchen'',
+      ''temperature'') == floor      and not is_state(''climate.kitchen'', ''off''))
+      or (state_attr(''climate.office'',  ''current_temperature'') | float(0) >= floor      +
+      0.5 and state_attr(''climate.office'',  ''temperature'') == floor      and not
+      is_state(''climate.office'',  ''off'')) or (state_attr(''climate.valerie'',
+      ''current_temperature'') | float(0) >= floor_kids + 0.5 and state_attr(''climate.valerie'',
+      ''temperature'') == floor_kids and not is_state(''climate.valerie'', ''off''))
+      or (state_attr(''climate.wesley'',  ''current_temperature'') | float(0) >= floor_kids
+      + 0.5 and state_attr(''climate.wesley'',  ''temperature'') == floor_kids and
+      not is_state(''climate.wesley'',  ''off'')) }}
+
+      '
+    for:
+      minutes: 10
+  conditions:
+  - condition: template
+    value_template: '{{ states(''sensor.climate_season'') == ''Winter'' }}'
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  actions:
+  - variables:
+      floor: '{{ states(''input_number.climate_heat_target_night'') | float(15) }}'
+      floor_kids: '{{ states(''input_number.climate_heat_target_night_kids'') | float(16.5)
+        }}'
+      chris_home: '{{ is_state(''person.chris'',   ''home'') }}'
+      mon_home: '{{ is_state(''person.mon'',     ''home'') }}'
+      valerie_home: '{{ is_state(''person.valerie'', ''home'') }}'
+      wesley_home: '{{ is_state(''person.wesley'',  ''home'') }}'
+      is_workday: '{{ now().weekday() < 5 }}'
+      is_overnight: '{{ states(''sensor.climate_period'') == ''overnight'' }}'
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.living'', ''temperature'') == floor
+        and not is_state(''climate.living'', ''off'') and is_overnight }}'
+    then:
+    - action: climate.turn_off
+      target:
+        entity_id: climate.living
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.kitchen'', ''temperature'') == floor
+        and not is_state(''climate.kitchen'', ''off'') and is_overnight }}'
+    then:
+    - action: climate.turn_off
+      target:
+        entity_id: climate.kitchen
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.office'', ''temperature'') == floor
+        and not is_state(''climate.office'', ''off'') and not (chris_home and is_workday
+        and not is_overnight) }}'
+    then:
+    - action: climate.turn_off
+      target:
+        entity_id: climate.office
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.valerie'', ''temperature'') == floor_kids
+        and not is_state(''climate.valerie'', ''off'') and not (valerie_home and not
+        is_overnight) }}'
+    then:
+    - action: climate.turn_off
+      target:
+        entity_id: climate.valerie
+  - if:
+    - condition: template
+      value_template: '{{ state_attr(''climate.wesley'', ''temperature'') == floor_kids
+        and not is_state(''climate.wesley'', ''off'') and not ((wesley_home or (mon_home
+        and is_workday)) and not is_overnight) }}'
+    then:
+    - action: climate.turn_off
+      target:
+        entity_id: climate.wesley
+  mode: single
+- id: office_cover_glare_control
+  alias: 'Climate: Adjust office cover — Solar glare control'
+  description: 'Steps the office roller cover to block sun glare on Chris''s monitor.
+    Recalculates every 15 minutes on workdays. Only moves if target differs from current
+    position by more than 5%.
+
+    '
+  triggers:
+  - trigger: time_pattern
+    minutes: /15
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.workday_sensor
+    state: 'on'
+  - condition: time
+    after: 07:00:00
+    before: '19:00:00'
+  actions:
+  - variables:
+      target: '{{ states(''sensor.office_cover_target_position'') | int(100) }}'
+      current: '{{ state_attr(''cover.office_window'', ''current_position'') | int(100)
+        }}'
+      difference: '{{ (target - current) | abs }}'
+  - if:
+    - condition: template
+      value_template: '{{ difference > 5 }}'
+    then:
+    - action: cover.set_cover_position
+      target:
+        entity_id: cover.office_window
+      data:
+        position: '{{ target }}'
+  mode: single
+- id: office_cover_restore_end_of_day
+  alias: 'Climate: Open office cover — End of workday'
+  description: Fully opens the office cover at end of workday
+  triggers:
+  - trigger: time
+    at: '19:00:00'
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.workday_sensor
+    state: 'on'
+  actions:
+  - action: cover.set_cover_position
+    target:
+      entity_id: cover.office_window
+    data:
+      position: 100
+  mode: single
+- id: '1777950261059'
+  alias: 'System: Wait for mount before starting frigate'
+  description: ''
+  triggers:
+  - trigger: homeassistant
+    event: start
+  conditions: []
+  actions:
+  - delay:
+      hours: 0
+      minutes: 5
+      seconds: 0
+      milliseconds: 0
+  - action: hassio.addon_start
+    metadata: {}
+    data:
+      addon: ccab4aaf_frigate-fa
+  mode: single
+- id: climate_rumpus_heater_on
+  alias: 'Climate: Rumpus heater on — kids home daytime winter'
+  description: 'Turns the rumpus generic_thermostat to heat mode when Valerie or Wesley
+    is home during the day in winter. The thermostat handles the actual switch based
+    on sensor vs target temperature.
+
+    '
+  triggers:
+  - trigger: state
+    entity_id:
+    - person.valerie
+    - person.wesley
+    to: home
+  - trigger: time
+    at: 09:00:00
+  - trigger: state
+    entity_id: sensor.climate_season
+    to: Winter
+  conditions:
+  - condition: template
+    value_template: '{{ states(''sensor.climate_season'') == ''Winter'' }}'
+  - condition: template
+    value_template: '{{ states(''sensor.climate_period'') != ''overnight'' }}'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: person.valerie
+      state: home
+    - condition: state
+      entity_id: person.wesley
+      state: home
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  actions:
+  - action: climate.set_hvac_mode
+    target:
+      entity_id: climate.rumpus
+    data:
+      hvac_mode: heat
+  mode: single
+- id: climate_rumpus_heater_off
+  alias: 'Climate: Rumpus heater off — kids away, overnight, or summer'
+  description: 'Turns the rumpus heater off when kids leave, overnight starts, or
+    season switches to summer. Only acts if climate automation is enabled — if disabled,
+    nothing is automated in either direction.
+
+    '
+  triggers:
+  - trigger: state
+    entity_id:
+    - person.valerie
+    - person.wesley
+    from: home
+    for:
+      minutes: 5
+  - trigger: state
+    entity_id: sensor.climate_period
+    to: overnight
+  - trigger: time
+    at: '19:00:00'
+  - trigger: state
+    entity_id: sensor.climate_season
+    to: Summer
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  actions:
+  - action: climate.turn_off
+    target:
+      entity_id: climate.rumpus
+  mode: single
+- id: climate_windows_switch_changed
+  alias: 'Climate: Windows switch changed — apply immediately'
+  description: 'Runs the climate script the moment input_boolean.climate_windows_open
+    changes, whether it was flipped on the dashboard or by a notification button.
+
+    '
+  triggers:
+  - trigger: state
+    entity_id: input_boolean.climate_windows_open
+    to:
+    - 'on'
+    - 'off'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  actions:
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.climate_nature_shutdown
+  - action: script.climate_apply_zone_targets
+    data:
+      reason: Windows switch changed
+  mode: restart

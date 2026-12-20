@@ -1,0 +1,325 @@
+input_text:
+  tts_message:
+    name: Announcement message
+    max: 255
+    icon: mdi:microphone-message
+
+input_select:
+  tts_language:
+    name: Announcement language
+    options:
+      - English
+      - Burmese
+    icon: mdi:translate
+
+input_boolean:
+  speaker_living_room:
+    name: Living room
+    icon: mdi:speaker
+  speaker_deck:
+    name: Deck
+    icon: mdi:speaker
+  speaker_kitchen:
+    name: Kitchen
+    icon: mdi:speaker
+  speaker_office:
+    name: Office
+    icon: mdi:speaker
+  speaker_mons_office:
+    name: "Mon's office"
+    icon: mdi:speaker
+  speaker_master_bedroom:
+    name: Master bedroom
+    icon: mdi:speaker
+  speaker_rumpus:
+    name: Rumpus
+    icon: mdi:speaker
+  speaker_kitchenette:
+    name: Kitchenette
+    icon: mdi:speaker
+  speaker_valerie:
+    name: Valerie
+    icon: mdi:speaker
+  speaker_guest:
+    name: Guest
+    icon: mdi:speaker
+  speaker_shield:
+    name: Shield (TV)
+    icon: mdi:television-speaker
+
+script:
+  media_panel_tts:
+    alias: 'Media Panel: TTS to selected speakers'
+    sequence:
+      - variables:
+          msg: "{{ states('input_text.tts_message') }}"
+          lang: "{{ states('input_select.tts_language') }}"
+          targets: >
+            {% set map = {
+              'input_boolean.speaker_living_room': 'media_player.living_room_speaker',
+              'input_boolean.speaker_deck': 'media_player.deck_speaker',
+              'input_boolean.speaker_kitchen': 'media_player.kitchen_speaker',
+              'input_boolean.speaker_office': 'media_player.office_speaker',
+              'input_boolean.speaker_mons_office': 'media_player.mons_office_speaker',
+              'input_boolean.speaker_master_bedroom': 'media_player.master_bedroom_speaker',
+              'input_boolean.speaker_rumpus': 'media_player.rumpus_speaker',
+              'input_boolean.speaker_kitchenette': 'media_player.kitchenette_speaker',
+              'input_boolean.speaker_valerie': 'media_player.valerie_speaker',
+              'input_boolean.speaker_guest': 'media_player.guest_speaker',
+              'input_boolean.speaker_shield': 'media_player.shield'
+            } %}
+            {{ map.items()
+               | selectattr('0', 'in', states.input_boolean
+                 | selectattr('state', 'eq', 'on')
+                 | map(attribute='entity_id') | list)
+               | map(attribute='1') | list }}
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: script.household_announce_message
+              data:
+                message: "{{ msg }}"
+                entity_id: "{{ repeat.item }}"
+                language: >
+                  {{ 'my' if lang == 'Burmese' else 'en-AU' }}
+    mode: single
+    icon: mdi:bullhorn
+
+  media_panel_tts_ai:
+    alias: 'Media Panel: AI TTS to selected speakers'
+    sequence:
+      - variables:
+          msg: "{{ states('input_text.tts_message') }}"
+          targets: >
+            {% set map = {
+              'input_boolean.speaker_living_room': 'media_player.living_room_speaker',
+              'input_boolean.speaker_deck': 'media_player.deck_speaker',
+              'input_boolean.speaker_kitchen': 'media_player.kitchen_speaker',
+              'input_boolean.speaker_office': 'media_player.office_speaker',
+              'input_boolean.speaker_mons_office': 'media_player.mons_office_speaker',
+              'input_boolean.speaker_master_bedroom': 'media_player.master_bedroom_speaker',
+              'input_boolean.speaker_rumpus': 'media_player.rumpus_speaker',
+              'input_boolean.speaker_kitchenette': 'media_player.kitchenette_speaker',
+              'input_boolean.speaker_valerie': 'media_player.valerie_speaker',
+              'input_boolean.speaker_guest': 'media_player.guest_speaker',
+              'input_boolean.speaker_shield': 'media_player.shield'
+            } %}
+            {{ map.items()
+               | selectattr('0', 'in', states.input_boolean
+                 | selectattr('state', 'eq', 'on')
+                 | map(attribute='entity_id') | list)
+               | map(attribute='1') | list }}
+      - action: ai_task.generate_data
+        data:
+          task_name: Media panel announcement
+          instructions: >
+            Generate a witty, slightly sarcastic smart home announcement
+            for: "{{ msg }}". Under 30 words. Return ONLY valid JSON:
+            {"message": "the message"}
+        response_variable: ai_response
+      - variables:
+          final_msg: >
+            {% set raw = ai_response.data | default('') | trim
+               | regex_replace('```json', '') | regex_replace('```', '') | trim %}
+            {% if raw | length > 5 and '{' in raw %}
+              {% set parsed = raw | from_json %}
+              {{ parsed.message | default(msg) }}
+            {% else %}
+              {{ msg }}
+            {% endif %}
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: script.household_announce_message
+              data:
+                message: "{{ final_msg }}"
+                entity_id: "{{ repeat.item }}"
+    mode: single
+    icon: mdi:robot
+
+  media_panel_sound:
+    alias: 'Media Panel: Play sound on selected speakers'
+    fields:
+      sound_file:
+        description: Filename in /local/sounds/
+        required: true
+    sequence:
+      - variables:
+          targets: >
+            {% set map = {
+              'input_boolean.speaker_living_room': 'media_player.living_room_speaker',
+              'input_boolean.speaker_deck': 'media_player.deck_speaker',
+              'input_boolean.speaker_kitchen': 'media_player.kitchen_speaker',
+              'input_boolean.speaker_office': 'media_player.office_speaker',
+              'input_boolean.speaker_mons_office': 'media_player.mons_office_speaker',
+              'input_boolean.speaker_master_bedroom': 'media_player.master_bedroom_speaker',
+              'input_boolean.speaker_rumpus': 'media_player.rumpus_speaker',
+              'input_boolean.speaker_kitchenette': 'media_player.kitchenette_speaker',
+              'input_boolean.speaker_valerie': 'media_player.valerie_speaker',
+              'input_boolean.speaker_guest': 'media_player.guest_speaker',
+              'input_boolean.speaker_shield': 'media_player.shield'
+            } %}
+            {{ map.items()
+               | selectattr('0', 'in', states.input_boolean
+                 | selectattr('state', 'eq', 'on')
+                 | map(attribute='entity_id') | list)
+               | map(attribute='1') | list }}
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: media_player.play_media
+              data:
+                entity_id: "{{ repeat.item }}"
+                media_content_id: "http://192.168.14.77:8123/local/sounds/{{ sound_file }}"
+                media_content_type: music
+    mode: parallel
+    max: 10
+    icon: mdi:music-note
+
+  media_panel_plex:
+    alias: 'Media Panel: Play Plex on selected speakers'
+    fields:
+      content_id:
+        description: JSON content ID for Plex
+        required: true
+    sequence:
+      - variables:
+          targets: >
+            {% set map = {
+              'input_boolean.speaker_living_room': 'media_player.living_room_speaker',
+              'input_boolean.speaker_deck': 'media_player.deck_speaker',
+              'input_boolean.speaker_kitchen': 'media_player.kitchen_speaker',
+              'input_boolean.speaker_office': 'media_player.office_speaker',
+              'input_boolean.speaker_mons_office': 'media_player.mons_office_speaker',
+              'input_boolean.speaker_master_bedroom': 'media_player.master_bedroom_speaker',
+              'input_boolean.speaker_rumpus': 'media_player.rumpus_speaker',
+              'input_boolean.speaker_kitchenette': 'media_player.kitchenette_speaker',
+              'input_boolean.speaker_valerie': 'media_player.valerie_speaker',
+              'input_boolean.speaker_guest': 'media_player.guest_speaker',
+              'input_boolean.speaker_shield': 'media_player.shield'
+            } %}
+            {{ map.items()
+               | selectattr('0', 'in', states.input_boolean
+                 | selectattr('state', 'eq', 'on')
+                 | map(attribute='entity_id') | list)
+               | map(attribute='1') | list }}
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: media_player.play_media
+              data:
+                entity_id: "{{ repeat.item }}"
+                media_content_id: "{{ content_id }}"
+                media_content_type: music
+    mode: single
+    icon: mdi:plex
+
+  media_panel_volume:
+    alias: 'Media Panel: Set volume on selected speakers'
+    fields:
+      volume_level:
+        description: Volume 0.0 to 1.0
+        required: true
+    sequence:
+      - variables:
+          targets: >
+            {% set map = {
+              'input_boolean.speaker_living_room': 'media_player.living_room_speaker',
+              'input_boolean.speaker_deck': 'media_player.deck_speaker',
+              'input_boolean.speaker_kitchen': 'media_player.kitchen_speaker',
+              'input_boolean.speaker_office': 'media_player.office_speaker',
+              'input_boolean.speaker_mons_office': 'media_player.mons_office_speaker',
+              'input_boolean.speaker_master_bedroom': 'media_player.master_bedroom_speaker',
+              'input_boolean.speaker_rumpus': 'media_player.rumpus_speaker',
+              'input_boolean.speaker_kitchenette': 'media_player.kitchenette_speaker',
+              'input_boolean.speaker_valerie': 'media_player.valerie_speaker',
+              'input_boolean.speaker_guest': 'media_player.guest_speaker',
+              'input_boolean.speaker_shield': 'media_player.shield'
+            } %}
+            {{ map.items()
+               | selectattr('0', 'in', states.input_boolean
+                 | selectattr('state', 'eq', 'on')
+                 | map(attribute='entity_id') | list)
+               | map(attribute='1') | list }}
+      - repeat:
+          for_each: "{{ targets }}"
+          sequence:
+            - action: media_player.volume_set
+              data:
+                entity_id: "{{ repeat.item }}"
+                volume_level: "{{ volume_level }}"
+    mode: single
+    icon: mdi:volume-high
+
+  media_panel_select_group:
+    alias: 'Media Panel: Select speaker group'
+    fields:
+      group_name:
+        description: everywhere / social / rumpus / bedrooms
+        required: true
+    sequence:
+      - action: input_boolean.turn_off
+        target:
+          entity_id:
+            - input_boolean.speaker_living_room
+            - input_boolean.speaker_deck
+            - input_boolean.speaker_kitchen
+            - input_boolean.speaker_office
+            - input_boolean.speaker_mons_office
+            - input_boolean.speaker_master_bedroom
+            - input_boolean.speaker_rumpus
+            - input_boolean.speaker_kitchenette
+            - input_boolean.speaker_valerie
+            - input_boolean.speaker_guest
+            - input_boolean.speaker_shield
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: "{{ group_name == 'everywhere' }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id:
+                    - input_boolean.speaker_living_room
+                    - input_boolean.speaker_deck
+                    - input_boolean.speaker_kitchen
+                    - input_boolean.speaker_office
+                    - input_boolean.speaker_mons_office
+                    - input_boolean.speaker_master_bedroom
+                    - input_boolean.speaker_rumpus
+                    - input_boolean.speaker_kitchenette
+                    - input_boolean.speaker_valerie
+                    - input_boolean.speaker_guest
+          - conditions:
+              - condition: template
+                value_template: "{{ group_name == 'social' }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id:
+                    - input_boolean.speaker_living_room
+                    - input_boolean.speaker_deck
+                    - input_boolean.speaker_kitchen
+                    - input_boolean.speaker_office
+          - conditions:
+              - condition: template
+                value_template: "{{ group_name == 'rumpus' }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id:
+                    - input_boolean.speaker_rumpus
+                    - input_boolean.speaker_kitchenette
+          - conditions:
+              - condition: template
+                value_template: "{{ group_name == 'bedrooms' }}"
+            sequence:
+              - action: input_boolean.turn_on
+                target:
+                  entity_id:
+                    - input_boolean.speaker_master_bedroom
+                    - input_boolean.speaker_mons_office
+                    - input_boolean.speaker_valerie
+                    - input_boolean.speaker_guest
+    mode: single
+    icon: mdi:speaker-multiple

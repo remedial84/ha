@@ -2,8 +2,10 @@ homeassistant:
   customize: !include customize.yaml
   customize_glob: !include customize_glob.yaml
   customize_domain: !include customize_domain.yaml
-  packages: 
+  packages:
     watchdog: !include packages/watchdog.yaml
+    media_groups: !include packages/media_groups.yaml
+    media_panel: !include packages/media_panel.yaml
 # Configure a default setup of Home Assistant (frontend, api, etc)
 default_config:
 
@@ -53,7 +55,7 @@ notify:
       - service: mobile_app_pixel_9_pro_xl
   - platform: discord
     token: !secret discord_tok
-    name: twelve      
+    name: twelve
 
 google_assistant:
   project_id: home-assistance-279907
@@ -440,7 +442,7 @@ template:
     - name: "Car Charger Status"
       unique_id: sensor.car_charger_status
       state: >
-        {% if not is_state('binary_sensor.car_home', 'on') %}
+        {% if not is_state('input_boolean.car_home', 'on') %}
           away
         {% elif is_state('switch.car_charger', 'on') and states('sensor.car_charger_current_consumption') | float(0) > 2000 %}
           charging
@@ -449,6 +451,247 @@ template:
         {% else %}
           home
         {% endif %}
+    - name: "Stable State Snapshot"
+      unique_id: sensor.stable_state_snapshot
+      state: "{{ 'loaded' if states('sensor.stable_state_snapshot') != 'unavailable' else 'none' }}"
+      attributes:
+        data: >
+          {% if not is_state('sensor.stable_state_snapshot', 'unavailable') %}
+            {{ states('sensor.stable_state_snapshot') }}
+          {% endif %}
+    # ─────────────────────────────────────────────────────────────────────────────
+    # CLIMATE AUTOMATION — Template sensors
+    # Add these into the existing `template:` block in configuration.yaml
+    # under the `  - sensor:` list (same indentation as your existing sensors).
+    # ─────────────────────────────────────────────────────────────────────────────
+
+    # ── Season detection ──────────────────────────────────────────────────────
+    # "Winter" when outdoor avg drops below 18°C, "Summer" above 22°C,
+    # hysteresis band between prevents flip-flopping.
+    # Overridden by input_select.climate_season if not "Auto".
+    - name: "Climate Season"
+      unique_id: sensor_climate_season
+      icon: mdi:weather-partly-cloudy
+      state: >
+        {% set override = states('input_select.climate_season') %}
+        {% if override in ['Winter', 'Summer'] %}
+          {{ override }}
+        {% else %}
+          {% set outdoor = states('sensor.evatt_temp') | float(20) %}
+          {% if outdoor <= 18 %}
+            Winter
+          {% elif outdoor >= 22 %}
+            Summer
+          {% else %}
+            {{ states('sensor.climate_season') | default('Winter') }}
+          {% endif %}
+        {% endif %}
+
+    # ── Current time period ───────────────────────────────────────────────────
+    - name: "Climate Period"
+      unique_id: sensor_climate_period
+      icon: mdi:clock-outline
+      state: >
+        {% set h = now().hour %}
+        {% set m = now().minute %}
+        {% set mins = h * 60 + m %}
+        {% if mins >= 6*60+44 and mins < 7*60 %}
+          warmup
+        {% elif mins >= 7*60 and mins < 22*60 %}
+          day
+        {% else %}
+          overnight
+        {% endif %}
+
+    # ── Effective heating target (base + solar boost) ─────────────────────────
+    - name: "Climate Heat Target"
+      unique_id: sensor_climate_heat_target
+      unit_of_measurement: "°C"
+      icon: mdi:thermometer-chevron-up
+      state: >
+        {% set base = states('input_number.climate_heat_target_day') | float(18) %}
+        {% set max_boost = states('input_number.climate_solar_boost_heat_max') | float(22) %}
+        {% set threshold = states('input_number.climate_solar_threshold') | float(1500) %}
+        {% set solar = states('sensor.solaredge_i1_m1_ac_power') | float(0) %}
+        {% if solar >= threshold %}
+          {% set surplus = solar - threshold %}
+          {% set boost = [surplus / 500, max_boost - base] | min %}
+          {{ (base + boost) | round(1) }}
+        {% else %}
+          {{ base }}
+        {% endif %}
+
+    # ── Effective cooling target (base - solar boost) ─────────────────────────
+    - name: "Climate Cool Target"
+      unique_id: sensor_climate_cool_target
+      unit_of_measurement: "°C"
+      icon: mdi:thermometer-chevron-down
+      state: >
+        {% set base = states('input_number.climate_cool_target_day') | float(24) %}
+        {% set min_boost = states('input_number.climate_solar_boost_cool_min') | float(21) %}
+        {% set threshold = states('input_number.climate_solar_threshold') | float(1500) %}
+        {% set solar = states('sensor.solaredge_i1_m1_ac_power') | float(0) %}
+        {% if solar >= threshold %}
+          {% set surplus = solar - threshold %}
+          {% set reduction = [surplus / 500, base - min_boost] | min %}
+          {{ (base - reduction) | round(1) }}
+        {% else %}
+          {{ base }}
+        {% endif %}
+
+    # ── Window advisory ───────────────────────────────────────────────────────
+    # True when outdoor temp is meaningfully better than what we're targeting.
+    - name: "Climate Window Would Help"
+      unique_id: sensor_climate_window_would_help
+      icon: mdi:window-open-variant
+      state: >
+        {% set now_t = states('sensor.evatt_temp') | float(20) %}
+        {% set soon_t = states('sensor.climate_outdoor_temp_soon') | float(now_t) %}
+        {% set delta = states('input_number.climate_window_delta') | float(2) %}
+        {% set season = states('sensor.climate_season') %}
+        {% set windows_open = is_state('input_boolean.climate_windows_open', 'on') %}
+        {# Treat a missing or stale outdoor reading as "no advice" rather than
+           falling back to 20C, which would always say "open the windows" in summer #}
+        {% if windows_open or not has_value('sensor.evatt_temp')
+              or (now() - states.sensor.evatt_temp.last_reported).total_seconds() > 7200 %}
+          false
+        {% elif season == 'Winter' %}
+          {{ ([now_t, soon_t] | max) > states('sensor.climate_heat_target') | float(18) + delta }}
+        {% elif season == 'Summer' %}
+          {{ ([now_t, soon_t] | min) < states('sensor.climate_cool_target') | float(24) - delta }}
+        {% else %}
+          false
+        {% endif %}
+    - name: "Shield playing state"
+      unique_id: sensor.shield_playing_state
+      state: >
+        {% set shield = states('media_player.shield') %}
+        {% set tv = states('media_player.whitefall') %}
+        {% if shield == 'playing' %}
+          playing
+        {% elif tv == 'on' and shield in ['on', 'idle', 'paused'] %}
+          playing
+        {% elif shield == 'paused' %}
+          paused
+        {% elif shield in ['off', 'unavailable'] and tv == 'off' %}
+          off
+        {% else %}
+          idle
+        {% endif %}
+      attributes:
+        media_title: >
+          {% if states('media_player.shield') == 'playing' %}
+            {{ state_attr('media_player.shield', 'media_title') or 'Unknown title' }}
+          {% elif states('media_player.whitefall') == 'on' %}
+            TV on — app not reporting
+          {% else %}
+            Idle
+          {% endif %}
+        media_artist: >
+          {{ state_attr('media_player.shield', 'media_artist') or '' }}
+        app_name: >
+          {{ state_attr('media_player.shield', 'app_name') or '' }}
+    - name: "Office Cover Target Position"
+      unique_id: sensor.office_cover_target_position
+      unit_of_measurement: "%"
+      state: >
+        {% set azimuth = state_attr('sun.sun', 'azimuth') | float(0) %}
+        {% set altitude = state_attr('sun.sun', 'elevation') | float(0) %}
+        {% set lux = states('sensor.front_steps_2_illuminance') | int(0) %}
+
+        {% if altitude < 5 or altitude >= 50 %}
+          {{ 100 }}
+        {% else %}
+          {#
+            Lookup table: elevation -> [north, northwest, northeast] positions.
+            p_nw[8] and p_nw[15] dropped significantly (100->68, 83->72) based on
+            8 consistent late-afternoon calibration points showing the old table
+            was 15-23% too open in this zone.
+          #}
+          {% set elevs = [5,   8,   15,  20,  25,  30,  40,  50] %}
+          {% set p_n   = [100, 100, 65,  60,  57,  56,  63,  100] %}
+          {% set p_nw  = [90,  68,  72,  75,  70,  67,  73,  100] %}
+          {% set p_ne  = [100, 100, 80,  73,  70,  68,  70,  100] %}
+
+          {% set ns = namespace(idx=0) %}
+          {% for i in range(elevs | length - 1) %}
+            {% if elevs[i] <= altitude %}
+              {% set ns.idx = i %}
+            {% endif %}
+          {% endfor %}
+          {% set i0 = ns.idx %}
+          {% set i1 = i0 + 1 %}
+          {% set elev_t = (altitude - elevs[i0]) / (elevs[i1] - elevs[i0]) %}
+
+          {% set pos_n  = p_n[i0]  + elev_t * (p_n[i1]  - p_n[i0]) %}
+          {% set pos_nw = p_nw[i0] + elev_t * (p_nw[i1] - p_nw[i0]) %}
+          {% set pos_ne = p_ne[i0] + elev_t * (p_ne[i1] - p_ne[i0]) %}
+
+          {% set az_from_north = azimuth if azimuth <= 180 else (360 - azimuth) %}
+          {% set is_east = azimuth <= 180 %}
+          {% set az_factor = [az_from_north / 50.0, 1] | min %}
+          {% set pos_offaxis = pos_ne if is_east else pos_nw %}
+          {% set formula_pos = pos_n + az_factor * (pos_offaxis - pos_n) %}
+
+          {#
+            Cloud correction using lux_2 (unobstructed sensor).
+            Afternoon/NW needs a much narrower transition band than morning/NE -
+            late-afternoon position barely changes between "overcast" and "sunny",
+            so the band that flips from fully-open to formula_pos has to be tight.
+          #}
+          {% if is_east %}
+            {% set lux_low = 300 %}
+            {% set lux_high = 800 %}
+          {% else %}
+            {% set lux_low = 200 %}
+            {% set lux_high = 300 %}
+          {% endif %}
+          {% set lux_open = 90 %}
+
+          {% if lux <= lux_low %}
+            {% set cloud_t = 0.0 %}
+          {% elif lux >= lux_high %}
+            {% set cloud_t = 1.0 %}
+          {% else %}
+            {% set cloud_t = (lux - lux_low) / (lux_high - lux_low) %}
+          {% endif %}
+
+          {% set target = lux_open + cloud_t * (formula_pos - lux_open) %}
+
+          {{ [[target | round(0) | int, 29] | max, 100] | min }}
+        {% endif %}
+  - trigger:
+      - trigger: time_pattern
+        minutes: "/15"
+      - trigger: homeassistant
+        event: start
+    # Skip while the BOM entity is down so the log isn't flooded with errors.
+    # (The "would help" sensor already ignores advice when the outdoor reading is stale.)
+    condition:
+      - condition: template
+        value_template: "{{ has_value('weather.evatt_hourly') }}"
+    action:
+      - action: weather.get_forecasts
+        target:
+          entity_id: weather.evatt_hourly
+        data:
+          type: hourly
+        response_variable: fc
+    sensor:
+      - name: "Climate Outdoor Temp Soon"
+        unique_id: sensor_climate_outdoor_temp_soon
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state: >
+          {% set lead = states('input_number.climate_window_lead_minutes') | float(60) %}
+          {% set target = now() + timedelta(minutes=lead) %}
+          {% set ns = namespace(t=none) %}
+          {% for f in fc['weather.evatt_hourly'].forecast %}
+            {% if as_datetime(f.datetime) <= target %}
+              {% set ns.t = f.temperature %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.t if ns.t is not none else states('sensor.evatt_temp') }}
   - switch:
     - unique_id: switch.popups_station
       turn_on:
@@ -515,3 +758,57 @@ template:
 
 shell_command:
   create_person_ws: 'python3 /config/python_scripts/create_person_ws.py "{{ name }}" "{{ token }}" "{{ trackers }}"'
+  setup_climate_helpers: 'python3 /config/python_scripts/create_climate_helpers.py --url "{{ url }}" --token "{{ token }}"'
+  system_write_json: 'python3 /config/python_scripts/write_json.py "{{ filename }}" "{{ snapshot | replace("\"", "\\\"") }}"'
+  system_write_stable_state_automations: "echo '{{ snapshot }}' > /config/.stable_state_automations.json"
+  system_write_stable_state_booleans:    "echo '{{ snapshot }}' > /config/.stable_state_booleans.json"
+  system_write_stable_state_climate:     "echo '{{ snapshot }}' > /config/.stable_state_climate.json"
+  system_write_stable_state_meta:        "echo '{{ snapshot }}' > /config/.stable_state_meta.json"
+ 
+command_line:
+  - sensor:
+      name: "Stable State Automations"
+      unique_id: sensor.stable_state_automations
+      command: "cat /config/.stable_state_automations.json 2>/dev/null || echo '{\"data\": {}}'"
+      # We put the actual data in an attribute called 'data'
+      value_template: "{{ 'OK' if value_json.data is defined else 'Error' }}"
+      json_attributes:
+        - data
+
+  - sensor:
+      name: "Stable State Booleans"
+      unique_id: sensor.stable_state_booleans
+      command: "cat /config/.stable_state_booleans.json 2>/dev/null || echo '{\"data\": {}}'"
+      value_template: "{{ 'OK' if value_json.data is defined else 'Error' }}"
+      json_attributes:
+        - data
+
+  - sensor:
+      name: "Stable State Climate"
+      unique_id: sensor.stable_state_climate
+      command: "cat /config/.stable_state_climate.json 2>/dev/null || echo '{\"status\": \"off\"}'"
+      value_template: "{{ value_json.status }}"
+
+  - sensor:
+      name: "Stable State Meta"
+      unique_id: sensor.stable_state_meta
+      command: "cat /config/.stable_state_meta.json 2>/dev/null || echo '{\"saved_at\": \"never\"}'"
+      value_template: "{{ value_json.saved_at }}"
+
+pyscript:
+  allow_all_imports: true
+  apps:
+    immich_profile_pics:
+      api_key: !secret immich_api_key
+
+climate:
+  - platform: generic_thermostat
+    name: Rumpus
+    heater: switch.rumpus_rumpus_heater
+    target_sensor: sensor.rumpus_store_temperature
+    min_temp: 12
+    max_temp: 24
+    target_temp: 16
+    cold_tolerance: 0.3
+    hot_tolerance: 0.3
+    initial_hvac_mode: "off"

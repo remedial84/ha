@@ -1,8 +1,10 @@
 person:
   templates:
     entity_picture: >
-      if (state == 'home') return '/local/people/' + attributes.id + '_home.png';
-      return '/local/people/' + attributes.id + '_not_home.png';
+      var d = new Date();
+      var v = d.getFullYear() + '' + (d.getMonth()+1).toString().padStart(2,'0') + '' + d.getDate().toString().padStart(2,'0');
+      if (state == 'home') return '/local/people/' + attributes.id + '_home.png?v=' + v;
+      return '/local/people/' + attributes.id + '_not_home.png?v=' + v;
 climate:
   templates:
     icon: mdi:thermometer

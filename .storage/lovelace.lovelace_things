@@ -27,43 +27,78 @@
           "badges": [],
           "cards": [
             {
-              "type": "conditional",
-              "conditions": [
+              "type": "vertical-stack",
+              "cards": [
                 {
-                  "entity": "group.people",
-                  "state": "home"
-                }
-              ],
-              "card": {
-                "card": {
-                  "type": "glance",
-                  "show_state": false,
-                  "title": "Who is home?",
-                  "show_header_toggle": false
+                  "type": "custom:auto-entities",
+                  "card": {
+                    "type": "glance",
+                    "show_state": false,
+                    "title": "Family",
+                    "show_header_toggle": false
+                  },
+                  "filter": {
+                    "include": [
+                      {
+                        "group": "group.residents"
+                      }
+                    ]
+                  },
+                  "sort": {
+                    "method": "state",
+                    "reverse": true
+                  }
                 },
-                "type": "custom:auto-entities",
-                "filter": {
-                  "include": [
+                {
+                  "type": "conditional",
+                  "conditions": [
                     {
-                      "domain": "person",
+                      "entity": "group.people",
                       "state": "home"
                     }
-                  ]
+                  ],
+                  "card": {
+                    "type": "custom:auto-entities",
+                    "show_empty": false,
+                    "card": {
+                      "type": "glance",
+                      "show_state": false,
+                      "title": "Visitors",
+                      "show_header_toggle": false
+                    },
+                    "filter": {
+                      "template": "{% set residents = state_attr('group.residents', 'entity_id') | list %} {{ states.person\n   | selectattr('state', 'eq', 'home')\n   | rejectattr('entity_id', 'in', residents)\n   | map(attribute='entity_id')\n   | list }}\n"
+                    }
+                  }
                 }
-              }
+              ]
             },
             {
               "type": "conditional",
               "conditions": [
                 {
-                  "entity": "group.people",
+                  "entity": "group.residents",
                   "state": "not_home"
                 }
               ],
               "card": {
-                "type": "markdown",
-                "content": "Best check you turned things off.",
-                "title": "No one is at home."
+                "type": "vertical-stack",
+                "cards": [
+                  {
+                    "type": "markdown",
+                    "content": "Best check you turned things off.",
+                    "title": "No one is at home."
+                  },
+                  {
+                    "type": "button",
+                    "name": "Home Soon (pre-heat/cool)",
+                    "icon": "mdi:home-clock",
+                    "tap_action": {
+                      "action": "perform-action",
+                      "perform_action": "script.climate_home_soon_preheat"
+                    }
+                  }
+                ]
               }
             },
             {
@@ -1452,32 +1487,81 @@
                   }
                 },
                 {
+                  "type": "custom:config-template-card",
+                  "entities": [
+                    "input_boolean.car_home",
+                    "sensor.car_charger_status",
+                    "switch.car_charger"
+                  ],
+                  "element": {
+                    "type": "custom:button-card",
+                    "entity": "sensor.car_charger_status",
+                    "styles": {
+                      "card": [
+                        {
+                          "background": "none"
+                        },
+                        {
+                          "border": "none"
+                        },
+                        {
+                          "box-shadow": "none"
+                        },
+                        {
+                          "width": "40px"
+                        },
+                        {
+                          "height": "40px"
+                        },
+                        {
+                          "padding": 0
+                        }
+                      ],
+                      "icon": [
+                        {
+                          "width": "24px"
+                        },
+                        {
+                          "height": "24px"
+                        },
+                        {
+                          "color": "[[[\n  if (states['input_boolean.car_home'].state !== 'on') return 'grey';\n  if (states['switch.car_charger'].state !== 'on') return '#AAAAAA';\n  if (entity.state === 'charging') return 'green';\n  return 'red';\n]]]\n"
+                        }
+                      ]
+                    },
+                    "icon": "mdi:ev-station",
+                    "show_name": false,
+                    "tap_action": {
+                      "action": "navigate",
+                      "navigation_path": "/lovelace-things/car"
+                    }
+                  },
+                  "style": {
+                    "left": "84%",
+                    "top": "54%",
+                    "position": "absolute",
+                    "transform": "translate(-50%, -50%)"
+                  }
+                },
+                {
                   "type": "conditional",
                   "conditions": [
                     {
-                      "entity": "input_boolean.car_home",
+                      "entity": "input_boolean.climate",
                       "state": "on"
                     }
                   ],
                   "elements": [
                     {
-                      "entity": "sensor.car_charger_status",
+                      "entity": "climate.rumpus",
                       "style": {
-                        "left": "84%",
-                        "top": "54%"
+                        "left": "73%",
+                        "top": "66%"
                       },
-                      "type": "state-icon",
-                      "tap_action": {
-                        "action": "call-service",
-                        "service": "switch.toggle",
-                        "target": {
-                          "entity_id": "switch.car_charger"
-                        }
-                      },
-                      "icon": "mdi:ev-station"
+                      "type": "state-icon"
                     }
                   ],
-                  "title": "Car"
+                  "title": "Climate"
                 }
               ],
               "image": "/local/maps/down/day/floorplan/base.png?version=48C3E6ECAA838CC205463C0DA47EB530",
@@ -1521,6 +1605,139 @@
                 }
               ],
               "state_color": true
+            },
+            {
+              "type": "vertical-stack",
+              "cards": [
+                {
+                  "type": "markdown",
+                  "content": "## 🏢 Office Presence"
+                },
+                {
+                  "type": "grid",
+                  "columns": 3,
+                  "visibility": [
+                    {
+                      "condition": "user",
+                      "users": [
+                        "9b712eeea710495593f1ed78084787a1"
+                      ]
+                    }
+                  ],
+                  "cards": [
+                    {
+                      "type": "button",
+                      "name": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "tap_action": {
+                        "action": "perform-action",
+                        "perform_action": "input_select.select_option",
+                        "data": {
+                          "option": "Busy",
+                          "entity_id": "input_select.chris_work_status"
+                        }
+                      },
+                      "card_mod": {
+                        "style": "ha-card {\n  {% if is_state('input_select.chris_work_status', 'Busy') %}\n    background: #FCEBEB !important;\n    border: 2px solid #E24B4A !important;\n    color: #A32D2D !important;\n  {% else %}\n    background: var(--card-background-color);\n    opacity: 0.6;\n  {% endif %}\n}\n"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "name": "Safe",
+                      "icon": "mdi:door-open",
+                      "tap_action": {
+                        "action": "perform-action",
+                        "perform_action": "input_select.select_option",
+                        "data": {
+                          "option": "Safe",
+                          "entity_id": "input_select.chris_work_status"
+                        }
+                      },
+                      "card_mod": {
+                        "style": "ha-card {\n  {% if is_state('input_select.chris_work_status', 'Safe') %}\n    background: #EAF3DE !important;\n    border: 2px solid #639922 !important;\n    color: #3B6D11 !important;\n  {% else %}\n    background: var(--card-background-color);\n    opacity: 0.6;\n  {% endif %}\n}\n"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "name": "Auto",
+                      "icon": "mdi:auto-fix",
+                      "tap_action": {
+                        "action": "perform-action",
+                        "perform_action": "input_select.select_option",
+                        "data": {
+                          "option": "Free",
+                          "entity_id": "input_select.chris_work_status"
+                        }
+                      },
+                      "card_mod": {
+                        "style": "ha-card {\n  {% if is_state('input_select.chris_work_status', 'Free') %}\n    background: #E1F5FE !important;\n    border: 2px solid #0288D1 !important;\n    color: #01579B !important;\n  {% else %}\n    background: var(--card-background-color);\n    opacity: 0.6;\n  {% endif %}\n}\n"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "grid",
+                  "columns": 3,
+                  "visibility": [
+                    {
+                      "condition": "user",
+                      "users": [
+                        "049db4bc2db342f3801bea6864e9a780"
+                      ]
+                    }
+                  ],
+                  "cards": [
+                    {
+                      "type": "button",
+                      "name": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "tap_action": {
+                        "action": "perform-action",
+                        "perform_action": "input_select.select_option",
+                        "data": {
+                          "option": "Busy",
+                          "entity_id": "input_select.mon_work_status"
+                        }
+                      },
+                      "card_mod": {
+                        "style": "ha-card {\n  {% if is_state('input_select.mon_work_status', 'Busy') %}\n    background: #FCEBEB !important;\n    border: 2px solid #E24B4A !important;\n    color: #A32D2D !important;\n  {% else %}\n    background: var(--card-background-color);\n    opacity: 0.6;\n  {% endif %}\n}\n"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "name": "Safe",
+                      "icon": "mdi:door-open",
+                      "tap_action": {
+                        "action": "perform-action",
+                        "perform_action": "input_select.select_option",
+                        "data": {
+                          "option": "Safe",
+                          "entity_id": "input_select.mon_work_status"
+                        }
+                      },
+                      "card_mod": {
+                        "style": "ha-card {\n  {% if is_state('input_select.mon_work_status', 'Safe') %}\n    background: #EAF3DE !important;\n    border: 2px solid #639922 !important;\n    color: #3B6D11 !important;\n  {% else %}\n    background: var(--card-background-color);\n    opacity: 0.6;\n  {% endif %}\n}\n"
+                      }
+                    },
+                    {
+                      "type": "button",
+                      "name": "Auto",
+                      "icon": "mdi:auto-fix",
+                      "tap_action": {
+                        "action": "perform-action",
+                        "perform_action": "input_select.select_option",
+                        "data": {
+                          "option": "Free",
+                          "entity_id": "input_select.mon_work_status"
+                        }
+                      },
+                      "card_mod": {
+                        "style": "ha-card {\n  {% if is_state('input_select.mon_work_status', 'Free') %}\n    background: #E1F5FE !important;\n    border: 2px solid #0288D1 !important;\n    color: #01579B !important;\n  {% else %}\n    background: var(--card-background-color);\n    opacity: 0.6;\n  {% endif %}\n}\n"
+                      }
+                    }
+                  ]
+                }
+              ]
             }
           ]
         },
@@ -1850,6 +2067,14 @@
               },
               "entity": "input_boolean.party_mode"
             }
+          ],
+          "visible": [
+            {
+              "user": "9b712eeea710495593f1ed78084787a1"
+            },
+            {
+              "user": "b9f156aefe304f3fa28080f63f48942a"
+            }
           ]
         },
         {
@@ -2016,7 +2241,822 @@
                 }
               ]
             }
+          ],
+          "visible": []
+        },
+        {
+          "title": "Climate",
+          "icon": "mdi:home-thermometer-outline",
+          "cards": [
+            {
+              "type": "vertical-stack",
+              "cards": [
+                {
+                  "type": "markdown",
+                  "content": "## 🌡️ Climate Settings"
+                },
+                {
+                  "show_name": true,
+                  "show_icon": true,
+                  "type": "button",
+                  "name": "Log cover position",
+                  "icon": "mdi:window-shutter-alert",
+                  "tap_action": {
+                    "action": "perform-action",
+                    "perform_action": "script.office_cover_log_calibration"
+                  }
+                },
+                {
+                  "type": "entities",
+                  "title": "Master",
+                  "entities": [
+                    {
+                      "entity": "input_boolean.climate_auto_enabled",
+                      "name": "Climate automation on"
+                    },
+                    {
+                      "entity": "input_boolean.climate_windows_open",
+                      "name": "Windows open"
+                    },
+                    {
+                      "entity": "input_select.climate_season",
+                      "name": "Season override"
+                    },
+                    {
+                      "entity": "sensor.climate_season",
+                      "name": "Detected season"
+                    },
+                    {
+                      "entity": "sensor.climate_period",
+                      "name": "Current period"
+                    },
+                    {
+                      "entity": "sensor.climate_window_would_help",
+                      "name": "Open windows would help?"
+                    },
+                    {
+                      "entity": "input_boolean.climate_nature_shutdown",
+                      "name": "Nature shutdown active"
+                    }
+                  ]
+                },
+                {
+                  "type": "entities",
+                  "title": "Temperature Targets",
+                  "entities": [
+                    {
+                      "entity": "input_number.climate_heat_target_day",
+                      "name": "Heating target (day)"
+                    },
+                    {
+                      "entity": "input_number.climate_heat_target_night",
+                      "name": "Overnight floor (adults)"
+                    },
+                    {
+                      "entity": "input_number.climate_heat_target_night_kids",
+                      "name": "Overnight floor (kids rooms)"
+                    },
+                    {
+                      "entity": "input_number.climate_heat_target_office",
+                      "name": "Chris's office target"
+                    },
+                    {
+                      "entity": "input_number.climate_cool_target_day",
+                      "name": "Cooling target (day)"
+                    }
+                  ]
+                },
+                {
+                  "type": "entities",
+                  "title": "Solar Boost",
+                  "entities": [
+                    {
+                      "entity": "sensor.climate_heat_target",
+                      "name": "Effective heat target now"
+                    },
+                    {
+                      "entity": "sensor.climate_cool_target",
+                      "name": "Effective cool target now"
+                    },
+                    {
+                      "entity": "input_number.climate_solar_threshold",
+                      "name": "Solar threshold (W)"
+                    },
+                    {
+                      "entity": "input_number.climate_solar_boost_heat_max",
+                      "name": "Solar max heat target"
+                    },
+                    {
+                      "entity": "input_number.climate_solar_boost_cool_min",
+                      "name": "Solar min cool target"
+                    }
+                  ]
+                },
+                {
+                  "type": "entities",
+                  "title": "Other",
+                  "entities": [
+                    {
+                      "entity": "input_number.climate_window_delta",
+                      "name": "Window advisory threshold"
+                    },
+                    {
+                      "entity": "input_number.climate_preheat_minutes",
+                      "name": "Home soon lead time"
+                    }
+                  ]
+                },
+                {
+                  "type": "glance",
+                  "title": "Zone Status",
+                  "show_state": true,
+                  "entities": [
+                    {
+                      "entity": "climate.living",
+                      "name": "Living"
+                    },
+                    {
+                      "entity": "climate.kitchen",
+                      "name": "Kitchen"
+                    },
+                    {
+                      "entity": "climate.office",
+                      "name": "Office"
+                    },
+                    {
+                      "entity": "climate.valerie",
+                      "name": "Valerie"
+                    },
+                    {
+                      "entity": "climate.wesley",
+                      "name": "Wesley"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "type": "masonry",
+          "path": "climate"
+        },
+        {
+          "title": "Reset",
+          "path": "reset",
+          "icon": "mdi:restore",
+          "cards": [
+            {
+              "type": "vertical-stack",
+              "cards": [
+                {
+                  "type": "markdown",
+                  "content": "## 🔄 House Reset\nPress **Save** when everything is working correctly.\nPress **Reset** to restore to that saved state.\n"
+                },
+                {
+                  "type": "button",
+                  "name": "Save Stable State",
+                  "icon": "mdi:content-save-check",
+                  "icon_height": "60px",
+                  "tap_action": {
+                    "action": "perform-action",
+                    "perform_action": "script.system_save_stable_state"
+                  },
+                  "card_mod": {
+                    "style": "ha-card {\n  background: #EAF3DE;\n  border: 2px solid #639922;\n  color: #3B6D11;\n}\n"
+                  }
+                },
+                {
+                  "type": "entities",
+                  "title": "Last saved snapshot",
+                  "show_header_toggle": false,
+                  "entities": [
+                    {
+                      "entity": "sensor.stable_state_meta",
+                      "name": "Last saved",
+                      "icon": "mdi:clock-outline"
+                    },
+                    {
+                      "entity": "sensor.stable_state_climate",
+                      "name": "Climate status",
+                      "icon": "mdi:thermometer"
+                    },
+                    {
+                      "entity": "sensor.stable_state_automations",
+                      "name": "Automations Snapshot",
+                      "icon": "mdi:robot-confused-outline"
+                    },
+                    {
+                      "entity": "sensor.stable_state_booleans",
+                      "name": "Universal Helpers",
+                      "icon": "mdi:database-sync"
+                    }
+                  ]
+                },
+                {
+                  "type": "markdown",
+                  "content": "---"
+                },
+                {
+                  "type": "button",
+                  "name": "Reset to Stable State",
+                  "icon": "mdi:restore",
+                  "icon_height": "60px",
+                  "tap_action": {
+                    "action": "perform-action",
+                    "perform_action": "script.system_reset_to_stable_state"
+                  },
+                  "card_mod": {
+                    "style": "ha-card {\n  background: #FCEBEB;\n  border: 2px solid #E24B4A;\n  color: #A32D2D;\n}\n"
+                  }
+                },
+                {
+                  "type": "markdown",
+                  "content": "### What reset does\n- **Safety First**: Kills Party Mode and Away Mode immediately.\n- **Automations**: Bulk restores all enabled/disabled states (Fast Reset).\n- **Adaptive Lighting**: Resets all controllers, colors, and brightness; exits Sleep Mode.\n- **Dark House**: Turns off all lights so motion/adaptive logic can take over cleanly.\n- **Appliances**: Resets Dehumidifier and Car Charger to standard solar logic.\n- **Universal Helpers**: Restores **all** inputs (Selects, Numbers, Text, Dates, and Booleans).\n- **Climate**: Restores specific setpoints via the stable scene or turns off if not saved.\n- **Notification**: Alerts your phone and announces on mini speakers when complete.\n"
+                }
+              ]
+            }
+          ],
+          "visible": [
+            {
+              "user": "9b712eeea710495593f1ed78084787a1"
+            }
           ]
+        },
+        {
+          "title": "Car",
+          "path": "car",
+          "icon": "mdi:car-electric",
+          "cards": [
+            {
+              "type": "entities",
+              "title": "Car Status",
+              "entities": [
+                {
+                  "entity": "sensor.car_charger_status",
+                  "name": "Charging Status"
+                },
+                {
+                  "entity": "input_boolean.car_home",
+                  "name": "Car Home (manual override)",
+                  "tap_action": {
+                    "action": "toggle"
+                  }
+                },
+                {
+                  "entity": "switch.car_charger",
+                  "name": "Charger Switch"
+                }
+              ]
+            },
+            {
+              "type": "glance",
+              "title": "Power",
+              "entities": [
+                {
+                  "entity": "sensor.car_charger_current_consumption",
+                  "name": "Car Draw"
+                },
+                {
+                  "entity": "sensor.solaredge_i1_m1_ac_power",
+                  "name": "Solar"
+                }
+              ],
+              "show_state": true
+            },
+            {
+              "type": "glance",
+              "title": "Automations",
+              "entities": [
+                {
+                  "entity": "automation.turn_on_car_charger",
+                  "name": "Car Charger On"
+                },
+                {
+                  "entity": "automation.turn_off_car_charger",
+                  "name": "Car Charger Off"
+                }
+              ],
+              "show_state": true
+            },
+            {
+              "type": "logbook",
+              "title": "Recent Car Events",
+              "entities": [
+                "input_boolean.car_home",
+                "switch.car_charger"
+              ],
+              "hours_to_show": 48
+            },
+            {
+              "type": "markdown",
+              "title": "Last Detection Debug",
+              "content": "{{ states('input_text.car_last_detection_debug') }}\n"
+            }
+          ],
+          "type": "masonry",
+          "subview": true
+        },
+        {
+          "title": "Media",
+          "path": "media",
+          "icon": "mdi:speaker-multiple",
+          "cards": [
+            {
+              "type": "custom:stack-in-card",
+              "mode": "vertical",
+              "cards": [
+                {
+                  "type": "custom:mushroom-media-player-card",
+                  "entity": "sensor.shield_playing_state",
+                  "name": "Shield / TV",
+                  "icon": "mdi:television-play",
+                  "use_media_info": true,
+                  "use_media_artwork": true,
+                  "show_volume_level": true,
+                  "media_controls": [
+                    "play_pause_stop"
+                  ],
+                  "collapsible_controls": false,
+                  "fill_container": true
+                },
+                {
+                  "type": "custom:layout-card",
+                  "layout_type": "custom:grid-layout",
+                  "layout": {
+                    "grid-template-columns": "repeat(4, 1fr)",
+                    "grid-gap": "4px"
+                  },
+                  "cards": [
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Everywhere",
+                      "icon": "mdi:speaker-multiple",
+                      "icon_color": "{% set bools = ['input_boolean.speaker_living_room',\n  'input_boolean.speaker_deck','input_boolean.speaker_kitchen',\n  'input_boolean.speaker_office','input_boolean.speaker_mons_office',\n  'input_boolean.speaker_master_bedroom','input_boolean.speaker_rumpus',\n  'input_boolean.speaker_kitchenette','input_boolean.speaker_valerie',\n  'input_boolean.speaker_guest'] %}\n{{ 'purple' if bools | map('states') | list | reject('eq','on') | list | count == 0 else 'grey' }}\n",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_select_group",
+                        "service_data": {
+                          "group_name": "everywhere"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Social",
+                      "icon": "mdi:speaker-multiple",
+                      "icon_color": "{% set bools = ['input_boolean.speaker_living_room',\n  'input_boolean.speaker_deck','input_boolean.speaker_kitchen',\n  'input_boolean.speaker_office'] %}\n{{ 'purple' if bools | map('states') | list | reject('eq','on') | list | count == 0 else 'grey' }}\n",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_select_group",
+                        "service_data": {
+                          "group_name": "social"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Rumpus",
+                      "icon": "mdi:speaker-multiple",
+                      "icon_color": "{% set bools = ['input_boolean.speaker_rumpus',\n  'input_boolean.speaker_kitchenette'] %}\n{{ 'purple' if bools | map('states') | list | reject('eq','on') | list | count == 0 else 'grey' }}\n",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_select_group",
+                        "service_data": {
+                          "group_name": "rumpus"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Bedrooms",
+                      "icon": "mdi:speaker-multiple",
+                      "icon_color": "{% set bools = ['input_boolean.speaker_master_bedroom',\n  'input_boolean.speaker_mons_office','input_boolean.speaker_valerie',\n  'input_boolean.speaker_guest'] %}\n{{ 'purple' if bools | map('states') | list | reject('eq','on') | list | count == 0 else 'grey' }}\n",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_select_group",
+                        "service_data": {
+                          "group_name": "bedrooms"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "custom:layout-card",
+                  "layout_type": "custom:grid-layout",
+                  "layout": {
+                    "grid-template-columns": "repeat(3, 1fr)",
+                    "grid-gap": "4px"
+                  },
+                  "cards": [
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Living room",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.living_room_speaker','playing') else 'purple' if is_state('input_boolean.speaker_living_room','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.living_room_speaker','media_title') or states('media_player.living_room_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_living_room"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Deck",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.deck_speaker','playing') else 'purple' if is_state('input_boolean.speaker_deck','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.deck_speaker','media_title') or states('media_player.deck_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_deck"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Kitchen",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.kitchen_speaker','playing') else 'purple' if is_state('input_boolean.speaker_kitchen','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.kitchen_speaker','media_title') or states('media_player.kitchen_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_kitchen"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Office",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.office_speaker','playing') else 'purple' if is_state('input_boolean.speaker_office','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.office_speaker','media_title') or states('media_player.office_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_office"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Mon's office",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.mons_office_speaker','playing') else 'purple' if is_state('input_boolean.speaker_mons_office','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.mons_office_speaker','media_title') or states('media_player.mons_office_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_mons_office"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Master bedroom",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.master_bedroom_speaker','playing') else 'purple' if is_state('input_boolean.speaker_master_bedroom','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.master_bedroom_speaker','media_title') or states('media_player.master_bedroom_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_master_bedroom"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Rumpus",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.rumpus_speaker','playing') else 'purple' if is_state('input_boolean.speaker_rumpus','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.rumpus_speaker','media_title') or states('media_player.rumpus_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_rumpus"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Kitchenette",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.kitchenette_speaker','playing') else 'purple' if is_state('input_boolean.speaker_kitchenette','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.kitchenette_speaker','media_title') or states('media_player.kitchenette_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_kitchenette"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Valerie",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.valerie_speaker','playing') else 'purple' if is_state('input_boolean.speaker_valerie','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.valerie_speaker','media_title') or states('media_player.valerie_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_valerie"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Guest",
+                      "icon": "mdi:speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.guest_speaker','playing') else 'purple' if is_state('input_boolean.speaker_guest','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.guest_speaker','media_title') or states('media_player.guest_speaker') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_guest"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Shield (TV)",
+                      "icon": "mdi:television-speaker",
+                      "icon_color": "{{ 'green' if is_state('media_player.shield','playing') else 'purple' if is_state('input_boolean.speaker_shield','on') else 'grey' }}",
+                      "secondary": "{{ state_attr('media_player.shield','media_title') or states('media_player.shield') }}",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "input_boolean.toggle",
+                        "service_data": {
+                          "entity_id": "input_boolean.speaker_shield"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "custom:layout-card",
+                  "layout_type": "custom:grid-layout",
+                  "layout": {
+                    "grid-template-columns": "1fr 1fr",
+                    "grid-gap": "4px"
+                  },
+                  "cards": [
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Library Radio",
+                      "secondary": "Plex station",
+                      "icon": "mdi:radio",
+                      "icon_color": "amber",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_plex",
+                        "service_data": {
+                          "content_id": "{\"library_name\": \"Music\", \"station\": \"Library Radio\"}\n"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "❤️ Tracks",
+                      "secondary": "5-star playlist",
+                      "icon": "mdi:heart-multiple",
+                      "icon_color": "red",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_plex",
+                        "service_data": {
+                          "content_id": "{\"library_name\": \"Music\", \"playlist_name\": \"❤️ Tracks\", \"shuffle\": 1}\n"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "custom:layout-card",
+                  "layout_type": "custom:grid-layout",
+                  "layout": {
+                    "grid-template-columns": "repeat(3, 1fr)",
+                    "grid-gap": "4px"
+                  },
+                  "cards": [
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Doorbell",
+                      "icon": "mdi:bell",
+                      "icon_color": "grey",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_sound",
+                        "service_data": {
+                          "sound_file": "doorbell.mp3"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Victory!",
+                      "icon": "mdi:trophy",
+                      "icon_color": "amber",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_sound",
+                        "service_data": {
+                          "sound_file": "final-fantasy-victory-fanfare.mp3"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Mail",
+                      "icon": "mdi:email",
+                      "icon_color": "blue",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_sound",
+                        "service_data": {
+                          "sound_file": "mail.wav"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Power!",
+                      "icon": "mdi:lightning-bolt",
+                      "icon_color": "yellow",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_sound",
+                        "service_data": {
+                          "sound_file": "power-overwhelming.wav"
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Sexy times",
+                      "icon": "mdi:music-note",
+                      "icon_color": "pink",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_sound",
+                        "service_data": {
+                          "sound_file": "sexy-times.mp3"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "entities",
+                  "entities": [
+                    {
+                      "entity": "input_text.tts_message",
+                      "name": "Message"
+                    },
+                    {
+                      "entity": "input_select.tts_language",
+                      "name": "Language"
+                    }
+                  ]
+                },
+                {
+                  "type": "custom:layout-card",
+                  "layout_type": "custom:grid-layout",
+                  "layout": {
+                    "grid-template-columns": "1fr 1fr",
+                    "grid-gap": "4px"
+                  },
+                  "cards": [
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "Say it",
+                      "icon": "mdi:bullhorn",
+                      "icon_color": "green",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_tts"
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "AI version",
+                      "icon": "mdi:robot",
+                      "icon_color": "purple",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_tts_ai"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "custom:layout-card",
+                  "layout_type": "custom:grid-layout",
+                  "layout": {
+                    "grid-template-columns": "repeat(5, 1fr)",
+                    "grid-gap": "4px"
+                  },
+                  "cards": [
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "20%",
+                      "icon": "mdi:volume-low",
+                      "icon_color": "grey",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_volume",
+                        "service_data": {
+                          "volume_level": 0.2
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "35%",
+                      "icon": "mdi:volume-medium",
+                      "icon_color": "grey",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_volume",
+                        "service_data": {
+                          "volume_level": 0.35
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "50%",
+                      "icon": "mdi:volume-medium",
+                      "icon_color": "grey",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_volume",
+                        "service_data": {
+                          "volume_level": 0.5
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "70%",
+                      "icon": "mdi:volume-high",
+                      "icon_color": "grey",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "script.media_panel_volume",
+                        "service_data": {
+                          "volume_level": 0.7
+                        }
+                      }
+                    },
+                    {
+                      "type": "custom:mushroom-template-card",
+                      "primary": "All off",
+                      "icon": "mdi:speaker-off",
+                      "icon_color": "red",
+                      "tap_action": {
+                        "action": "call-service",
+                        "service": "media_player.turn_off",
+                        "service_data": {
+                          "entity_id": [
+                            "media_player.living_room_speaker",
+                            "media_player.deck_speaker",
+                            "media_player.kitchen_speaker",
+                            "media_player.office_speaker",
+                            "media_player.mons_office_speaker",
+                            "media_player.master_bedroom_speaker",
+                            "media_player.rumpus_speaker",
+                            "media_player.kitchenette_speaker",
+                            "media_player.valerie_speaker",
+                            "media_player.guest_speaker"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "type": "masonry",
+          "background": {
+            "opacity": 33,
+            "alignment": "center",
+            "size": "auto",
+            "repeat": "repeat",
+            "attachment": "fixed"
+          }
         }
       ]
     }

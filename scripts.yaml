@@ -419,8 +419,7 @@ household_check_things_left_on:
   alias: 'Household: Check things left on'
   description: 'Checks group.lights and group.switches for anything left on. Sends
     an actionable notification if things are on, flashes bedroom light green if all
-    clear at bedtime. Replaces whats_on.py. Called by bedtime and everyone-left-home
-    automations.
+    clear at bedtime. Called by bedtime and everyone-left-home automations.
 
     '
   fields:
@@ -472,6 +471,9 @@ household_check_things_left_on:
       - condition: template
         value_template: '{{ is_bedtime }}'
       then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.bedtimechecked
       - action: light.turn_on
         target:
           entity_id: light.master_bedroom
@@ -489,13 +491,12 @@ household_check_things_left_on:
           entity_id: light.master_bedroom
         data:
           transition: 1
-    - action: notify.mobile_app_pixel_9_pro_xl
+    - action: notify.allphones
       data:
         title: Something left on
-        message: "{% if count == 1 %}\n  {{ reason }} and {{ things_on[0] }} was left
-          on. What should I do?\n{% else %}\n  {{ reason }} and {{ count }} things
-          were left on: {{ things_on | join(', ') }}. What should I do?\n{% endif
-          %}"
+        message: "{% if count == 1 %}\n  {{ reason }} — {{ things_on[0] }} is still
+          on. What should I do?\n{% else %}\n  {{ reason }} — {{ count }} things still
+          on: {{ things_on | join(', ') }}. What should I do?\n{% endif %}"
         data:
           actions:
           - action: turnoff
@@ -508,6 +509,7 @@ household_check_things_left_on:
   icon: mdi:lightbulb-question
 mark_visitor_home:
   sequence:
+  - delay: '00:00:00.500'
   - variables:
       selected_person: '{{ states(''input_select.visitor_name'') }}'
       new_person: '{{ states(''input_text.new_visitor_name'') }}'
@@ -533,7 +535,7 @@ mark_visitor_home:
       - action: shell_command.create_person_ws
         data:
           name: '{{ final_name }}'
-          token: Bearer xxxx
+          token: !secret ha_rest_token
           trackers: '{{ tracker_entity }}'
       - delay: 00:00:01
     - conditions:
@@ -673,3 +675,622 @@ easter_welcome_from_the_easter_bunny:
         voice: en-GB-Wavenet-D
   mode: single
   description: ''
+system_save_stable_state:
+  alias: 'System: Save stable state'
+  sequence:
+  - action: shell_command.system_write_json
+    data:
+      filename: .stable_state_automations.json
+      snapshot: "{% set ns = namespace(result={}) %} {% for a in states.automation
+        %}\n  {% set ns.result = dict(ns.result, **{a.entity_id: a.state}) %}\n{%
+        endfor %} {{ {'data': ns.result} | to_json }}\n"
+  - action: shell_command.system_write_json
+    data:
+      filename: .stable_state_booleans.json
+      snapshot: "{% set ns = namespace(result={}) %} {% set domains = ['input_boolean',
+        'input_select', 'input_number', 'input_text', 'input_datetime'] %} {% for
+        d in domains %}\n  {% for e in states[d] %}\n    {% set ns.result = dict(ns.result,
+        **{e.entity_id: e.state}) %}\n  {% endfor %}\n{% endfor %} {{ {'data': ns.result}
+        | to_json }}\n"
+  - if:
+    - condition: template
+      value_template: '{{ not is_state(''climate.higgins_moon'', ''off'') }}'
+    then:
+    - action: scene.create
+      data:
+        scene_id: stable_state_climate
+        snapshot_entities:
+        - climate.higgins_moon
+        - climate.kitchen
+        - climate.living
+        - climate.wesley
+        - climate.valerie
+        - climate.office
+    - action: shell_command.system_write_json
+      data:
+        filename: .stable_state_climate.json
+        snapshot: '{"status": "saved"}'
+    else:
+    - action: shell_command.system_write_json
+      data:
+        filename: .stable_state_climate.json
+        snapshot: '{"status": "off"}'
+  - action: shell_command.system_write_json
+    data:
+      filename: .stable_state_meta.json
+      snapshot: '{{ {''saved_at'': now().isoformat()} | to_json }}'
+  - action: homeassistant.update_entity
+    target:
+      entity_id:
+      - sensor.stable_state_automations
+      - sensor.stable_state_booleans
+      - sensor.stable_state_climate
+      - sensor.stable_state_meta
+system_reset_to_stable_state:
+  alias: 'System: Reset to stable state'
+  description: Restores the house to the last saved stable state.
+  sequence:
+  - variables:
+      saved_automations: '{{ state_attr(''sensor.stable_state_automations'', ''data'')
+        }}'
+      saved_inputs: '{{ state_attr(''sensor.stable_state_booleans'', ''data'') }}'
+      climate_saved: '{{ states(''sensor.stable_state_climate'') }}'
+  - action: input_boolean.turn_off
+    target:
+      entity_id:
+      - input_boolean.party_mode
+      - input_boolean.away_mode
+  - action: automation.turn_on
+    target:
+      entity_id: '{{ saved_automations.items() | selectattr(''1'', ''eq'', ''on'')
+        | map(attribute=''0'') | list }}'
+  - action: automation.turn_off
+    target:
+      entity_id: '{{ saved_automations.items() | selectattr(''1'', ''eq'', ''off'')
+        | map(attribute=''0'') | list }}'
+  - action: switch.turn_on
+    target:
+      entity_id:
+      - switch.adaptive_lighting_mostlights
+      - switch.adaptive_lighting_downstairslights
+      - switch.adaptive_lighting_kitchenlights
+      - switch.adaptive_lighting_adapt_color_mostlights
+      - switch.adaptive_lighting_adapt_brightness_mostlights
+      - switch.adaptive_lighting_adapt_color_downstairslights
+      - switch.adaptive_lighting_adapt_brightness_downstairslights
+      - switch.adaptive_lighting_adapt_color_kitchenlights
+      - switch.adaptive_lighting_adapt_brightness_kitchenlights
+  - action: switch.turn_off
+    target:
+      entity_id:
+      - switch.adaptive_lighting_sleep_mode_mostlights
+      - switch.adaptive_lighting_sleep_mode_downstairslights
+      - switch.adaptive_lighting_sleep_mode_kitchenlights
+  - action: light.turn_off
+    target:
+      entity_id: all
+  - action: switch.turn_off
+    target:
+      entity_id: switch.pond_lights
+  - action: switch.turn_on
+    target:
+      entity_id:
+      - switch.dehumidifier
+      - switch.car_charger
+  - repeat:
+      for_each: '{{ saved_inputs.items() | list }}'
+      sequence:
+      - variables:
+          entity: '{{ repeat.item[0] }}'
+          value: '{{ repeat.item[1] }}'
+          domain: '{{ entity.split(''.'')[0] }}'
+      - choose:
+        - conditions: '{{ domain == ''input_boolean'' }}'
+          sequence:
+          - action: input_boolean.turn_{{ value }}
+            target:
+              entity_id: '{{ entity }}'
+        - conditions: '{{ domain == ''input_select'' }}'
+          sequence:
+          - action: input_select.select_option
+            target:
+              entity_id: '{{ entity }}'
+            data:
+              option: '{{ value }}'
+        - conditions: '{{ domain == ''input_number'' }}'
+          sequence:
+          - action: input_number.set_value
+            target:
+              entity_id: '{{ entity }}'
+            data:
+              value: '{{ value }}'
+        - conditions: '{{ domain == ''input_text'' }}'
+          sequence:
+          - action: input_text.set_value
+            target:
+              entity_id: '{{ entity }}'
+            data:
+              value: '{{ value }}'
+        - conditions: '{{ domain == ''input_datetime'' }}'
+          sequence:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: '{{ entity }}'
+            data:
+              datetime: '{{ value }}'
+  - action: input_boolean.turn_off
+    target:
+      entity_id:
+      - input_boolean.rubbishnotified
+      - input_boolean.bedtimechecked
+  - if:
+    - condition: template
+      value_template: '{{ climate_saved == ''saved'' }}'
+    then:
+    - action: scene.turn_on
+      target:
+        entity_id: scene.stable_state_climate
+    else:
+    - action: climate.turn_off
+      target:
+        entity_id:
+        - climate.higgins_moon
+        - climate.kitchen
+        - climate.living
+        - climate.wesley
+        - climate.valerie
+        - climate.office
+  - action: notify.mobile_app_pixel_9_pro_xl
+    data:
+      title: "\U0001F504 Reset complete"
+      message: 'House restored to stable state. Save time: {{ states(''sensor.stable_state_meta'')
+        }}'
+  mode: single
+  icon: mdi:restore
+climate_apply_zone_targets:
+  alias: 'Climate: Apply zone targets'
+  description: 'The brain. Sets every climate zone based on season, period, presence
+    and solar. higgins_moon is explicitly set to heat or cool mode each run so manual
+    changes can''t stick. Zones are off when unoccupied. Zones already at or above
+    target (winter) or at or below target (summer) are left off — the controller will
+    bring them on when they actually need it.
+
+    '
+  fields:
+    reason:
+      description: Why this was called (for trace logs)
+      required: false
+      example: Morning warmup
+  mode: single
+  icon: mdi:home-thermometer
+  sequence:
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - if:
+    - condition: template
+      value_template: "{{ is_state('input_boolean.climate_windows_open', 'on')\n   or
+        is_state('input_boolean.climate_nature_shutdown', 'on') }}\n"
+    then:
+    - action: climate.turn_off
+      target:
+        entity_id: climate.higgins_moon
+    - action: climate.turn_off
+      target:
+        entity_id:
+        - climate.living
+        - climate.kitchen
+        - climate.office
+        - climate.valerie
+        - climate.wesley
+    - stop: Windows open or nature shutdown active — system off
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.climate_nature_shutdown
+  - variables:
+      period: '{{ states(''sensor.climate_period'') }}'
+      is_winter: '{{ states(''sensor.climate_season'') == ''Winter'' }}'
+      is_summer: '{{ states(''sensor.climate_season'') == ''Summer'' }}'
+      heat_day: '{{ states(''sensor.climate_heat_target'') | float(18) }}'
+      heat_night: '{{ states(''input_number.climate_heat_target_night'') | float(15)
+        }}'
+      heat_night_kids: '{{ states(''input_number.climate_heat_target_night_kids'')
+        | float(16.5) }}'
+      heat_office: '{{ states(''input_number.climate_heat_target_office'') | float(19)
+        }}'
+      cool_day: '{{ states(''sensor.climate_cool_target'') | float(24) }}'
+      chris_home: '{{ is_state(''person.chris'',   ''home'') }}'
+      mon_home: '{{ is_state(''person.mon'',     ''home'') }}'
+      valerie_home: '{{ is_state(''person.valerie'', ''home'') }}'
+      wesley_home: '{{ is_state(''person.wesley'',  ''home'') }}'
+      residents_home: "{{ is_state('group.residents', 'home') or is_state('input_boolean.climate_home_soon', 'on') }}"
+      is_workday: '{{ now().weekday() < 5 }}'
+      is_overnight: '{{ period == ''overnight'' }}'
+      temp_living: '{{ state_attr(''climate.living'',  ''current_temperature'') |
+        float(0) }}'
+      temp_kitchen: '{{ state_attr(''climate.kitchen'', ''current_temperature'') |
+        float(0) }}'
+      temp_office: '{{ state_attr(''climate.office'',  ''current_temperature'') |
+        float(0) }}'
+      temp_valerie: '{{ state_attr(''climate.valerie'', ''current_temperature'') |
+        float(0) }}'
+      temp_wesley: '{{ state_attr(''climate.wesley'',  ''current_temperature'') |
+        float(0) }}'
+      living_occupied: '{{ residents_home and not is_overnight }}'
+      kitchen_occupied: '{{ residents_home and not is_overnight }}'
+      office_occupied: '{{ chris_home and is_workday and not is_overnight and now().hour
+        >= 7 and now().hour < 18 }}'
+      valerie_occupied: '{{ valerie_home and not is_overnight }}'
+      wesley_occupied: '{{ (wesley_home or (mon_home and is_workday)) and not is_overnight
+        }}'
+      living_needs_heat: '{{ living_occupied  and temp_living  < heat_day }}'
+      kitchen_needs_heat: '{{ kitchen_occupied and temp_kitchen < heat_day }}'
+      office_needs_heat: '{{ office_occupied  and temp_office  < heat_office }}'
+      valerie_needs_heat: '{{ valerie_occupied and temp_valerie < heat_day }}'
+      wesley_needs_heat: '{{ wesley_occupied  and temp_wesley  < heat_day }}'
+      living_needs_cool: '{{ living_occupied  and temp_living  > cool_day }}'
+      kitchen_needs_cool: '{{ kitchen_occupied and temp_kitchen > cool_day }}'
+      office_needs_cool: '{{ office_occupied  and temp_office  > cool_day }}'
+      valerie_needs_cool: '{{ valerie_occupied and temp_valerie > cool_day }}'
+      wesley_needs_cool: '{{ wesley_occupied  and temp_wesley  > cool_day }}'
+  - if:
+    - condition: template
+      value_template: '{{ is_winter }}'
+    then:
+    - action: climate.set_hvac_mode
+      target:
+        entity_id: climate.higgins_moon
+      data:
+        hvac_mode: heat
+    - if:
+      - condition: template
+        value_template: '{{ living_needs_heat }}'
+      then:
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: climate.living
+        data:
+          hvac_mode: heat_cool
+      - action: climate.set_temperature
+        target:
+          entity_id: climate.living
+        data:
+          temperature: '{{ heat_day }}'
+      else:
+      - action: climate.turn_off
+        target:
+          entity_id: climate.living
+    - if:
+      - condition: template
+        value_template: '{{ kitchen_needs_heat }}'
+      then:
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: climate.kitchen
+        data:
+          hvac_mode: heat_cool
+      - action: climate.set_temperature
+        target:
+          entity_id: climate.kitchen
+        data:
+          temperature: '{{ heat_day }}'
+      else:
+      - action: climate.turn_off
+        target:
+          entity_id: climate.kitchen
+    - if:
+      - condition: template
+        value_template: '{{ office_needs_heat }}'
+      then:
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: climate.office
+        data:
+          hvac_mode: heat_cool
+      - action: climate.set_temperature
+        target:
+          entity_id: climate.office
+        data:
+          temperature: '{{ heat_office }}'
+      else:
+      - action: climate.turn_off
+        target:
+          entity_id: climate.office
+    - if:
+      - condition: template
+        value_template: '{{ valerie_needs_heat }}'
+      then:
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: climate.valerie
+        data:
+          hvac_mode: heat_cool
+      - action: climate.set_temperature
+        target:
+          entity_id: climate.valerie
+        data:
+          temperature: '{{ heat_day }}'
+      else:
+      - action: climate.turn_off
+        target:
+          entity_id: climate.valerie
+    - if:
+      - condition: template
+        value_template: '{{ wesley_needs_heat }}'
+      then:
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: climate.wesley
+        data:
+          hvac_mode: heat_cool
+      - action: climate.set_temperature
+        target:
+          entity_id: climate.wesley
+        data:
+          temperature: '{{ heat_day }}'
+      else:
+      - action: climate.turn_off
+        target:
+          entity_id: climate.wesley
+    - if:
+      - condition: template
+        value_template: "{{ not (living_needs_heat or kitchen_needs_heat or office_needs_heat\n
+          \       or valerie_needs_heat or wesley_needs_heat) }}\n"
+      then:
+      - action: climate.turn_off
+        target:
+          entity_id: climate.higgins_moon
+  - if:
+    - condition: template
+      value_template: '{{ is_summer }}'
+    then:
+    - if:
+      - condition: template
+        value_template: '{{ is_overnight }}'
+      then:
+      - action: climate.turn_off
+        target:
+          entity_id: climate.higgins_moon
+      else:
+      - action: climate.set_hvac_mode
+        target:
+          entity_id: climate.higgins_moon
+        data:
+          hvac_mode: cool
+      - if:
+        - condition: template
+          value_template: '{{ living_needs_cool }}'
+        then:
+        - action: climate.set_hvac_mode
+          target:
+            entity_id: climate.living
+          data:
+            hvac_mode: heat_cool
+        - action: climate.set_temperature
+          target:
+            entity_id: climate.living
+          data:
+            temperature: '{{ cool_day }}'
+        else:
+        - action: climate.turn_off
+          target:
+            entity_id: climate.living
+      - if:
+        - condition: template
+          value_template: '{{ kitchen_needs_cool }}'
+        then:
+        - action: climate.set_hvac_mode
+          target:
+            entity_id: climate.kitchen
+          data:
+            hvac_mode: heat_cool
+        - action: climate.set_temperature
+          target:
+            entity_id: climate.kitchen
+          data:
+            temperature: '{{ cool_day }}'
+        else:
+        - action: climate.turn_off
+          target:
+            entity_id: climate.kitchen
+      - if:
+        - condition: template
+          value_template: '{{ office_needs_cool }}'
+        then:
+        - action: climate.set_hvac_mode
+          target:
+            entity_id: climate.office
+          data:
+            hvac_mode: heat_cool
+        - action: climate.set_temperature
+          target:
+            entity_id: climate.office
+          data:
+            temperature: '{{ cool_day }}'
+        else:
+        - action: climate.turn_off
+          target:
+            entity_id: climate.office
+      - if:
+        - condition: template
+          value_template: '{{ valerie_needs_cool }}'
+        then:
+        - action: climate.set_hvac_mode
+          target:
+            entity_id: climate.valerie
+          data:
+            hvac_mode: heat_cool
+        - action: climate.set_temperature
+          target:
+            entity_id: climate.valerie
+          data:
+            temperature: '{{ cool_day }}'
+        else:
+        - action: climate.turn_off
+          target:
+            entity_id: climate.valerie
+      - if:
+        - condition: template
+          value_template: '{{ wesley_needs_cool }}'
+        then:
+        - action: climate.set_hvac_mode
+          target:
+            entity_id: climate.wesley
+          data:
+            hvac_mode: heat_cool
+        - action: climate.set_temperature
+          target:
+            entity_id: climate.wesley
+          data:
+            temperature: '{{ cool_day }}'
+        else:
+        - action: climate.turn_off
+          target:
+            entity_id: climate.wesley
+      - if:
+        - condition: template
+          value_template: "{{ not (living_needs_cool or kitchen_needs_cool or office_needs_cool\n
+            \       or valerie_needs_cool or wesley_needs_cool) }}\n"
+        then:
+        - action: climate.turn_off
+          target:
+            entity_id: climate.higgins_moon
+climate_home_soon_preheat:
+  alias: 'Climate: Home soon preheat'
+  description: >
+    Brings the living areas to temperature before anyone is home. Holds the
+    "home soon" flag until a resident arrives (or 60 minutes pass), then
+    hands back to normal presence logic.
+  mode: single
+  icon: mdi:home-clock
+  sequence:
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.climate_home_soon
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.climate_nature_shutdown
+    - action: script.climate_apply_zone_targets
+      data:
+        reason: Home soon preheat
+    - action: notify.mobile_app_pixel_9_pro_xl
+      data:
+        title: "🏠 Climate warming up"
+        message: "Living areas are being brought to temperature. Aim to be home in about {{ states('input_number.climate_preheat_minutes') | int }} minutes."
+    - wait_template: "{{ is_state('group.residents', 'home') }}"
+      timeout: "01:00:00"
+      continue_on_timeout: true
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.climate_home_soon
+    - action: script.climate_apply_zone_targets
+      data:
+        reason: Home soon finished
+climate_check_natural_shutdown:
+  alias: 'Climate: Check natural shutdown — nature doing the job'
+  description: 'Called periodically during winter day mode. Turns the system off entirely
+    if all active zones are at temperature AND outdoor conditions mean we won''t need
+    heating again today (outdoor within 3°C of target, forecast max >= 20°C). Sets
+    input_boolean.climate_nature_shutdown so re-trigger automations know why it''s
+    off.
+
+    '
+  mode: single
+  icon: mdi:weather-sunny
+  sequence:
+  - condition: template
+    value_template: '{{ states(''sensor.climate_season'') == ''Winter'' }}'
+  - condition: template
+    value_template: '{{ states(''sensor.climate_period'') == ''day'' }}'
+  - condition: state
+    entity_id: input_boolean.climate_auto_enabled
+    state: 'on'
+  - condition: state
+    entity_id: input_boolean.climate_windows_open
+    state: 'off'
+  - condition: state
+    entity_id: input_boolean.climate_nature_shutdown
+    state: 'off'
+  - variables:
+      heat_day: '{{ states(''sensor.climate_heat_target'') | float(18) }}'
+      heat_office: '{{ states(''input_number.climate_heat_target_office'') | float(19)
+        }}'
+      outdoor: '{{ states(''sensor.evatt_temp'') | float(0) }}'
+      forecast_max: '{{ states(''sensor.evatt_temp_max_0'') | float(0) }}'
+      chris_home: '{{ is_state(''person.chris'',   ''home'') }}'
+      mon_home: '{{ is_state(''person.mon'',     ''home'') }}'
+      valerie_home: '{{ is_state(''person.valerie'', ''home'') }}'
+      wesley_home: '{{ is_state(''person.wesley'',  ''home'') }}'
+      is_workday: '{{ now().weekday() < 5 }}'
+      outdoor_close_to_target: '{{ outdoor >= (heat_day - 3) }}'
+      forecast_warm_enough: '{{ forecast_max >= 20 }}'
+      nature_can_handle_it: '{{ outdoor_close_to_target and forecast_warm_enough }}'
+      living_target: '{{ heat_day }}'
+      kitchen_target: '{{ heat_day }}'
+      office_active: '{{ chris_home and is_workday }}'
+      valerie_active: '{{ valerie_home }}'
+      wesley_active: '{{ wesley_home or (mon_home and is_workday) }}'
+      living_temp: '{{ state_attr(''climate.living'',  ''current_temperature'') |
+        float(-99) }}'
+      kitchen_temp: '{{ state_attr(''climate.kitchen'', ''current_temperature'') |
+        float(-99) }}'
+      office_temp: '{{ state_attr(''climate.office'',  ''current_temperature'') |
+        float(-99) }}'
+      valerie_temp: '{{ state_attr(''climate.valerie'', ''current_temperature'') |
+        float(-99) }}'
+      wesley_temp: '{{ state_attr(''climate.wesley'',  ''current_temperature'') |
+        float(-99) }}'
+      office_target: '{{ states(''input_number.climate_heat_target_office'') | float(19)
+        }}'
+      living_ok: '{{ living_temp  >= living_target  - 0.5 }}'
+      kitchen_ok: '{{ kitchen_temp >= kitchen_target - 0.5 }}'
+      office_ok: '{{ (office_temp  >= office_target  - 0.5) if office_active  else
+        true }}'
+      valerie_ok: '{{ (valerie_temp >= heat_day       - 0.5) if valerie_active else
+        true }}'
+      wesley_ok: '{{ (wesley_temp  >= heat_day       - 0.5) if wesley_active  else
+        true }}'
+      all_zones_at_temp: '{{ living_ok and kitchen_ok and office_ok and valerie_ok
+        and wesley_ok }}
+
+        '
+  - condition: template
+    value_template: '{{ nature_can_handle_it and all_zones_at_temp }}'
+  - action: climate.turn_off
+    target:
+      entity_id: climate.higgins_moon
+  - action: input_boolean.turn_on
+    target:
+      entity_id: input_boolean.climate_nature_shutdown
+  - action: notify.mobile_app_pixel_9_pro_xl
+    data:
+      title: Heating off — nature's got it
+      message: Outside is {{ outdoor }}°C, forecast max {{ forecast_max }}°C. All
+        zones at temp. System off until needed.
+office_cover_log_calibration:
+  alias: 'Office: Log cover calibration point'
+  description: 'Records current sun position, illuminance, and cover position as a
+    calibration data point for future model tuning.
+
+    '
+  sequence:
+  - variables:
+      elevation: '{{ state_attr(''sun.sun'', ''elevation'') | round(2) }}'
+      azimuth: '{{ state_attr(''sun.sun'', ''azimuth'') | round(2) }}'
+      lux_1: '{{ states(''sensor.front_steps_1_illuminance'') | int(0) }}'
+      lux_2: '{{ states(''sensor.front_steps_2_illuminance'') | int(0) }}'
+      position: '{{ state_attr(''cover.office_window'', ''current_position'') | int(0)
+        }}'
+      formula_target: '{{ states(''sensor.office_cover_target_position'') | int(0)
+        }}'
+  - action: notify.send_message
+    target:
+      entity_id: notify.file
+    data:
+      message: '{"elevation":{{ elevation }},"azimuth":{{ azimuth }},"lux_1":{{ lux_1
+        }},"lux_2":{{ lux_2 }},"position":{{ position }},"formula":{{ formula_target
+        }}}
+
+        '
+  mode: single
+  icon: mdi:blinds
