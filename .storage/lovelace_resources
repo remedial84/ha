@@ -143,6 +143,11 @@
         "id": "63e2e08137264ab1b1e0f8bc173c6f8c",
         "url": "/local/community/lovelace-layout-card/layout-card.js?v=156434866247",
         "type": "module"
+      },
+      {
+        "id": "2e2e1a4357934586994c2be13e52e71c",
+        "url": "/local/iso-room/iso-room-card.js?v=0.1.1",
+        "type": "module"
       }
     ]
   }

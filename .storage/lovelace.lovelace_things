@@ -857,6 +857,25 @@
                   "entity": "camera.northwest",
                   "camera_image": "camera.northwest",
                   "title": "Northwest"
+                },
+                {
+                  "type": "image",
+                  "image": "/local/maps/up/night/floorplan/transparent.png",
+                  "tap_action": {
+                    "action": "navigate",
+                    "navigation_path": "/lovelace-things/office"
+                  },
+                  "hold_action": {
+                    "action": "more-info",
+                    "entity": "light.office"
+                  },
+                  "style": {
+                    "left": "36.4%",
+                    "top": "70.2%",
+                    "width": "15.2%",
+                    "height": "13%",
+                    "cursor": "pointer"
+                  }
                 }
               ],
               "image": "/local/maps/up/day/floorplan/base.png?version=2A5B0BA7691624BD44009FA200C54C16",
@@ -3057,6 +3076,67 @@
             "repeat": "repeat",
             "attachment": "fixed"
           }
+        },
+        {
+          "title": "Office",
+          "path": "office",
+          "icon": "mdi:desk",
+          "subview": true,
+          "back_path": "/lovelace-things/mobile",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-room-card",
+              "path": "/local/iso/office",
+              "asset_version": "1",
+              "title": "Office",
+              "lights": [
+                {
+                  "entity": "light.office_1",
+                  "layer": "light_office_1",
+                  "anchor": "light.office_1",
+                  "name": "Office 1 (window end)"
+                },
+                {
+                  "entity": "light.office_2",
+                  "layer": "light_office_2",
+                  "anchor": "light.office_2",
+                  "name": "Office 2 (door end)"
+                }
+              ],
+              "cover": {
+                "entity": "cover.office_window",
+                "region": "cover.office_window",
+                "name": "Roman blind"
+              },
+              "power": [
+                {
+                  "name": "Office PC",
+                  "layer": "pc_on",
+                  "region": "pc",
+                  "entity": ""
+                }
+              ],
+              "info": [
+                {
+                  "entity": "media_player.office_speaker",
+                  "region": "media_player.office_speaker",
+                  "kind": "media",
+                  "name": "Office speaker"
+                },
+                {
+                  "entity": "binary_sensor.office_status",
+                  "region": "velop",
+                  "kind": "status",
+                  "name": "Velop node"
+                }
+              ],
+              "climate": {
+                "entity": "climate.office",
+                "anchor": "climate.office"
+              }
+            }
+          ]
         }
       ]
     }

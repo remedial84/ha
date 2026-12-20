@@ -24,7 +24,8 @@ media/
 tts/
 image_cache/
 downloads/
-www/
+www/*
+!www/iso-room/
 
 # Sensitive Data (VERY IMPORTANT)
 secrets.yaml
