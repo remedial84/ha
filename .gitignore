@@ -51,3 +51,19 @@ Thumbs.db
 .storage/hassio
 # Integration credentials (tokens, API keys, passwords)
 .storage/core.config_entries
+
+# .storage holds auth, application_credentials, cloud and other secrets:
+# ignore it all except the dashboard/registry files that are safe to share.
+.storage/*
+!.storage/core.area_registry
+!.storage/core.device_registry
+!.storage/core.entity_registry
+!.storage/lovelace*
+
+# Other credential-ish files
+client_secret_*.json
+*.pickle
+*.token
+*.pem
+*.key
+.ssh/
