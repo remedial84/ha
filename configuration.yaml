@@ -597,44 +597,70 @@ template:
       state: >
         {% set azimuth = state_attr('sun.sun', 'azimuth') | float(0) %}
         {% set altitude = state_attr('sun.sun', 'elevation') | float(0) %}
-        {% set lux = states('sensor.front_steps_2_illuminance') | int(0) %}
+        {#
+          lux_2 (unobstructed) is preferred. It went unavailable ~2026-11-11 and
+          int(0) turned that into "overcast", holding the cover at 90% all summer.
+          Fall back to lux_1; if both are down, assume sun (better closed than glare).
+        #}
+        {% if has_value('sensor.front_steps_2_illuminance') %}
+          {% set lux = states('sensor.front_steps_2_illuminance') | int(0) %}
+        {% elif has_value('sensor.front_steps_1_illuminance') %}
+          {% set lux = states('sensor.front_steps_1_illuminance') | int(0) %}
+        {% else %}
+          {% set lux = 100000 %}
+        {% endif %}
 
-        {% if altitude < 5 or altitude >= 50 %}
+        {% if altitude < 5 %}
           {{ 100 }}
         {% else %}
           {#
-            Lookup table: elevation -> [north, northwest, northeast] positions.
+            Lookup table: elevation -> [north, northwest, northeast, west] positions.
             p_nw[8] and p_nw[15] dropped significantly (100->68, 83->72) based on
             8 consistent late-afternoon calibration points showing the old table
             was 15-23% too open in this zone.
+            2026-12: the old ">= 50 deg -> fully open" cutoff removed. Sep-Nov points
+            at 49-54 deg wanted 59-81%, not 100. Added a 60 deg row; above 60 the
+            last row is held (no calibration data above 54 deg yet).
+            p_w covers sun well west of NW (az ~285): those points wanted ~6-18%
+            more closed than p_nw. Only 2 points, so p_w below 50 deg is estimated
+            as p_nw - 6.
           #}
-          {% set elevs = [5,   8,   15,  20,  25,  30,  40,  50] %}
-          {% set p_n   = [100, 100, 65,  60,  57,  56,  63,  100] %}
-          {% set p_nw  = [90,  68,  72,  75,  70,  67,  73,  100] %}
-          {% set p_ne  = [100, 100, 80,  73,  70,  68,  70,  100] %}
+          {% set elevs = [5,   8,   15,  20,  25,  30,  40,  50,  60] %}
+          {% set p_n   = [100, 100, 65,  60,  57,  54,  60,  80,  80] %}
+          {% set p_nw  = [90,  68,  72,  75,  70,  67,  73,  77,  77] %}
+          {% set p_ne  = [100, 100, 80,  73,  70,  68,  70,  80,  80] %}
+          {% set p_w   = [84,  62,  64,  67,  63,  61,  62,  59,  59] %}
 
+          {% set alt_c = [altitude, elevs | last] | min %}
           {% set ns = namespace(idx=0) %}
           {% for i in range(elevs | length - 1) %}
-            {% if elevs[i] <= altitude %}
+            {% if elevs[i] <= alt_c %}
               {% set ns.idx = i %}
             {% endif %}
           {% endfor %}
           {% set i0 = ns.idx %}
           {% set i1 = i0 + 1 %}
-          {% set elev_t = (altitude - elevs[i0]) / (elevs[i1] - elevs[i0]) %}
+          {% set elev_t = (alt_c - elevs[i0]) / (elevs[i1] - elevs[i0]) %}
 
           {% set pos_n  = p_n[i0]  + elev_t * (p_n[i1]  - p_n[i0]) %}
           {% set pos_nw = p_nw[i0] + elev_t * (p_nw[i1] - p_nw[i0]) %}
           {% set pos_ne = p_ne[i0] + elev_t * (p_ne[i1] - p_ne[i0]) %}
+          {% set pos_w  = p_w[i0]  + elev_t * (p_w[i1]  - p_w[i0]) %}
 
           {% set az_from_north = azimuth if azimuth <= 180 else (360 - azimuth) %}
           {% set is_east = azimuth <= 180 %}
-          {% set az_factor = [az_from_north / 50.0, 1] | min %}
-          {% set pos_offaxis = pos_ne if is_east else pos_nw %}
-          {% set formula_pos = pos_n + az_factor * (pos_offaxis - pos_n) %}
+          {% if not is_east and az_from_north > 50 %}
+            {# Blend NW (50 deg off north) -> W (75+ deg off north) #}
+            {% set w_factor = [(az_from_north - 50) / 25.0, 1] | min %}
+            {% set formula_pos = pos_nw + w_factor * (pos_w - pos_nw) %}
+          {% else %}
+            {% set az_factor = [az_from_north / 50.0, 1] | min %}
+            {% set pos_offaxis = pos_ne if is_east else pos_nw %}
+            {% set formula_pos = pos_n + az_factor * (pos_offaxis - pos_n) %}
+          {% endif %}
 
           {#
-            Cloud correction using lux_2 (unobstructed sensor).
+            Cloud correction using lux_2 (unobstructed sensor), or lux_1 fallback.
             Afternoon/NW needs a much narrower transition band than morning/NE -
             late-afternoon position barely changes between "overcast" and "sunny",
             so the band that flips from fully-open to formula_pos has to be tight.
