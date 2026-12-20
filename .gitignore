@@ -49,3 +49,5 @@ Thumbs.db
 .storage/onboarding
 .storage/cloud
 .storage/hassio
+# Integration credentials (tokens, API keys, passwords)
+.storage/core.config_entries
