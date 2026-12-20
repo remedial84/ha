@@ -3088,7 +3088,7 @@
             {
               "type": "custom:iso-room-card",
               "path": "/local/iso/office",
-              "asset_version": "2",
+              "asset_version": "3",
               "title": "Office",
               "lights": [
                 {
@@ -3116,6 +3116,12 @@
                   "region": "pc",
                   "entity": "switch.office_pc",
                   "state_entity": "binary_sensor.office_pc_screens"
+                }
+              ],
+              "overlays": [
+                {
+                  "entity": "switch.office_pc",
+                  "prefix": "person"
                 }
               ],
               "info": [
