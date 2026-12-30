@@ -9,14 +9,31 @@
  *   overlays               drawn over the room when an entity is on (e.g. someone at the PC):
  *                          <prefix>_day / <prefix>_night crossfaded like the base, dimmed by the blind,
  *                          plus <prefix>_<light layer> added per light, tinted like the room's lights
+ * covers: [{entity, region, name, layer_prefix}]  several blinds; with layer_prefix each one also moves in the picture:
+ *                          <layer_prefix><pos>, positions from scene.blinds[<layer_prefix>], drawn over the lit room with
+ *                          <layer_prefix><pos>_<light layer> added per light, so no lamp glow shows through a closed blind
+ * turn_path: folder with the same room seen from the opposite corner; adds a "Turn" button. Layers that picture
+ *                          doesn't list in scene.layers (a blind on a cut-away wall) are skipped.
+ * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  * Clickable regions and anchors come from scene.json, written by the Blender build script.
+ * chips: [{entity, name, icon, unit, decimals, attribute}] live readings stacked in the corner, "<value> <unit> <name>"
+ *                          (tap: more-info).
  */
-const ISO_VERSION = "0.1.4";
+const ISO_VERSION = "0.4.0";
+const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 
 const STYLE = `
   :host { display: block; }
-  ha-card { overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, #3a4152 0%, #232733 70%); }
-  .stage { position: relative; width: 100%; max-width: 1200px; margin: 0 auto; isolation: isolate; user-select: none; -webkit-user-select: none; }
+  ha-card { position: relative; overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, #3a4152 0%, #232733 70%); }
+  /* On narrow (portrait phone) screens the picture keeps a minimum width and pans sideways */
+  .scroller { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .scroller::-webkit-scrollbar { display: none; }
+  .stage { position: relative; width: 100%; min-width: var(--iso-min-width, 720px); max-width: 1200px; margin: 0 auto;
+    isolation: isolate; user-select: none; -webkit-user-select: none; }
+  .rooms { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 4px 12px 14px; }
+  .rooms button { font: 500 13px/1 var(--ha-font-family-body, Roboto, sans-serif); color: #fff; cursor: pointer;
+    background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.22); border-radius: 16px; padding: 9px 14px; }
+  .rooms button:hover { background: rgba(255,255,255,.18); }
   canvas { display: block; width: 100%; height: auto; }
   svg.hot { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   svg.hot polygon { fill: rgba(255,255,255,0.001); stroke: transparent; stroke-width: 3; cursor: pointer;
@@ -31,6 +48,20 @@ const STYLE = `
     background: rgba(30,34,44,.72); border: 1px solid rgba(255,255,255,.25); color: rgba(255,255,255,.75);
     backdrop-filter: blur(4px); transition: background .3s, box-shadow .3s, color .3s, transform .15s; }
   .anchor:active .bulb { transform: scale(.92); }
+  svg.hot polygon.room { fill: rgba(255,255,255,0.001); stroke: transparent; stroke-width: 2; }
+  svg.hot polygon.room:hover, svg.hot polygon.room.pressed { fill: rgba(255,255,255,.07); stroke: rgba(255,255,255,.6);
+    filter: none; }
+  .room-label { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+    font: 600 11px/1 var(--ha-font-family-body, Roboto, sans-serif); color: rgba(255,255,255,.92); letter-spacing: .02em;
+    padding: 3px 7px; border-radius: 9px; background: rgba(20,24,32,.5); backdrop-filter: blur(3px); }
+  .corner { position: absolute; right: 14px; top: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .corner .chip { cursor: pointer; display: flex; align-items: center; gap: 5px; }
+  .corner button.chip { font: 600 12px/1 var(--ha-font-family-body, Roboto, sans-serif); }
+  .corner button.chip:hover { background: rgba(60,68,88,.85); }
+  .corner button.busy ha-icon { animation: busy 1s linear infinite; }
+  @keyframes busy { to { transform: rotate(360deg); } }
+  .stage.turning canvas, .stage.turning svg.hot, .stage.turning .layer-ui { opacity: 0; }
+  .stage.turns canvas, .stage.turns svg.hot, .stage.turns .layer-ui { transition: opacity .16s; }
   .bulb.on { color: #222; }
   .chip { font: 600 12px/1 var(--ha-font-family-body, Roboto, sans-serif); color: #fff; white-space: nowrap;
     background: rgba(30,34,44,.72); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 5px 8px;
@@ -73,7 +104,7 @@ class IsoRoomCard extends HTMLElement {
   setConfig(config) {
     if (!config || !config.path) throw new Error("iso-room-card: 'path' is required, e.g. /local/iso/office");
     this._config = {
-      sun: "sun.sun", lights: [], power: [], overlays: [], info: [], asset_version: ISO_VERSION, ...config,
+      sun: "sun.sun", lights: [], power: [], overlays: [], info: [], chips: [], asset_version: ISO_VERSION, ...config,
     };
     this._ready = false;
     if (this.shadowRoot) this.shadowRoot.innerHTML = "";
@@ -98,61 +129,145 @@ class IsoRoomCard extends HTMLElement {
   _build() {
     this._built = true;
     const root = this.shadowRoot || this.attachShadow({ mode: "open" });
-    root.innerHTML = `<style>${STYLE}</style><ha-card><div class="stage">
+    root.innerHTML = `<style>${STYLE}</style><ha-card><div class="scroller"><div class="stage">
       <canvas></canvas><svg class="hot"></svg><div class="layer-ui"></div>
+      <div class="loading">Loading room…</div></div></div>
       ${this._config.title ? `<div class="title">${this._config.title}</div>` : ""}
-      <div class="toast"></div><div class="loading">Loading room…</div></div></ha-card>`;
+      <div class="toast"></div><div class="rooms"></div></ha-card>`;
+    this._card = root.querySelector("ha-card");
+    this._scroller = root.querySelector(".scroller");
     this._stage = root.querySelector(".stage");
+    if (this._config.min_width != null) this._stage.style.setProperty("--iso-min-width", `${this._config.min_width}px`);
+    if (this._config.max_width != null) this._stage.style.maxWidth = `${this._config.max_width}px`;
     this._canvas = root.querySelector("canvas");
     this._svg = root.querySelector("svg.hot");
     this._ui = root.querySelector(".layer-ui");
     this._toastEl = root.querySelector(".toast");
+    this._stage.classList.toggle("turns", !!this._config.turn_path);
+    this._sides = {};
+    const card = this._card, loading = root.querySelector(".loading");
     this._load().catch((e) => {
-      root.querySelector(".loading").textContent = `Couldn't load room: ${e.message}`;
+      if (card !== this._card) return;   // rebuilt meanwhile: that load no longer matters
+      loading.textContent = `Couldn't load room: ${e.message}`;
       console.error("iso-room-card", e);
     });
   }
 
-  _url(name) {
-    return `${this._config.path.replace(/\/$/, "")}/${name}?v=${encodeURIComponent(this._config.asset_version)}`;
+  // Home Assistant keeps every view you visit; give the big canvases back while this one is off screen (phones cap canvas memory)
+  connectedCallback() {
+    if (!this._ready || this._live) return;
+    this._surfaces(true);
+    this._center();
+    this._cur = this._sig = null;
+    if (this._hass) this.hass = this._hass;
   }
 
-  _img(name) {
+  disconnectedCallback() {
+    if (!this._ready) return;
+    cancelAnimationFrame(this._raf);
+    this._surfaces(false);
+  }
+
+  _surfaces(on) {
+    const [W, H] = on ? this._scene.size : [0, 0];
+    for (const cv of [this._canvas, this._off, this._mix]) if (cv) { cv.width = W; cv.height = H; }
+    this._freeTints();
+    this._live = on;
+  }
+
+  _freeTints(keep) {
+    for (const [k, cv] of Object.entries(this._tints || {})) if (!keep || !keep(k)) { cv.width = cv.height = 0; delete this._tints[k]; }
+    this._tints = this._tints || {};
+  }
+
+  // Wider than the screen (phones): start in the middle of the picture
+  _center() {
+    requestAnimationFrame(() => {
+      const sc = this._scroller;
+      if (sc.scrollWidth > sc.clientWidth) sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
+    });
+  }
+
+  _url(name, side = this._side) {
+    const path = side ? this._config.turn_path : this._config.path;
+    return `${path.replace(/\/$/, "")}/${name}?v=${encodeURIComponent(this._config.asset_version)}`;
+  }
+
+  _img(name, side) {
     return new Promise((resolve, reject) => {
       const im = new Image();
       im.decoding = "async";
       im.onload = () => resolve(im);
       im.onerror = () => reject(new Error(`missing ${name}`));
-      im.src = this._url(name);
+      im.src = this._url(name, side);
     });
   }
 
   async _load() {
-    const c = this._config;
-    const res = await fetch(this._url("scene.json"));
-    if (!res.ok) throw new Error(`scene.json ${res.status}`);
-    this._scene = await res.json();
-    const [W, H] = this._scene.size;
-    this._canvas.width = W;
-    this._canvas.height = H;
-    this._ctx = this._canvas.getContext("2d");
-    this._svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    const c = this._config, card = this._card;
+    await this._show(0);
+    if (card !== this._card) return;   // rebuilt with another config while loading
+    this.shadowRoot.querySelector(".loading").remove();
+    const list = this.shadowRoot.querySelector(".rooms");
+    if (c.room_list !== false) {
+      for (const lk of c.links || []) {
+        const b = document.createElement("button");
+        b.textContent = lk.name || lk.room;
+        b.addEventListener("click", () => this._navigate(lk.path));
+        list.appendChild(b);
+      }
+    }
+    if (!list.children.length) list.remove();
+    this._center();
+  }
 
+  // Everything one picture needs: its scene.json and the layers this card uses. side 0 = path, 1 = turn_path
+  async _fetchSide(side) {
+    const c = this._config;
+    const res = await fetch(this._url("scene.json", side), { cache: "no-cache" });  // hotspot moves need no re-render
+    if (!res.ok) throw new Error(`scene.json ${res.status}`);
+    const scene = await res.json();
     const ext = c.image_ext || "webp";
-    const names = ["base_day", "base_night", ...c.lights.map((l) => l.layer), ...c.power.filter((p) => p.layer).map((p) => p.layer)];
-    if (c.cover) for (const pos of this._scene.blind_positions || []) names.push(`${c.cover.layer_prefix || "blind_"}${pos}`);
+    let names = ["base_day", "base_night", ...c.lights.map((l) => l.layer), ...c.power.filter((p) => p.layer).map((p) => p.layer)];
+    if (c.cover) for (const pos of scene.blind_positions || []) names.push(`${c.cover.layer_prefix || "blind_"}${pos}`);
+    for (const cv of this._layeredCovers()) {
+      for (const pos of (scene.blinds || {})[cv.layer_prefix] || []) {
+        const n = `${cv.layer_prefix}${pos}`;
+        names.push(n, ...c.lights.map((l) => `${n}_${l.layer}`));
+      }
+    }
     for (const ov of c.overlays) {
       names.push(`${ov.prefix}_day`, `${ov.prefix}_night`);
       for (const l of c.lights) names.push(`${ov.prefix}_${l.layer}`);
     }
-    const imgs = await Promise.all(names.map((n) => this._img(`${n}.${ext}`)));
-    this._imgs = Object.fromEntries(names.map((n, i) => [n, imgs[i]]));
-    this._off = document.createElement("canvas");
-    this._off.width = W; this._off.height = H;
-    this._tints = {};
+    if (scene.layers) names = names.filter((n) => scene.layers.includes(n));
+    const imgs = await Promise.all(names.map((n) => this._img(`${n}.${ext}`, side)));
+    return { scene, imgs: Object.fromEntries(names.map((n, i) => [n, imgs[i]])) };
+  }
 
+  async _show(side) {
+    const c = this._config, card = this._card;
+    const s = this._sides[side] || (this._sides[side] = await this._fetchSide(side));
+    if (card !== this._card) return;
+    this._side = side;
+    this._scene = s.scene;
+    this._imgs = s.imgs;
+    const [W, H] = this._scene.size;
+    this._ctx = this._canvas.getContext("2d");
+    this._svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    this._off = this._off || document.createElement("canvas");
+    if (this._layeredCovers().length) this._mix = this._mix || document.createElement("canvas");
+    this._surfaces(this.isConnected);
+
+    this._svg.replaceChildren();
+    this._ui.replaceChildren();
+    if (this._corner) this._corner.remove();
+    for (const el of this._stage.querySelectorAll(".glint")) el.remove();
+    this._climateEl = this._airflow = null;
     this._buildHotspots();
+    const ext = c.image_ext || "webp";
     for (const g of c.glints || []) {
+      if (this._scene.layers && !this._scene.layers.includes(g.layer)) continue;
       const el = document.createElement("div");
       el.className = "glint";
       const url = `url("${this._url(`${g.layer}.${ext}`)}")`;
@@ -161,12 +276,33 @@ class IsoRoomCard extends HTMLElement {
       if (g.every) el.style.setProperty("--every", `${g.every}s`);
       this._stage.insertBefore(el, this._svg);
     }
-    this.shadowRoot.querySelector(".loading").remove();
     this._cur = null;
     this._ready = true;
     this._sig = null;
     if (this._hass) this.hass = this._hass;
   }
+
+  // Look at the room from the opposite corner: load that picture first, then fade across
+  async _turn() {
+    if (this._turning) return;
+    this._turning = true;
+    const side = this._side ? 0 : 1, stage = this._stage;
+    this._turnEl.classList.add("busy");
+    try {
+      if (!this._sides[side]) this._sides[side] = await this._fetchSide(side);
+      stage.classList.add("turning");
+      await new Promise((r) => setTimeout(r, 170));
+      await this._show(side);
+    } catch (e) {
+      this._toast("Couldn't load the other side");
+      console.error("iso-room-card", e);
+    }
+    stage.classList.remove("turning");
+    this._turnEl.classList.remove("busy");
+    this._turning = false;
+  }
+
+  _layeredCovers() { return (this._config.covers || []).filter((cv) => cv.layer_prefix); }
 
   _pct(pt) {
     const [W, H] = this._scene.size;
@@ -184,7 +320,7 @@ class IsoRoomCard extends HTMLElement {
     const svgNS = "http://www.w3.org/2000/svg";
     const addRegion = (regionKey, label, onTap, onHold) => {
       const poly = sc.regions[regionKey];
-      if (!poly) { console.warn("iso-room-card: no region", regionKey); return null; }
+      if (!poly) { if (!this._config.turn_path) console.warn("iso-room-card: no region", regionKey); return null; }   // may only show from the other side
       const el = document.createElementNS(svgNS, "polygon");
       el.setAttribute("points", poly.map((p) => p.join(",")).join(" "));
       const t = document.createElementNS(svgNS, "title");
@@ -198,7 +334,40 @@ class IsoRoomCard extends HTMLElement {
     // Clickable regions
     if (c.cover) addRegion(c.cover.region, c.cover.name || "Blind",
       () => this._moreInfo(c.cover.entity), () => this._call("cover", "toggle", c.cover.entity));
+    // Controls with no place in the picture (blind on a cut-away wall, unknown vent) stack in the corner
+    this._corner = document.createElement("div");
+    this._corner.className = "corner";
+    this._card.appendChild(this._corner);   // fixed to the card, not the panning picture
+    const cornerChip = (icon, label, onTap, onHold) => {
+      const el = document.createElement("div");
+      el.className = "chip";
+      el.innerHTML = `<ha-icon icon="${icon}" style="--mdc-icon-size:16px"></ha-icon><span class="t">${label}</span>`;
+      this._corner.appendChild(el);
+      this._bindPress(el, onTap, onHold);
+      return el;
+    };
+    if (c.turn_path) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip turn";
+      b.title = "See the room from the other side";
+      b.innerHTML = '<ha-icon icon="mdi:rotate-3d-variant" style="--mdc-icon-size:16px"></ha-icon><span>Turn</span>';
+      b.addEventListener("click", () => this._turn());
+      this._corner.appendChild(b);
+      this._turnEl = b;
+    }
+    for (const cv of c.covers || []) {
+      const tap = () => this._moreInfo(cv.entity), hold = () => this._call("cover", "toggle", cv.entity);
+      if (sc.regions[cv.region || cv.entity]) addRegion(cv.region || cv.entity, cv.name || "Blind", tap, hold);
+      else cornerChip("mdi:blinds", cv.name || "Blind", tap, hold);
+    }
+    this._chipEls = [];
+    for (const ch of c.chips) {
+      const el = cornerChip(ch.icon || "mdi:information-outline", "–", () => this._moreInfo(ch.entity));
+      this._chipEls.push([ch, el.querySelector(".t")]);
+    }
     for (const p of c.power) {
+      if (!p.region) continue;   // glow-only layer
       addRegion(p.region, p.name || p.entity || "Device",
         () => (p.entity ? this._moreInfo(p.entity) : this._toast(`${p.name || "This device"} isn't in Home Assistant yet`)),
         () => (p.entity ? this._call("homeassistant", "toggle", p.entity) : null));
@@ -226,7 +395,28 @@ class IsoRoomCard extends HTMLElement {
       }
     }
 
-    // Light buttons at the ceiling anchors
+    // Room links (floor views): tap a room to open its view
+    for (const lk of c.links || []) {
+      const room = sc.links && sc.links[lk.room];
+      if (!room) continue;   // no region in this picture: it still gets a button below
+      const el = document.createElementNS(svgNS, "polygon");
+      el.setAttribute("points", room.poly.map((p) => p.join(",")).join(" "));
+      el.setAttribute("class", "room");
+      const t = document.createElementNS(svgNS, "title");
+      t.textContent = lk.name || lk.room;
+      el.appendChild(t);
+      this._svg.insertBefore(el, this._svg.firstChild);
+      this._bindPress(el, () => this._navigate(lk.path));
+      if (lk.name && c.room_labels !== false) {
+        const lb = document.createElement("div");
+        lb.className = "room-label";
+        lb.style.cssText = this._pct(room.label);
+        lb.textContent = lk.name;
+        this._ui.appendChild(lb);
+      }
+    }
+
+    // Light buttons at the ceiling anchors, tethered to each of their fittings
     this._bulbs = {};
     this._fixtures = {};
     const pend = sc.pendants || {};
@@ -235,11 +425,12 @@ class IsoRoomCard extends HTMLElement {
       const base = sc.anchors[key];
       if (!base) continue;
       const pt = pend[key] || base;
-      if (pend[key]) this._fixtures[l.entity] = this._tether(pt, base);
+      const fx = (sc.fixtures && sc.fixtures[key]) || (pend[key] ? [base] : []);
+      if (pend[key] && fx.length) this._fixtures[l.entity] = fx.map((f) => this._tether(pt, f));
       const a = document.createElement("div");
       a.className = "anchor";
       a.style.cssText = this._pct(pt);
-      a.innerHTML = `<div class="bulb"><ha-icon icon="${l.icon || "mdi:ceiling-light"}"></ha-icon></div>`;
+      a.innerHTML = `<div class="bulb"><ha-icon icon="${l.icon || "mdi:light-recessed"}"></ha-icon></div>`;
       a.title = l.name || l.entity;
       this._ui.appendChild(a);
       this._bindPress(a, () => this._call("light", "toggle", l.entity), () => this._moreInfo(l.entity));
@@ -247,7 +438,11 @@ class IsoRoomCard extends HTMLElement {
     }
 
     // Climate chip + airflow at the vent
-    if (c.climate) {
+    if (c.climate && c.climate.position === "corner") {
+      // vent position unknown: a chip in the corner instead of a spot in the room
+      this._climateEl = cornerChip("mdi:air-conditioner", "–", () => this._moreInfo(c.climate.entity));
+      this._airflow = document.createElement("div");   // detached: keeps _applyState simple
+    } else if (c.climate) {
       const key = c.climate.anchor || c.climate.entity;
       const base = sc.anchors[key];
       if (base) {
@@ -283,6 +478,12 @@ class IsoRoomCard extends HTMLElement {
     this._svg.insertBefore(dot, this._svg.firstChild);
     this._svg.insertBefore(ln, this._svg.firstChild);
     return dot;
+  }
+
+  _navigate(path) {
+    if (!path) return;
+    history.pushState(null, "", path);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
   _bindPress(el, onTap, onHold) {
@@ -333,8 +534,8 @@ class IsoRoomCard extends HTMLElement {
 
   _signature() {
     const c = this._config;
-    const ids = [c.sun, c.cover && c.cover.entity, c.climate && c.climate.entity,
-      ...c.lights.map((l) => l.entity), ...c.power.flatMap((p) => [p.entity, p.state_entity]), ...c.overlays.map((o) => o.entity), ...c.info.map((i) => i.entity)];
+    const ids = [c.sun, c.cover && c.cover.entity, c.climate && c.climate.entity, ...this._layeredCovers().map((cv) => cv.entity),
+      ...c.lights.map((l) => l.entity), ...c.power.flatMap((p) => [p.entity, p.state_entity]), ...c.overlays.map((o) => o.entity), ...c.info.map((i) => i.entity), ...c.chips.map((ch) => ch.entity)];
     return ids.filter(Boolean).map((id) => {
       const s = this._st(id);
       if (!s) return `${id}:none`;
@@ -348,7 +549,7 @@ class IsoRoomCard extends HTMLElement {
     const c = this._config;
     const sun = this._st(c.sun);
     const elev = sun && sun.attributes.elevation != null ? sun.attributes.elevation : (sun && sun.state === "below_horizon" ? -10 : 30);
-    const t = { night: clamp((4 - elev) / 10, 0, 1), lights: {}, power: {}, overlays: {}, blind: 100 };
+    const t = { night: clamp((4 - elev) / 10, 0, 1), lights: {}, power: {}, overlays: {}, blind: 100, covers: {} };
     for (const l of c.lights) {
       const s = this._st(l.entity);
       const on = s && s.state === "on";
@@ -364,13 +565,14 @@ class IsoRoomCard extends HTMLElement {
       const s = this._st(ov.entity);
       t.overlays[ov.prefix] = s && ["on", "home", "playing", "idle"].includes(s.state) ? 1 : 0;
     }
-    if (c.cover) {
-      const s = this._st(c.cover.entity);
-      if (s) {
-        const pos = s.attributes.current_position;
-        t.blind = pos != null ? pos : (s.state === "closed" ? 0 : 100);
-      }
-    }
+    const opened = (id) => {
+      const s = this._st(id);
+      if (!s) return 100;
+      const pos = s.attributes.current_position;
+      return pos != null ? pos : (s.state === "closed" ? 0 : 100);
+    };
+    if (c.cover) t.blind = opened(c.cover.entity);
+    for (const cv of this._layeredCovers()) t.covers[cv.layer_prefix] = opened(cv.entity);
     return t;
   }
 
@@ -388,8 +590,7 @@ class IsoRoomCard extends HTMLElement {
       el.style.background = on ? `rgb(${rgb.join(",")})` : "";
       el.style.boxShadow = on ? `0 0 18px 4px rgba(${rgb.join(",")},.75)` : "";
       el.style.opacity = s && s.state === "unavailable" ? 0.4 : 1;
-      const fx = this._fixtures[l.entity];
-      if (fx) fx.style.fill = on ? `rgb(${rgb.join(",")})` : "";
+      for (const dot of this._fixtures[l.entity] || []) dot.style.fill = on ? `rgb(${rgb.join(",")})` : "";
     }
     for (const [id, el] of Object.entries(this._rings)) {
       const s = this._st(id);
@@ -397,7 +598,16 @@ class IsoRoomCard extends HTMLElement {
     }
     for (const [id, el] of Object.entries(this._dots)) {
       const s = this._st(id);
-      el.style.color = !s || s.state === "unavailable" ? "#999" : (s.state === "on" ? "#4cd964" : "#ff453a");
+      el.style.color = !s || ["unavailable", "unknown"].includes(s.state) ? "#999"
+        : (["on", "home", "connected", "online", "ok"].includes(s.state) ? "#4cd964" : "#ff453a");
+    }
+    for (const [ch, el] of this._chipEls || []) {
+      const s = this._st(ch.entity);
+      let v = s ? (ch.attribute ? s.attributes[ch.attribute] : s.state) : null;
+      if (v == null || ["unavailable", "unknown"].includes(v)) v = "–";
+      else if (ch.decimals != null && !isNaN(parseFloat(v))) v = parseFloat(v).toFixed(ch.decimals);
+      const unit = v === "–" ? "" : (ch.unit ?? (s && !ch.attribute ? s.attributes.unit_of_measurement || "" : ""));
+      el.textContent = `${v}${unit && !unit.startsWith("%") ? " " : ""}${unit}${ch.name && v !== "–" ? " " + ch.name : ""}`;
     }
     if (this._climateEl && c.climate) {
       const s = this._st(c.climate.entity);
@@ -423,6 +633,7 @@ class IsoRoomCard extends HTMLElement {
       cancelAnimationFrame(this._raf);
       this._cur = JSON.parse(JSON.stringify(target));
       this._draw();
+      this._freeTints((k) => this._used.has(k));
       return;
     }
     const from = JSON.parse(JSON.stringify(this._cur));
@@ -433,6 +644,7 @@ class IsoRoomCard extends HTMLElement {
       const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
       this._cur.night = lerp(from.night, target.night, e);
       this._cur.blind = lerp(from.blind, target.blind, e);
+      for (const [k, v] of Object.entries(target.covers)) this._cur.covers[k] = lerp(from.covers[k] ?? v, v, e);
       for (const [k, v] of Object.entries(target.lights)) {
         const f = from.lights[k] || { k: 0, rgb: v.rgb };
         this._cur.lights[k] = { k: lerp(f.k, v.k, e), rgb: v.k > 0 ? v.rgb : f.rgb };
@@ -441,6 +653,7 @@ class IsoRoomCard extends HTMLElement {
       for (const [k, v] of Object.entries(target.overlays)) this._cur.overlays[k] = lerp(from.overlays?.[k] ?? 0, v, e);
       this._draw();
       if (p < 1) this._raf = requestAnimationFrame(step);
+      else this._freeTints((k) => this._used.has(k));
     };
     this._raf = requestAnimationFrame(step);
   }
@@ -448,6 +661,7 @@ class IsoRoomCard extends HTMLElement {
   // ------------------------------------------------------------------ drawing
   _tinted(layer, rgb) {
     const key = `${layer}:${rgb.map((v) => Math.round(v / 8) * 8).join(",")}`;
+    this._used.add(key);
     if (this._tints[key]) return this._tints[key];
     const img = this._imgs[layer];
     const cv = document.createElement("canvas");
@@ -460,17 +674,33 @@ class IsoRoomCard extends HTMLElement {
     x.globalCompositeOperation = "destination-in";
     x.drawImage(img, 0, 0);
     // keep the cache small: one tint per layer
-    for (const k of Object.keys(this._tints)) if (k.startsWith(layer + ":")) delete this._tints[k];
+    this._freeTints((k) => !k.startsWith(layer + ":"));
     this._tints[key] = cv;
     return cv;
   }
 
-  _drawBlind(ctx, pos, night) {
-    const c = this._config;
-    if (!c.cover) return;
-    const ps = this._scene.blind_positions || [];
+  // A blind of its own (covers[].layer_prefix): the two nearest positions, each lit by the lamps, blended without going see-through
+  _drawLitBlind(ctx, prefix, pos) {
+    const ps = (this._scene.blinds || {})[prefix] || [];
     if (!ps.length) return;
-    const prefix = c.cover.layer_prefix || "blind_";
+    const lo = ps.filter((p) => p <= pos).pop() ?? ps[0], hi = ps.find((p) => p >= pos) ?? ps[ps.length - 1];
+    const f = hi === lo ? 0 : (pos - lo) / (hi - lo);
+    const m = this._mix.getContext("2d");
+    m.globalCompositeOperation = "source-over";
+    m.globalAlpha = 1;
+    m.clearRect(0, 0, this._mix.width, this._mix.height);
+    m.globalCompositeOperation = "lighter";
+    for (const [p, k] of [[lo, 1 - f], [hi, f]]) {
+      if (k < 0.01) continue;
+      this._lit(this._imgs[prefix + p], null, 0, `${prefix}${p}_`, 0.88);
+      m.globalAlpha = k;
+      m.drawImage(this._off, 0, 0);
+    }
+    ctx.drawImage(this._mix, 0, 0);
+  }
+
+  _drawBlind(ctx, prefix, ps, pos, night) {
+    if (!ps || !ps.length) return;
     let lo = ps[0], hi = ps[ps.length - 1];
     for (const p of ps) { if (p <= pos) lo = p; }
     for (const p of [...ps].reverse()) { if (p >= pos) hi = p; }
@@ -492,6 +722,8 @@ class IsoRoomCard extends HTMLElement {
   }
 
   _draw() {
+    this._used = new Set();   // tints this picture needs
+    if (!this._live) return;
     const ctx = this._ctx, cur = this._cur;
     const [W, H] = this._scene.size;
     ctx.globalCompositeOperation = "source-over";
@@ -500,14 +732,16 @@ class IsoRoomCard extends HTMLElement {
     ctx.drawImage(this._imgs.base_day, 0, 0);
     if (cur.night > 0.01) { ctx.globalAlpha = cur.night; ctx.drawImage(this._imgs.base_night, 0, 0); ctx.globalAlpha = 1; }
     // Daylight dims as the blind comes down
-    const shade = (1 - cur.night) * 0.3 * (1 - cur.blind / 100);
+    const open = Object.values(cur.covers);
+    const shade = (1 - cur.night) * 0.3 * (1 - (open.length ? open.reduce((a, v) => a + v, 0) / open.length : cur.blind) / 100);
     if (shade > 0.005) {
       ctx.globalCompositeOperation = "source-atop";
       ctx.fillStyle = `rgba(18,16,30,${shade})`;
       ctx.fillRect(0, 0, W, H);
       ctx.globalCompositeOperation = "source-over";
     }
-    this._drawBlind(ctx, cur.blind, cur.night);
+    const c = this._config;
+    if (c.cover) this._drawBlind(ctx, c.cover.layer_prefix || "blind_", this._scene.blind_positions, cur.blind, cur.night);
     // Additive light
     ctx.globalCompositeOperation = "lighter";
     for (const [layer, v] of Object.entries(cur.lights)) {
@@ -522,6 +756,7 @@ class IsoRoomCard extends HTMLElement {
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = "source-over";
+    for (const [prefix, pos] of Object.entries(cur.covers)) this._drawLitBlind(ctx, prefix, pos);
     for (const [prefix, k] of Object.entries(cur.overlays || {})) {
       if (k < 0.004 || !this._imgs[`${prefix}_day`]) continue;
       this._drawOverlay(prefix, shade);
@@ -533,21 +768,27 @@ class IsoRoomCard extends HTMLElement {
 
   // An overlay lit to match the room: day/night look, blind shade, then each light's share on it
   _drawOverlay(prefix, shade) {
+    this._lit(this._imgs[`${prefix}_day`], this._imgs[`${prefix}_night`], shade, `${prefix}_`);
+  }
+
+  // Draws a cut-out into the off-screen canvas. dark: how much a day picture is darkened at night when it has no night picture
+  _lit(day, nightImg, shade, lightPrefix, dark = 0) {
     const cur = this._cur;
     const o = this._off.getContext("2d");
     o.globalCompositeOperation = "source-over";
     o.globalAlpha = 1;
     o.clearRect(0, 0, this._off.width, this._off.height);
-    o.drawImage(this._imgs[`${prefix}_day`], 0, 0);
-    if (cur.night > 0.01) { o.globalAlpha = cur.night; o.drawImage(this._imgs[`${prefix}_night`], 0, 0); o.globalAlpha = 1; }
-    if (shade > 0.005) {
+    o.drawImage(day, 0, 0);
+    if (cur.night > 0.01 && nightImg) { o.globalAlpha = cur.night; o.drawImage(nightImg, 0, 0); o.globalAlpha = 1; }
+    const tint = nightImg ? null : `rgba(12,14,28,${dark * cur.night})`;
+    if (shade > 0.005 || (tint && cur.night > 0.01)) {
       o.globalCompositeOperation = "source-atop";
-      o.fillStyle = `rgba(18,16,30,${shade})`;
+      o.fillStyle = tint || `rgba(18,16,30,${shade})`;
       o.fillRect(0, 0, this._off.width, this._off.height);
     }
     o.globalCompositeOperation = "lighter";
     for (const [layer, v] of Object.entries(cur.lights)) {
-      const name = `${prefix}_${layer}`;
+      const name = `${lightPrefix}${layer}`;
       if (v.k < 0.004 || !this._imgs[name]) continue;
       o.globalAlpha = clamp(v.k, 0, 1);
       o.drawImage(this._tinted(name, v.rgb), 0, 0);
@@ -557,9 +798,9 @@ class IsoRoomCard extends HTMLElement {
   }
 }
 
-if (!customElements.get("iso-room-card")) {
-  customElements.define("iso-room-card", IsoRoomCard);
+if (!customElements.get(ISO_TAG)) {
+  customElements.define(ISO_TAG, IsoRoomCard);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: "iso-room-card", name: "Isometric Room", description: "Interactive isometric room view" });
+  window.customCards.push({ type: ISO_TAG, name: ISO_TAG === "iso-room-card" ? "Isometric Room" : `Isometric Room (${ISO_TAG})`, description: "Interactive isometric room view" });
   console.info(`%c ISO-ROOM-CARD %c ${ISO_VERSION} `, "background:#5a67d8;color:#fff", "background:#222;color:#fff");
 }
