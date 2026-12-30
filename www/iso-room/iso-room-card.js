@@ -1,843 +1,1307 @@
 /*
  * iso-room-card — an interactive isometric room for Home Assistant.
  *
- * Draws pre-rendered layers (Blender) on a canvas and keeps them in step with entity state:
- *   base_day / base_night  crossfaded by sun elevation
- *   blind_<pos>            nearest two positions crossfaded to the cover's current position
- *   light layers           additive, opacity = brightness, tinted to the light's rgb_color
- *   power layers           additive glow when an entity is on (e.g. PC screens + RGB)
- *   overlays               drawn over the room when an entity is on (e.g. someone at the PC):
- *                          <prefix>_day / <prefix>_night crossfaded like the base, dimmed by the blind,
- *                          plus <prefix>_<light layer> added per light, tinted like the room's lights
- * covers: [{entity, region, name, layer_prefix}]  several blinds; with layer_prefix each one also moves in the picture:
- *                          <layer_prefix><pos>, positions from scene.blinds[<layer_prefix>], drawn over the lit room with
- *                          <layer_prefix><pos>_<light layer> added per light, so no lamp glow shows through a closed blind
- * turn_path: folder with the same room seen from the opposite corner; adds a "Turn" button. Layers that picture
- *                          doesn't list in scene.layers (a blind on a cut-away wall) are skipped.
+ * Pre-rendered layers (Blender) are put together like real light: lamps are added in linear light and bright spots roll off
+ * softly, so surfaces keep their colour and texture with every lamp on. WebGL does the adding, one shared context for all cards.
+ *
+ * Pictures (folder in `path`, the same room from the opposite corner in `turn_path`), described by their scene.json.
+ * With `manifest` ({picture name: version}) the newest version is looked up: path/<version>/...
+ *   base_day / base_night          crossfaded by sun elevation
+ *   <light layer>                  one lamp (or group) on black, strength = brightness, tinted to the light's rgb_color
+ *   <layer_prefix><pos>            a blind per position, plus <layer_prefix><pos>_<light layer>: that blind in the light of a lamp
+ *   <overlay prefix>_day/_night    drawn over the room when an entity is on, plus <prefix>_<light layer>
+ *   v_<variant>_<layer>            part of the picture that replaces the normal one while the variant applies
+ *   scene.boxes[layer]             [x, y, w, h]: that layer was cropped to this part of the picture
+ *   scene.planes[name]             {c, u, v}: a flat spot in the room (centre, 1 cm to the right, 1 cm up) to draw live things on
+ *   scene.regions / anchors / pendants / fixtures / links: what can be tapped, and where
+ *   scene.fx                       clocks, visors, sparkles, pulses and variants that belong to this picture (same form as the options)
+ *
+ * Options
+ *   lights:   [entity or {entity, layer, name, anchor, cover_layer, icon}]     tap: switch, hold: controls. Also a named slider in the list
+ *   all_lights: entity or list        "All lights": off when any of them is on, else on
+ *   switches: [{region, name, lights}]  wall switches: tap = those lights off, or on when all are off. Without it every region switch* is one for all lights
+ *   covers:   [{entity, name, region, layer_prefix}]      cover: {entity, region, layer_prefix}  (single blind, older pictures)
+ *   power:    [{layer, region, entity, state_entity, name}]          glow while on (TV, PC). tap: controls, hold: switch
+ *   overlays: [{entity, prefix}]
+ *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path}]     path: a tap opens that page
+ *   variants: [{name, entity, state, months, days, calendar}]        when a variant shows: an entity's state, months (1-12), weekdays (0 = Sunday)
+ *   doors:    [{region, path, name}]  doorways that open the next room          links: [{room, path, name, entity}]  rooms on a floor view
+ *   climate:  {entity, anchor, main}  main: the whole-house unit this room is a zone of      chips: [{entity, name, icon, unit, decimals, attribute}]  readings
+ *   clocks:   [{plane, look: "gold"|"teaching", r}]   screens: [{plane, entity, w, h, kind: "tv"|"thermostat"}]
+ *   signs:    [{plane, entity, state, text, color}]   visors: [{plane, slit: [[x, y]...]}]   sparkles: [{plane, at: [[x, y]...]}]
+ *   pulses:   [{layer, every}]        a glow that comes and goes
+ *   notes:    a to-do list: hold a spot (or press Note) to write something down about it
+ *   start_turned: true                open on the turned side (each device remembers the side used last)
+ *   lamp_day / lamp_night / moon      strength of the lamps by day and night, and of the light at night without lamps
+ *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
- * Clickable regions and anchors come from scene.json, written by the Blender build script.
- * all_lights: entity or list    an "All lights" button in the corner: off when any of them is on, else on (hold: more-info of a single entity)
- * lights[].chip / info[].chip: an icon; gives that item a corner button in pictures where it has no place
- * lights[].cover_layer: lamps sharing one <layer_prefix><pos>_<cover_layer> picture on the blinds, each adding an equal part
- * info[].hold: "toggle"    holding the item switches it on or off
- * chips: [{entity, name, icon, unit, decimals, attribute}] live readings stacked in the corner, "<value> <unit> <name>"
- *                          (tap: more-info).
  */
-const ISO_VERSION = "0.5.0";
+const ISO_VERSION = "0.6.0";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
-
-const STYLE = `
-  :host { display: block; }
-  ha-card { position: relative; overflow: hidden; background: radial-gradient(120% 90% at 50% 40%, #3a4152 0%, #232733 70%); }
-  /* On narrow (portrait phone) screens the picture keeps a minimum width and pans sideways */
-  .scroller { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .scroller::-webkit-scrollbar { display: none; }
-  .stage { position: relative; width: 100%; min-width: var(--iso-min-width, 720px); max-width: 1200px; margin: 0 auto;
-    isolation: isolate; user-select: none; -webkit-user-select: none; }
-  .rooms { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; padding: 4px 12px 14px; }
-  .rooms button { font: 500 13px/1 var(--ha-font-family-body, Roboto, sans-serif); color: #fff; cursor: pointer;
-    background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.22); border-radius: 16px; padding: 9px 14px; }
-  .rooms button:hover { background: rgba(255,255,255,.18); }
-  canvas { display: block; width: 100%; height: auto; }
-  svg.hot { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  svg.hot polygon { fill: rgba(255,255,255,0.001); stroke: transparent; stroke-width: 3; cursor: pointer;
-    transition: stroke .2s, fill .2s; -webkit-tap-highlight-color: transparent; }
-  svg.hot polygon:hover, svg.hot polygon.pressed { stroke: rgba(255,255,255,.85); fill: rgba(255,255,255,.08);
-    filter: drop-shadow(0 0 6px rgba(140,190,255,.9)); }
-  svg.hot line.tether { stroke: rgba(255,255,255,.35); stroke-width: 2; stroke-dasharray: 4 5; pointer-events: none; }
-  svg.hot circle.fixture { fill: rgba(255,255,255,.35); pointer-events: none; transition: fill .3s; }
-  .anchor { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 6px;
-    cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  .bulb { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
-    background: rgba(30,34,44,.72); border: 1px solid rgba(255,255,255,.25); color: rgba(255,255,255,.75);
-    backdrop-filter: blur(4px); transition: background .3s, box-shadow .3s, color .3s, transform .15s; }
-  .anchor:active .bulb { transform: scale(.92); }
-  svg.hot polygon.room { fill: rgba(255,255,255,0.001); stroke: transparent; stroke-width: 2; }
-  svg.hot polygon.room:hover, svg.hot polygon.room.pressed { fill: rgba(255,255,255,.07); stroke: rgba(255,255,255,.6);
-    filter: none; }
-  .room-label { position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
-    font: 600 11px/1 var(--ha-font-family-body, Roboto, sans-serif); color: rgba(255,255,255,.92); letter-spacing: .02em;
-    padding: 3px 7px; border-radius: 9px; background: rgba(20,24,32,.5); backdrop-filter: blur(3px); }
-  .corner { position: absolute; right: 14px; top: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-  .corner .chip { cursor: pointer; display: flex; align-items: center; gap: 5px; }
-  .corner button.chip { font: 600 12px/1 var(--ha-font-family-body, Roboto, sans-serif); }
-  /* phones: the buttons go under the picture, or they would cover the lamps */
-  ha-card { container-type: inline-size; }
-  @container (max-width: 600px) { .corner { position: static; flex-flow: row wrap; justify-content: center; gap: 8px; padding: 10px 12px 14px; }
-    .corner .chip { padding: 9px 11px; } }
-  .corner .chip.on { background: #ffd6aa; color: #222; }
-  .corner button.chip:hover { background: rgba(60,68,88,.85); }
-  .corner button.busy ha-icon { animation: busy 1s linear infinite; }
-  @keyframes busy { to { transform: rotate(360deg); } }
-  .stage.turning canvas, .stage.turning svg.hot, .stage.turning .layer-ui { opacity: 0; }
-  .stage.turns canvas, .stage.turns svg.hot, .stage.turns .layer-ui { transition: opacity .16s; }
-  .bulb.on { color: #222; }
-  .chip { font: 600 12px/1 var(--ha-font-family-body, Roboto, sans-serif); color: #fff; white-space: nowrap;
-    background: rgba(30,34,44,.72); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 5px 8px;
-    backdrop-filter: blur(4px); }
-  .airflow { position: absolute; width: 70px; height: 70px; transform: translate(-50%, 0);
-    pointer-events: none; opacity: 0; transition: opacity .4s; }
-  .airflow.on { opacity: 1; }
-  .airflow i { position: absolute; top: 0; width: 3px; height: 26px; border-radius: 2px; background: var(--flow, #ffb060);
-    animation: flow 1.6s linear infinite; opacity: 0; }
-  .airflow i:nth-child(1) { left: 14px; } .airflow i:nth-child(2) { left: 33px; animation-delay: .5s; }
-  .airflow i:nth-child(3) { left: 52px; animation-delay: 1s; }
-  @keyframes flow { 0% { transform: translateY(0); opacity: 0; } 25% { opacity: .9; } 100% { transform: translateY(46px); opacity: 0; } }
-  .rings { position: absolute; width: 0; height: 0; pointer-events: none; display: none; }
-  .rings.on { display: block; }
-  .rings i { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%;
-    border: 2px solid rgba(120,200,255,.9); animation: ring 1.8s ease-out infinite; }
-  .rings i:nth-child(2) { animation-delay: .6s; } .rings i:nth-child(3) { animation-delay: 1.2s; }
-  @keyframes ring { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(2.4); opacity: 0; } }
-  .dot { position: absolute; width: 10px; height: 10px; border-radius: 50%; transform: translate(-50%, -50%);
-    pointer-events: none; box-shadow: 0 0 8px currentColor; background: currentColor; transition: color .3s; }
-  .title { position: absolute; left: 16px; top: 12px; color: #fff; font: 500 20px var(--ha-font-family-body, Roboto, sans-serif);
-    text-shadow: 0 1px 4px rgba(0,0,0,.5); pointer-events: none; }
-  .glint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen;
-    -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
-    background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.85) 50%, transparent 58%) no-repeat;
-    background-size: 300% 100%; animation: glint var(--every, 7s) ease-in-out infinite; }
-  @keyframes glint { 0%, 70% { background-position: 120% 0; } 100% { background-position: -20% 0; } }
-  .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 8px 14px; border-radius: 16px;
-    background: rgba(20,22,28,.9); color: #fff; font: 14px var(--ha-font-family-body, Roboto, sans-serif);
-    opacity: 0; transition: opacity .3s; pointer-events: none; }
-  .toast.show { opacity: 1; }
-  .loading { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.6);
-    font: 14px var(--ha-font-family-body, Roboto, sans-serif); }
-`;
+const LAMP_DAY = 0.46, LAMP_NIGHT = 1.6, MOON = 4;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
+const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const list = (v) => (v == null ? [] : [].concat(v));
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const svgEl = (tag, attrs = {}, parent) => {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (parent) parent.appendChild(el);
+  return el;
+};
+const div = (cls, parent, html = "") => {
+  const el = document.createElement("div");
+  el.className = cls;
+  el.innerHTML = html;
+  if (parent) parent.appendChild(el);
+  return el;
+};
+const memory = {
+  get(k) { try { return localStorage.getItem(`iso-room ${k}`); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(`iso-room ${k}`, v); } catch { /* private window */ } },
+};
+const ACTIVE = ["on", "home", "playing", "paused", "idle", "buffering"];
+const GONE = [undefined, "unavailable", "unknown"];
+const WARM = [255, 214, 170];
+// The colour a lamp gives the room. The eye gets used to most of the yellow in white light; real colours stay as they are
+const lampColor = (s) => {
+  const a = s?.attributes || {}, c = a.rgb_color || WARM;
+  return ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(a.color_mode) ? c : c.map((v, i) => Math.round(lerp(v, [255, 236, 214][i], 0.5)));
+};
 
+// ------------------------------------------------------------------ putting the picture together
+// One picture file. Its compressed form stays in memory, the big decoded one only on the graphics card while it is in use
+class Layer {
+  constructor(url, box) { this.url = url; this.box = box; }
+
+  load() {
+    this._blob = this._blob || fetch(this.url).then((r) => {
+      if (!r.ok) throw new Error(`missing ${this.url.split("?")[0].split("/").pop()}`);
+      return r.blob();
+    }).catch((e) => { this._blob = null; throw e; });
+    return this._blob;
+  }
+
+  async decode() { return createImageBitmap(await this.load(), { premultiplyAlpha: "none", colorSpaceConversion: "none" }); }
+}
+
+const VERTEX = `#version 300 es
+  uniform vec4 box; in vec2 p; out vec2 uv;
+  void main() { uv = p; vec2 q = box.xy + p * box.zw; gl_Position = vec4(q.x * 2. - 1., 1. - q.y * 2., 0., 1.); }`;
+const FRAGMENT = (body) => `#version 300 es
+  precision highp float; precision highp sampler2D;
+  uniform sampler2D t; uniform vec4 gain; in vec2 uv; out vec4 o;
+  ${body}`;
+const PROGRAMS = {
+  // a layer, turned into linear light and added
+  layer: FRAGMENT(`void main() { vec4 c = texture(t, uv); vec3 l = c.rgb * (c.rgb * (c.rgb * .305306011 + .682171111) + .012522878);
+    o = vec4(l * c.a * gain.rgb, c.a * gain.a); }`),
+  over: FRAGMENT("void main() { o = texelFetch(t, ivec2(gl_FragCoord.xy), 0) * gain.a; }"),
+  // bright spots roll off instead of burning out, measured on the strongest channel so wood stays wood
+  tone: FRAGMENT(`const float T = .5;
+    void main() { vec4 s = texelFetch(t, ivec2(gl_FragCoord.xy), 0); float a = min(s.a, 1.); if (a < .002) { o = vec4(0.); return; }
+      vec3 c = s.rgb / a; float m = max(max(c.r, c.g), max(c.b, 1e-5)), r = m < T ? m : T + (1. - T) * (1. - exp((T - m) / (1. - T)));
+      c = mix(c * r / m, vec3(r), .3 * smoothstep(1.2, 7., m));
+      c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-6)), vec3(1. / 2.4)) - .055, step(vec3(.0031308), c));
+      c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5) / 255.;
+      o = vec4(clamp(c, 0., 1.) * a, a); }`),
+};
+
+class Painter {
+  constructor() {
+    this.cv = document.createElement("canvas");
+    const gl = this.gl = this.cv.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+    if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) throw new Error("no WebGL 2 with float buffers");
+    this.cv.addEventListener("webglcontextlost", () => { this.lost = true; for (const c of cards) c._changed(); });
+    const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    this.prog = {};
+    for (const [name, src] of Object.entries(PROGRAMS)) {
+      const p = gl.createProgram();
+      gl.attachShader(p, shader(gl.VERTEX_SHADER, VERTEX));
+      gl.attachShader(p, shader(gl.FRAGMENT_SHADER, src));
+      gl.bindAttribLocation(p, 0, "p");
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`shader ${name}: ${gl.getProgramInfoLog(p)}`);
+      this.prog[name] = { p, box: gl.getUniformLocation(p, "box"), gain: gl.getUniformLocation(p, "gain") };
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    this.tex = new Map();
+  }
+
+  has(layer) { return this.tex.has(layer); }
+
+  _texture() {
+    const gl = this.gl, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const [k, v] of [["MIN_FILTER", gl.NEAREST], ["MAG_FILTER", gl.NEAREST], ["WRAP_S", gl.CLAMP_TO_EDGE], ["WRAP_T", gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, gl[`TEXTURE_${k}`], v);
+    return t;
+  }
+
+  add(layer, bitmap) {
+    if (this.lost || this.has(layer)) return bitmap.close();
+    const gl = this.gl;
+    this.tex.set(layer, this._texture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    bitmap.close();
+  }
+
+  free(layers) { for (const l of layers) if (this.tex.has(l)) { this.gl.deleteTexture(this.tex.get(l)); this.tex.delete(l); } }
+
+  _size(W, H) {
+    const gl = this.gl;
+    if (this.cv.width === W && this.cv.height === H && this.room) return;
+    this.cv.width = W; this.cv.height = H;
+    for (const b of [this.room, this.part]) if (b) { gl.deleteFramebuffer(b.f); gl.deleteTexture(b.t); }
+    const make = () => {
+      const t = this._texture(), f = gl.createFramebuffer();
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, W, H);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      return { t, f };
+    };
+    this.room = make(); this.part = make();
+  }
+
+  _draw(prog, tex, box, gain) {
+    const gl = this.gl, p = this.prog[prog];
+    gl.useProgram(p.p);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform4fv(p.box, box);
+    gl.uniform4fv(p.gain, gain);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  // groups: [{k, draws: [[layer, [r, g, b], alpha], ...]}]. The first is the room, the others lie on top of it
+  paint(ctx, W, H, groups) {
+    const gl = this.gl, all = [0, 0, 1, 1];
+    this._size(W, H);
+    gl.viewport(0, 0, W, H);
+    gl.enable(gl.BLEND);
+    gl.clearColor(0, 0, 0, 0);
+    groups.forEach((g, i) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, (i ? this.part : this.room).f);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      for (const [layer, rgb, a] of g.draws) {
+        const b = layer.box;
+        this._draw("layer", this.tex.get(layer), b ? [b[0] / W, b[1] / H, b[2] / W, b[3] / H] : all, [...rgb, a]);
+      }
+      if (!i) return;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.room.f);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this._draw("over", this.part.t, all, [0, 0, 0, g.k]);
+    });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.BLEND);
+    this._draw("tone", this.room.t, all, [1, 1, 1, 1]);
+    ctx.globalCompositeOperation = "copy";
+    ctx.drawImage(this.cv, 0, 0);
+  }
+}
+
+// Without WebGL: plain canvas blending. "screen" can't burn out either, so the picture keeps its detail
+class PlainPainter {
+  constructor() { this.tex = new Map(); this.part = document.createElement("canvas"); }
+
+  has(layer) { return this.tex.has(layer); }
+
+  add(layer, bitmap) { if (this.has(layer)) bitmap.close(); else this.tex.set(layer, bitmap); }
+
+  free(layers) { for (const l of layers) if (this.tex.has(l)) { this.tex.get(l).close(); this.tex.delete(l); } }
+
+  paint(ctx, W, H, groups) {
+    if (this.part.width !== W || this.part.height !== H) { this.part.width = W; this.part.height = H; }
+    const o = this.part.getContext("2d");
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(0, 0, W, H);
+    for (const g of groups) {
+      o.globalAlpha = 1;
+      o.clearRect(0, 0, W, H);
+      for (const [layer, rgb, a] of g.draws) {
+        o.globalCompositeOperation = a ? "lighter" : "screen";
+        o.globalAlpha = clamp(a || Math.max(...rgb) ** (1 / 2.2), 0, 1);
+        o.drawImage(this.tex.get(layer), layer.box?.[0] || 0, layer.box?.[1] || 0);
+      }
+      o.globalAlpha = 1;
+      o.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = clamp(g.k, 0, 1);
+      ctx.drawImage(this.part, 0, 0);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+// {picture: version}: with `manifest` set, path and turn_path stay the same and the newest version of each picture is looked up here
+const manifests = {};
+function versions(url) {
+  const m = manifests[url];
+  if (m && Date.now() - m.at < 60000) return m.get;
+  const get = fetch(url, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`picture list ${r.status}`); return r.json(); });
+  manifests[url] = { at: Date.now(), get };
+  get.catch(() => { delete manifests[url]; });
+  return get;
+}
+
+const cards = new Set();   // on screen now
+window.isoPainter = () => shared;   // for tests: which way of drawing is in use
+let shared = null;
+function painter() {
+  if (shared && !shared.lost) return shared;
+  try { shared = new Painter(); } catch (e) {
+    console.info("iso-room-card: simple drawing,", e.message);
+    shared = new PlainPainter();
+  }
+  return shared;
+}
+
+// ------------------------------------------------------------------ look
+const STYLE = `
+  :host { display: block; height: 100%; }
+  ha-card { position: relative; overflow: hidden; min-height: 100%; box-sizing: border-box; container: iso / inline-size; color: #fff;
+    background: radial-gradient(120% 90% at 50% 30%, #3a4152 0%, #232733 70%); font: 500 14px/1.25 var(--ha-font-family-body, Roboto, sans-serif);
+    -webkit-tap-highlight-color: transparent; }
+  .page { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .stage { position: relative; overflow: hidden; margin: 0 auto; width: min(100%, var(--iso-max-width, 1500px), calc((100dvh - var(--header-height, 56px) - 14px) * var(--ar, 1.25)));
+    aspect-ratio: var(--ar, 1.25); touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .stage.zoomed { touch-action: none; cursor: grab; }
+  .world { position: absolute; inset: 0; transform-origin: 0 0; isolation: isolate; --z: 1; }
+  .world.glide { transition: transform .28s ease-out; }
+  .world.fade > * { opacity: 0; }
+  .world > * { transition: opacity .18s; }
+  .world > :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  svg.fx, .ui { pointer-events: none; }
+  .ui { position: absolute; inset: 0; }
+
+  svg.hot polygon { fill: rgba(255,255,255,.001); stroke: transparent; stroke-width: calc(2px / var(--z)); vector-effect: non-scaling-stroke; cursor: pointer; transition: stroke .2s, fill .2s; }
+  svg.hot polygon.room { stroke-width: calc(1.5px / var(--z)); }
+  @media (hover: hover) { svg.hot polygon:hover { stroke: rgba(255,255,255,.8); fill: rgba(255,255,255,.07); } }
+  svg.hot polygon.pressed { stroke: #fff; fill: rgba(255,255,255,.14); }
+  .hint svg.hot polygon { stroke: rgba(150,205,255,.95); fill: rgba(120,180,255,.16); }
+  .hello svg.hot polygon { animation: hello 1.7s ease-out; }
+  @keyframes hello { 25% { stroke: rgba(150,205,255,.75); fill: rgba(120,180,255,.12); } }
+  .tag { position: absolute; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); font-size: 11px; font-weight: 600; white-space: nowrap; padding: 3px 7px;
+    border-radius: 9px; background: rgba(18,40,66,.88); opacity: 0; transition: opacity .2s; }
+  .tag.keep { opacity: 1; background: rgba(20,24,32,.5); }
+  .hint .tag { opacity: 1; }
+  line.tether { stroke: rgba(255,255,255,.42); stroke-width: calc(1.4px / var(--z)); stroke-dasharray: calc(3px / var(--z)) calc(4px / var(--z)); vector-effect: non-scaling-stroke; }
+  .fixture { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255,255,255,.4); transform: scale(calc(1 / var(--z))); transition: background .3s, box-shadow .3s; }
+
+  .bulb { position: absolute; width: var(--b, 32px); height: var(--b, 32px); box-sizing: border-box; border-radius: 50%; display: grid; place-items: center;
+    transform: translate(-50%, -50%) scale(calc(1 / var(--z))); background: rgba(26,30,40,.74); border: 1px solid rgba(255,255,255,.3); color: rgba(255,255,255,.8);
+    --mdc-icon-size: calc(var(--b, 32px) * .56); pointer-events: auto; cursor: pointer; transition: background .25s, box-shadow .25s, color .25s, opacity .3s; }
+  .bulb.on { color: #2a2118; background: rgb(var(--c)); box-shadow: 0 0 14px 2px rgba(var(--c), .6); }
+  .bulb.pressed { transform: translate(-50%, -50%) scale(calc(.88 / var(--z))); }
+  .bulb.wait::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid rgba(255,255,255,.75); border-top-color: transparent; animation: spin .8s linear infinite; }
+  .gone { opacity: .4; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @container iso (max-width: 759px) { .bulb { --b: 26px; } .fixture { width: 5px; height: 5px; margin: -2.5px; } }
+
+  .rings, .airflow { position: absolute; display: none; transform: scale(calc(1 / var(--z))); }
+  .rings.on, .airflow.on { display: block; }
+  .rings i { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 2px solid rgba(120,200,255,.9); animation: ring 1.8s ease-out infinite; }
+  .rings i:nth-child(2) { animation-delay: .6s; } .rings i:nth-child(3) { animation-delay: 1.2s; }
+  @keyframes ring { 0% { transform: scale(.4); opacity: 1; } 100% { transform: scale(2.2); opacity: 0; } }
+  .airflow i { position: absolute; top: 0; width: 3px; height: 22px; border-radius: 2px; background: var(--flow, #ffb060); animation: flow 1.6s linear infinite; opacity: 0; }
+  .airflow i:nth-child(1) { left: -18px; } .airflow i:nth-child(2) { left: -1px; animation-delay: .5s; } .airflow i:nth-child(3) { left: 16px; animation-delay: 1s; }
+  @keyframes flow { 0% { transform: translateY(0); opacity: 0; } 25% { opacity: .9; } 100% { transform: translateY(40px); opacity: 0; } }
+  .dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); background: currentColor; box-shadow: 0 0 8px currentColor; }
+  .spot { position: absolute; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); pointer-events: auto; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap;
+    background: rgba(30,34,44,.78); border: 1px solid rgba(255,255,255,.22); border-radius: 11px; padding: 4px 7px; }
+  .pin { position: absolute; width: 20px; height: 20px; margin: -20px 0 0 -10px; transform-origin: 50% 100%; transform: rotate(-45deg) scale(calc(1 / var(--z))); border-radius: 50% 50% 50% 0;
+    background: #ffd54a; border: 1.5px solid #4b3a00; box-sizing: border-box; box-shadow: 0 2px 5px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; }
+  .pin::after { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #4b3a00; }
+
+  .glow { position: absolute; background-size: 100% 100%; mix-blend-mode: screen; opacity: 0; animation: glow var(--every, 30s) ease-in-out infinite; }
+  @supports (mix-blend-mode: plus-lighter) { .glow { mix-blend-mode: plus-lighter; } }
+  @keyframes glow { 0%, 62% { opacity: 0; } 76%, 84% { opacity: 1; } 100% { opacity: 0; } }
+  .scan { animation: scan 2.6s ease-in-out infinite alternate; }
+  @keyframes scan { from { transform: translateX(var(--from)); } to { transform: translateX(var(--to)); } }
+
+  .hud { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; pointer-events: none; }
+  .toast { padding: 8px 14px; border-radius: 16px; background: rgba(16,18,24,.92); opacity: 0; transition: opacity .25s; max-width: 80%; text-align: center; }
+  .toast.show { opacity: 1; }
+  .stage .fit { position: absolute; right: 10px; bottom: 10px; display: none; background: rgba(24,28,38,.85); }
+  .stage.zoomed .fit { display: flex; }
+  .loading { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255,255,255,.6); text-align: center; padding: 20px; }
+
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 20px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16);
+    font-weight: 600; font-size: 13px; white-space: nowrap; transition: background .2s, transform .12s; --mdc-icon-size: 18px; }
+  @media (hover: hover) { .btn:hover, .tile:hover { background-color: rgba(255,255,255,.17); } }
+  .btn:active { transform: scale(.96); }
+  .btn.on { background: #ffd9ae; color: #2a2118; }
+  .btn.busy ha-icon { animation: spin 1s linear infinite; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px 8px 8px; }
+  .bar .btn { padding: 0 11px 0 9px; } .bar .long { display: none; }
+  .panel { padding: 0 10px 18px; min-width: 0; }
+  h2 { margin: 0 14px 6px; font-size: 21px; font-weight: 500; display: none; }
+  .panel h3 { margin: 12px 4px 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: rgba(255,255,255,.62); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 8px; }
+  .tile { position: relative; overflow: hidden; display: flex; align-items: center; gap: 8px; min-height: 46px; box-sizing: border-box; padding: 4px 11px 4px 10px; border-radius: 14px; text-align: left;
+    background: rgba(255,255,255,.085); border: 0; width: 100%; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background .2s; --mdc-icon-size: 20px; }
+  .tile.wide { grid-column: 1 / -1; }
+  .tile > * { position: relative; pointer-events: none; }
+  .tile .fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--f, 0) * 100%); background: rgba(var(--c, 150,190,240), .36); border-right: 2px solid rgba(var(--c, 150,190,240), .9); box-sizing: border-box; transition: width .25s, background .3s, opacity .3s; }
+  .tile.drag .fill { transition: none; }
+  .tile:not(.on.slide) .fill { opacity: 0; }
+  .tile ha-icon { color: rgba(255,255,255,.6); flex: none; }
+  .tile.on ha-icon { color: rgb(var(--c, 150,190,240)); }
+  .tile .n { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; }
+  .tile .n b { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .n small { display: block; font-size: 11.5px; font-weight: 400; color: rgba(255,255,255,.68); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile .v { font-size: 12.5px; color: rgba(255,255,255,.8); }
+  .tile.pressed { background: rgba(255,255,255,.2); }
+  .tile .mini { pointer-events: auto; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); display: grid; place-items: center; }
+  .tile .mini:active { background: rgba(255,255,255,.3); }
+  :is(.tile, .btn, .mini):focus-visible { outline: 2px solid #9cd0ff; outline-offset: 2px; }
+
+  @container iso (min-width: 760px) {
+    .page { grid-template-columns: minmax(0, 1fr) clamp(236px, 27cqw, 310px); column-gap: 6px; }
+    .side { max-height: calc(100dvh - var(--header-height, 56px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; }
+    h2 { display: block; }
+    .stage { align-self: center; }
+    .bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px 10px; gap: 7px; }
+    .bar .btn { padding: 0 8px; }
+    .bar .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .side { padding-top: 12px; box-sizing: border-box; }
+    .grid { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+    .grid.rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile { min-height: 42px; }
+  }
+  @container iso (min-width: 1080px) { .bar .long { display: inline; } .bar .short { display: none; } }
+
+  dialog { border: 0; border-radius: 18px; padding: 18px; width: min(420px, calc(100vw - 28px)); box-sizing: border-box; background: #2b3140; color: #fff; font: 500 14px/1.35 var(--ha-font-family-body, Roboto, sans-serif); }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  dialog p { margin: 0 0 10px; } dialog p.where { font-size: 12.5px; color: rgba(255,255,255,.7); }
+  dialog textarea { width: 100%; box-sizing: border-box; min-height: 88px; resize: vertical; border-radius: 12px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.25); color: #fff; font: inherit; font-size: 16px; padding: 10px; }
+  dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  dialog .btn.main { background: #9cd0ff; color: #10202e; }
+  @media (prefers-reduced-motion: reduce) { .glow, .scan, .rings i, .airflow i, .hello svg.hot polygon { animation: none; } .world, .world > * { transition: none; } }
+`;
+
+// ------------------------------------------------------------------ the card
 class IsoRoomCard extends HTMLElement {
   setConfig(config) {
     if (!config || !config.path) throw new Error("iso-room-card: 'path' is required, e.g. /local/iso/office");
-    this._config = {
-      sun: "sun.sun", lights: [], power: [], overlays: [], info: [], chips: [], asset_version: ISO_VERSION, ...config,
-    };
-    this._ready = false;
-    if (this.shadowRoot) this.shadowRoot.innerHTML = "";
-    this._built = false;
+    this._config = { sun: "sun.sun", asset_version: ISO_VERSION, image_ext: "webp", ...config };
+    for (const k of ["lights", "power", "overlays", "info", "chips", "covers", "links", "doors", "switches", "variants", "clocks", "screens", "signs", "visors", "sparkles", "pulses"]) this._config[k] = list(config[k]);
+    const c = this._config, last = (v, by) => String(v).split(by).pop();
+    // what goes without saying: a light's layer and name, the spot of a doorway
+    c.lights = c.lights.map((l) => (typeof l === "string" ? { entity: l } : l)).map((l) => {
+      const id = last(l.entity, "."), no = id.match(/_(\d+)$/)?.[1];
+      return { layer: `light_${id}`, name: no ? `Light ${no}` : id[0].toUpperCase() + id.slice(1).replace(/_/g, " "), ...l };
+    });
+    c.doors = c.doors.map((d) => ({ region: `door_${last(d.path, "/")}`, ...d }));
+    this._ids = [...new Set([c.sun, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
+      ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.clocks, c.screens, c.signs].flat().map((x) => x.entity)].filter(Boolean))];
+    this._stop();
+    this._built = this._ready = false;
   }
 
   getCardSize() { return 9; }
+
   getGridOptions() { return { columns: "full", min_rows: 6 }; }
 
   set hass(hass) {
+    const old = this._hass;
     this._hass = hass;
-    if (!this._built) this._build();
-    if (!this._ready) return;
-    const sig = this._signature();
-    if (sig !== this._sig) {
-      this._sig = sig;
-      this._applyState();
-    }
+    if (!this._built) return this._build();
+    if (old && !this._ids.some((id) => old.states[id] !== hass.states[id])) return;
+    if (this._config.notes && old?.states[this._config.notes] !== hass.states[this._config.notes]) this._readNotes();
+    this._changed();
   }
 
-  // ------------------------------------------------------------------ setup
+  connectedCallback() {
+    if (!this._built) return;
+    cards.add(this);
+    if (!this._ready) return;
+    this._canvas.width = this._scene.size[0];
+    this._canvas.height = this._scene.size[1];
+    this._cur = null;
+    this._changed();
+    this._startFx();
+  }
+
+  // Home Assistant keeps every view you visit: give the big pictures back while this one is off screen
+  disconnectedCallback() {
+    this._stop();
+    if (this._canvas) this._canvas.width = this._canvas.height = 0;
+  }
+
+  _stop() {
+    cards.delete(this);
+    cancelAnimationFrame(this._raf);
+    for (const t of this._timers || []) clearInterval(t);
+    this._timers = [];
+    if (shared) for (const s of Object.values(this._sides || {})) shared.free(Object.values(s.layers));
+  }
+
+  // ---------------------------------------------------------------- setup
   _build() {
     this._built = true;
-    const root = this.shadowRoot || this.attachShadow({ mode: "open" });
-    root.innerHTML = `<style>${STYLE}</style><ha-card><div class="scroller"><div class="stage">
-      <canvas></canvas><svg class="hot"></svg><div class="layer-ui"></div>
-      <div class="loading">Loading room…</div></div></div>
-      ${this._config.title ? `<div class="title">${this._config.title}</div>` : ""}
-      <div class="toast"></div><div class="rooms"></div></ha-card>`;
-    this._card = root.querySelector("ha-card");
-    this._scroller = root.querySelector(".scroller");
-    this._stage = root.querySelector(".stage");
-    if (this._config.min_width != null) this._stage.style.setProperty("--iso-min-width", `${this._config.min_width}px`);
-    if (this._config.max_width != null) this._stage.style.maxWidth = `${this._config.max_width}px`;
-    this._canvas = root.querySelector("canvas");
-    this._svg = root.querySelector("svg.hot");
-    this._ui = root.querySelector(".layer-ui");
-    this._toastEl = root.querySelector(".toast");
-    this._stage.classList.toggle("turns", !!this._config.turn_path);
+    for (const it of this._config.info) for (const id of list(this._hass.states[it.entity]?.attributes.entity_id)) if (id.startsWith("person.")) this._ids.push(id);   // a group of people: watch each of them
     this._sides = {};
-    const card = this._card, loading = root.querySelector(".loading");
-    this._load().catch((e) => {
-      if (card !== this._card) return;   // rebuilt meanwhile: that load no longer matters
-      loading.textContent = `Couldn't load room: ${e.message}`;
+    this._wish = {};
+    this._timers = [];
+    this._zoom = { z: 1, x: 0, y: 0 };
+    const c = this._config, root = this.shadowRoot || this.attachShadow({ mode: "open" });
+    root.innerHTML = `<style>${STYLE}</style><ha-card><div class="page">
+      <div class="stage"><div class="world"><canvas></canvas><svg class="fx"></svg><svg class="hot"></svg><div class="ui"></div></div>
+        <div class="loading">Loading…</div><button class="btn fit"><ha-icon icon="mdi:fit-to-page-outline"></ha-icon>Whole room</button><div class="hud"><div class="toast"></div></div></div>
+      <div class="side"><h2></h2><div class="bar"></div><div class="panel"></div></div></div><dialog></dialog></ha-card>`;
+    const q = (s) => root.querySelector(s);
+    this._stage = q(".stage"); this._world = q(".world"); this._canvas = q("canvas"); this._fx = q("svg.fx"); this._hot = q("svg.hot"); this._ui = q(".ui");
+    this._bar = q(".bar"); this._panel = q(".panel"); this._toastEl = q(".toast"); this._dialog = q("dialog");
+    if (c.max_width != null) this._stage.style.setProperty("--iso-max-width", `${c.max_width}px`);
+    this._bindStage();
+    q(".fit").addEventListener("click", () => this._setZoom(1, 0, 0, true));
+    this._buildPanel();
+    if (this.isConnected) cards.add(this);
+    const key = c.title || c.path, saved = memory.get(`side ${key}`), side = c.turn_path && (saved == null ? c.start_turned : saved === "1") ? 1 : 0;
+    const canvas = this._canvas;
+    this._show(side).then(() => this._hello(key)).catch((e) => {
+      if (canvas !== this._canvas) return;   // set up again meanwhile: that one no longer matters
+      q(".loading").textContent = `Couldn't load this room: ${e.message}`;
       console.error("iso-room-card", e);
     });
+    if (c.notes) this._readNotes();
   }
 
-  // Home Assistant keeps every view you visit; give the big canvases back while this one is off screen (phones cap canvas memory)
-  connectedCallback() {
-    if (!this._ready || this._live) return;
-    this._surfaces(true);
-    this._center();
-    this._cur = this._sig = null;
-    if (this._hass) this.hass = this._hass;
-  }
-
-  disconnectedCallback() {
-    if (!this._ready) return;
-    cancelAnimationFrame(this._raf);
-    this._surfaces(false);
-  }
-
-  _surfaces(on) {
-    const [W, H] = on ? this._scene.size : [0, 0];
-    for (const cv of [this._canvas, this._off, this._mix]) if (cv) { cv.width = W; cv.height = H; }
-    this._freeTints();
-    this._live = on;
-  }
-
-  _freeTints(keep) {
-    for (const [k, cv] of Object.entries(this._tints || {})) if (!keep || !keep(k)) { cv.width = cv.height = 0; delete this._tints[k]; }
-    this._tints = this._tints || {};
-  }
-
-  // Wider than the screen (phones): start in the middle of the picture
-  _center() {
-    requestAnimationFrame(() => {
-      const sc = this._scroller;
-      if (sc.scrollWidth > sc.clientWidth) sc.scrollLeft = (sc.scrollWidth - sc.clientWidth) / 2;
-    });
-  }
-
-  _url(name, side = this._side) {
-    const path = side ? this._config.turn_path : this._config.path;
-    return `${path.replace(/\/$/, "")}/${name}?v=${encodeURIComponent(this._config.asset_version)}`;
-  }
-
-  _img(name, side) {
-    return new Promise((resolve, reject) => {
-      const im = new Image();
-      im.decoding = "async";
-      im.onload = () => resolve(im);
-      im.onerror = () => reject(new Error(`missing ${name}`));
-      im.src = this._url(name, side);
-    });
-  }
-
-  async _load() {
-    const c = this._config, card = this._card;
-    await this._show(0);
-    if (card !== this._card) return;   // rebuilt with another config while loading
-    this.shadowRoot.querySelector(".loading").remove();
-    const list = this.shadowRoot.querySelector(".rooms");
-    if (c.room_list !== false) {
-      for (const lk of c.links || []) {
-        const b = document.createElement("button");
-        b.textContent = lk.name || lk.room;
-        b.addEventListener("click", () => this._navigate(lk.path));
-        list.appendChild(b);
-      }
-    }
-    if (!list.children.length) list.remove();
-    this._center();
-  }
-
-  // Everything one picture needs: its scene.json and the layers this card uses. side 0 = path, 1 = turn_path
-  async _fetchSide(side) {
-    const c = this._config;
-    const res = await fetch(this._url("scene.json", side), { cache: "no-cache" });  // hotspot moves need no re-render
+  // scene.json and the list of layers of one side. side 0 = path, 1 = turn_path
+  async _side(side) {
+    if (this._sides[side]) return this._sides[side];
+    const c = this._config, path = (side ? c.turn_path : c.path).replace(/\/$/, ""), man = c.manifest && (await versions(c.manifest)), ver = man?.[path.split("/").pop()];
+    if (man && !ver) throw new Error(`no picture for ${path.split("/").pop()}`);
+    const dir = ver ? `${path}/${ver}` : path, v = ver ? "" : `?v=${encodeURIComponent(c.asset_version)}`;
+    const res = await fetch(`${dir}/scene.json${v}`, { cache: "no-cache" });   // tappable spots can move without a new picture
     if (!res.ok) throw new Error(`scene.json ${res.status}`);
-    const scene = await res.json();
-    const ext = c.image_ext || "webp";
-    let names = ["base_day", "base_night", ...c.lights.map((l) => l.layer), ...c.power.filter((p) => p.layer).map((p) => p.layer)];
-    if (c.cover) for (const pos of scene.blind_positions || []) names.push(`${c.cover.layer_prefix || "blind_"}${pos}`);
-    for (const cv of this._layeredCovers()) {
-      for (const pos of (scene.blinds || {})[cv.layer_prefix] || []) {
-        const n = `${cv.layer_prefix}${pos}`;
-        names.push(n, ...new Set(c.lights.map((l) => `${n}_${l.cover_layer || l.layer}`)));
-      }
+    const scene = await res.json(), layers = {};
+    for (const n of scene.layers || ["base_day", "base_night", ...c.lights.map((l) => l.layer), ...c.power.map((p) => p.layer)].filter(Boolean)) layers[n] = new Layer(`${dir}/${n}.${c.image_ext}${v}`, scene.boxes?.[n]);
+    return (this._sides[side] = { scene, layers });
+  }
+
+  // True once all these layers are on the graphics card; missing ones are fetched, and the picture is brought up to date when they arrive
+  _has(names) {
+    const p = painter(), canvas = this._canvas, sides = this._sides;
+    let ok = true;
+    for (const n of names) {
+      const l = this._layers[n];
+      if (!l || p.has(l)) continue;
+      ok = false;
+      if (l.busy) continue;
+      l.busy = true;
+      l.decode().then((bmp) => {
+        l.busy = false;
+        if (!cards.has(this) || canvas !== this._canvas || !Object.values(sides).some((s) => s.layers === this._layers && s.layers[n] === l)) return bmp.close();
+        painter().add(l, bmp);
+        this._changed();
+      }).catch((e) => { l.busy = false; if (!l.failed) { l.failed = true; console.warn("iso-room-card", e.message); } });
     }
-    for (const ov of c.overlays) {
-      names.push(`${ov.prefix}_day`, `${ov.prefix}_night`);
-      for (const l of c.lights) names.push(`${ov.prefix}_${l.layer}`);
-    }
-    names = [...new Set(names.filter((n) => n && !n.endsWith("undefined") && (!scene.layers || scene.layers.includes(n))))];
-    const imgs = await Promise.all(names.map((n) => this._img(`${n}.${ext}`, side)));
-    return { scene, imgs: Object.fromEntries(names.map((n, i) => [n, imgs[i]])) };
+    return ok;
   }
 
   async _show(side) {
-    const c = this._config, card = this._card;
-    const s = this._sides[side] || (this._sides[side] = await this._fetchSide(side));
-    if (card !== this._card) return;
-    this._side = side;
-    this._scene = s.scene;
-    this._imgs = s.imgs;
-    const [W, H] = this._scene.size;
-    this._ctx = this._canvas.getContext("2d");
-    this._svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-    this._off = this._off || document.createElement("canvas");
-    if (this._layeredCovers().length) this._mix = this._mix || document.createElement("canvas");
-    this._surfaces(this.isConnected);
-
-    this._svg.replaceChildren();
+    const canvas = this._canvas, s = await this._side(side), first = this._night() > 0.5 ? "base_night" : "base_day";
+    if (canvas !== this._canvas) return;
+    const bmp = painter().has(s.layers[first]) ? null : await s.layers[first].decode();
+    if (canvas !== this._canvas) return bmp?.close();
+    if (bmp) painter().add(s.layers[first], bmp);
+    if (this._layers && this._layers !== s.layers) painter().free(Object.values(this._layers));
+    this._sideNow = side; this._scene = s.scene; this._layers = s.layers;
+    const [W, H] = s.scene.size;
+    this._stage.style.setProperty("--ar", W / H);
+    canvas.width = W; canvas.height = H;
+    for (const svg of [this._fx, this._hot]) { svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren(); }
     this._ui.replaceChildren();
-    if (this._corner) this._corner.remove();
-    for (const el of this._stage.querySelectorAll(".glint")) el.remove();
-    this._climateEl = this._airflow = null;
-    this._buildHotspots();
-    const ext = c.image_ext || "webp";
-    for (const g of c.glints || []) {
-      if (this._scene.layers && !this._scene.layers.includes(g.layer)) continue;
-      const el = document.createElement("div");
-      el.className = "glint";
-      const url = `url("${this._url(`${g.layer}.${ext}`)}")`;
-      el.style.webkitMaskImage = url;
-      el.style.maskImage = url;
-      if (g.every) el.style.setProperty("--every", `${g.every}s`);
-      this._stage.insertBefore(el, this._svg);
-    }
+    this._setZoom(1, 0, 0);
+    this._buildSpots();
+    this._buildFx();
+    this._drawPins();
+    this.shadowRoot.querySelector(".loading")?.remove();
     this._cur = null;
     this._ready = true;
-    this._sig = null;
-    if (this._hass) this.hass = this._hass;
+    this._changed();
+    this._startFx();
+    this._later(async () => {   // the rest of the files, then the first look of the other side, so nothing has to wait when it is needed
+      for (const l of Object.values(s.layers)) await l.load().catch(() => {});
+      if (this._config.turn_path && canvas === this._canvas) { const o = await this._side(side ? 0 : 1).catch(() => null); if (o) await o.layers[first]?.load().catch(() => {}); }
+    });
   }
+
+  _later(fn) { (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(() => fn(), { timeout: 1500 }); }
 
   // Look at the room from the opposite corner: load that picture first, then fade across
   async _turn() {
     if (this._turning) return;
     this._turning = true;
-    const side = this._side ? 0 : 1, stage = this._stage;
-    this._turnEl.classList.add("busy");
+    const side = this._sideNow ? 0 : 1;
+    this._turnEl?.classList.add("busy");
     try {
-      if (!this._sides[side]) this._sides[side] = await this._fetchSide(side);
-      stage.classList.add("turning");
-      await new Promise((r) => setTimeout(r, 170));
+      const s = await this._side(side);
+      await Promise.all(["base_day", "base_night"].map((n) => s.layers[n]?.load()));
+      this._world.classList.add("fade");
+      await new Promise((r) => setTimeout(r, 190));
       await this._show(side);
+      memory.set(`side ${this._config.title || this._config.path}`, side);
     } catch (e) {
       this._toast("Couldn't load the other side");
       console.error("iso-room-card", e);
     }
-    stage.classList.remove("turning");
-    this._turnEl.classList.remove("busy");
+    this._world.classList.remove("fade");
+    this._turnEl?.classList.remove("busy");
     this._turning = false;
   }
 
-  _layeredCovers() { return (this._config.covers || []).filter((cv) => cv.layer_prefix); }
+  // Live things: the ones in the options plus the ones that come with the picture (scene.fx)
+  _extras(kind) { return [...this._config[kind], ...list(this._scene.fx?.[kind])]; }
 
-  _pct(pt) {
-    const [W, H] = this._scene.size;
-    return `left:${(pt[0] / W) * 100}%;top:${(pt[1] / H) * 100}%;`;
-  }
+  _pct([x, y]) { const [W, H] = this._scene.size; return `left:${(x / W) * 100}%;top:${(y / H) * 100}%;`; }
 
-  _centroid(poly) {
-    let x = 0, y = 0;
-    for (const p of poly) { x += p[0]; y += p[1]; }
-    return [x / poly.length, y / poly.length];
-  }
+  // What a tap (and holding) does on an element of the picture
+  _hook(el, name, tap, hold) { el._act = { el, name, tap, hold }; return el; }
 
-  _buildHotspots() {
-    const c = this._config, sc = this._scene;
-    const svgNS = "http://www.w3.org/2000/svg";
-    const addRegion = (regionKey, label, onTap, onHold) => {
-      const poly = sc.regions[regionKey];
-      if (!poly) { if (!this._config.turn_path) console.warn("iso-room-card: no region", regionKey); return null; }   // may only show from the other side
-      const el = document.createElementNS(svgNS, "polygon");
-      el.setAttribute("points", poly.map((p) => p.join(",")).join(" "));
-      const t = document.createElementNS(svgNS, "title");
-      t.textContent = label;
-      el.appendChild(t);
-      this._svg.appendChild(el);
-      this._bindPress(el, onTap, onHold);
-      return poly;
+  _buildSpots() {
+    const c = this._config, sc = this._scene, pend = sc.pendants || {}, more = (id) => () => this._more(id);
+    this._bulbs = []; this._marks = [];
+    const region = (key, name, tap, hold, cls = "") => {
+      const poly = sc.regions?.[key];
+      if (!poly) return null;   // not visible from this side: it is still in the list
+      const el = svgEl("polygon", { points: poly.map((p) => p.join(",")).join(" "), class: cls }, this._hot), xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+      const mid = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+      svgEl("title", {}, el).textContent = name;
+      div("tag", this._ui, esc(name)).style.cssText = this._pct(mid);
+      this._hook(el, name, tap, hold);
+      return { el, mid, top: poly.reduce((a, p) => (p[1] < a[1] ? p : a)) };
     };
-
-    // Clickable regions
-    if (c.cover) addRegion(c.cover.region, c.cover.name || "Blind",
-      () => this._moreInfo(c.cover.entity), () => this._call("cover", "toggle", c.cover.entity));
-    // Controls with no place in the picture (blind on a cut-away wall, unknown vent) stack in the corner
-    this._corner = document.createElement("div");
-    this._corner.className = "corner";
-    this._card.appendChild(this._corner);   // fixed to the card, not the panning picture
-    const cornerChip = (icon, label, onTap, onHold) => {
-      const el = document.createElement("div");
-      el.className = "chip";
-      el.innerHTML = `<ha-icon icon="${icon}" style="--mdc-icon-size:16px"></ha-icon><span class="t">${label}</span>`;
-      this._corner.appendChild(el);
-      this._bindPress(el, onTap, onHold);
-      return el;
-    };
-    if (c.turn_path) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "chip turn";
-      b.title = "See the room from the other side";
-      b.innerHTML = '<ha-icon icon="mdi:rotate-3d-variant" style="--mdc-icon-size:16px"></ha-icon><span>Turn</span>';
-      b.addEventListener("click", () => this._turn());
-      this._corner.appendChild(b);
-      this._turnEl = b;
+    for (const lk of c.links) {
+      const r = sc.links?.[lk.room];
+      if (!r) continue;
+      const el = svgEl("polygon", { points: r.poly.map((p) => p.join(",")).join(" "), class: "room" }, this._hot);
+      svgEl("title", {}, el).textContent = lk.name || lk.room;
+      this._hook(el, lk.name || lk.room, () => this._go(lk.path));
+      if (lk.name) div(`tag ${c.room_labels === false ? "" : "keep"}`, this._ui, esc(lk.name)).style.cssText = this._pct(r.label);
     }
-    for (const cv of c.covers || []) {
-      const tap = () => this._moreInfo(cv.entity), hold = () => this._call("cover", "toggle", cv.entity);
-      if (sc.regions[cv.region || cv.entity]) addRegion(cv.region || cv.entity, cv.name || "Blind", tap, hold);
-      else cornerChip("mdi:blinds", cv.name || "Blind", tap, hold);
-    }
-    this._chipEls = [];
-    for (const ch of c.chips) {
-      const el = cornerChip(ch.icon || "mdi:information-outline", "–", () => this._moreInfo(ch.entity));
-      this._chipEls.push([ch, el.querySelector(".t")]);
-    }
-    for (const p of c.power) {
-      if (!p.region) continue;   // glow-only layer
-      addRegion(p.region, p.name || p.entity || "Device",
-        () => (p.entity ? this._moreInfo(p.entity) : this._toast(`${p.name || "This device"} isn't in Home Assistant yet`)),
-        () => (p.entity ? this._call("homeassistant", "toggle", p.entity) : null));
-    }
-    this._rings = {};
-    this._dots = {};
-    this._toggleChips = [];
-    if (c.all_lights) {
-      const all = [].concat(c.all_lights);
-      const el = cornerChip("mdi:lightbulb-group", "All lights", () => this._toggleAll(all), all.length === 1 ? () => this._moreInfo(all[0]) : null);
-      this._toggleChips.push([all, el]);
-    }
+    for (const d of c.doors) region(d.region, d.name, () => this._go(d.path));
+    for (const cv of [...list(c.cover), ...c.covers]) region(cv.region || cv.entity, cv.name || "Blind", more(cv.entity), () => this._call("cover", "toggle", cv.entity));
+    for (const p of c.power) if (p.region) region(p.region, p.name || p.entity, () => (p.entity ? this._more(p.entity) : this._toast(`${p.name || "This"} isn't in Home Assistant yet`)), p.entity && (() => this._call("homeassistant", "toggle", p.entity)));
     for (const it of c.info) {
-      const tap = () => this._moreInfo(it.entity);
-      const hold = it.hold === "toggle" ? () => this._call("homeassistant", "toggle", it.entity) : null;
-      if (it.chip && !sc.regions[it.region]) { cornerChip(it.chip, it.name || it.entity, tap, hold); continue; }
-      const poly = addRegion(it.region, it.name || it.entity, tap, hold);
-      if (!poly) continue;
-      const [cx, cy] = this._centroid(poly);
-      if (it.kind === "media") {
-        const r = document.createElement("div");
-        r.className = "rings";
-        r.style.cssText = this._pct([cx, cy]);
-        r.innerHTML = "<i></i><i></i><i></i>";
-        this._ui.appendChild(r);
-        this._rings[it.entity] = r;
-      } else if (it.kind === "status") {
-        const top = poly.reduce((a, p) => (p[1] < a[1] ? p : a), poly[0]);
-        const d = document.createElement("div");
-        d.className = "dot";
-        d.style.cssText = this._pct([top[0], top[1] - 12]);
-        this._ui.appendChild(d);
-        this._dots[it.entity] = d;
-      }
+      const [tap, hold] = this._does(it), r = region(it.region || it.entity, it.name || it.entity, tap, hold);
+      if (r && it.kind === "media") this._mark("rings", "<i></i><i></i><i></i>", r.mid, (el) => el.classList.toggle("on", this._st(it.entity)?.state === "playing"));
+      if (r && it.kind === "status") this._mark("dot", "", [r.top[0], r.top[1] - 12], (el) => { const s = this._st(it.entity)?.state; el.style.color = GONE.includes(s) ? "#999" : [...ACTIVE, "connected", "online", "ok"].includes(s) ? "#4cd964" : "#ff453a"; });
     }
+    const walls = c.switches.length || !c.lights.length ? c.switches : Object.keys(sc.regions || {}).filter((k) => k.startsWith("switch")).map((k) => ({ region: k }));   // light switches on the wall: this room's lights
+    for (const s of walls) region(s.region, s.name || "Light switch", () => this._switch(s.lights ? list(s.lights) : this._roomLights()));
 
-    // Room links (floor views): tap a room to open its view
-    for (const lk of c.links || []) {
-      const room = sc.links && sc.links[lk.room];
-      if (!room) continue;   // no region in this picture: it still gets a button below
-      const el = document.createElementNS(svgNS, "polygon");
-      el.setAttribute("points", room.poly.map((p) => p.join(",")).join(" "));
-      el.setAttribute("class", "room");
-      const t = document.createElementNS(svgNS, "title");
-      t.textContent = lk.name || lk.room;
-      el.appendChild(t);
-      this._svg.insertBefore(el, this._svg.firstChild);
-      this._bindPress(el, () => this._navigate(lk.path));
-      if (lk.name && c.room_labels !== false) {
-        const lb = document.createElement("div");
-        lb.className = "room-label";
-        lb.style.cssText = this._pct(room.label);
-        lb.textContent = lk.name;
-        this._ui.appendChild(lb);
-      }
-    }
-
-    // Light buttons at the ceiling anchors, tethered to each of their fittings
-    this._bulbs = {};
-    this._fixtures = {};
-    const pend = sc.pendants || {};
+    // Light buttons above the lamps, a dashed line down to each fitting
     for (const l of c.lights) {
-      const key = l.anchor || l.entity;
-      const base = sc.anchors[key];
-      if (!base) {
-        if (l.chip) this._toggleChips.push([[l.entity], cornerChip(l.chip, l.name || l.entity, () => this._call("light", "toggle", l.entity), () => this._moreInfo(l.entity))]);
-        continue;
-      }
-      const pt = pend[key] || base;
-      const fx = (sc.fixtures && sc.fixtures[key]) || (pend[key] ? [base] : []);
-      if (pend[key] && fx.length) this._fixtures[l.entity] = fx.map((f) => this._tether(pt, f));
-      const a = document.createElement("div");
-      a.className = "anchor";
-      a.style.cssText = this._pct(pt);
-      a.innerHTML = `<div class="bulb"><ha-icon icon="${l.icon || "mdi:light-recessed"}"></ha-icon></div>`;
-      a.title = l.name || l.entity;
-      this._ui.appendChild(a);
-      this._bindPress(a, () => this._call("light", "toggle", l.entity), () => this._moreInfo(l.entity));
-      this._bulbs[l.entity] = a.querySelector(".bulb");
+      const key = l.anchor || l.entity, base = sc.anchors?.[key];
+      if (!base) continue;
+      const at = pend[key] || base, dots = (sc.fixtures?.[key] || (pend[key] ? [base] : [])).map((f) => {
+        svgEl("line", { class: "tether", x1: at[0], y1: at[1], x2: f[0], y2: f[1] }, this._fx);
+        const d = div("fixture", this._ui); d.style.cssText = this._pct(f); return d;
+      });
+      const el = div("bulb", this._ui, `<ha-icon icon="${esc(l.icon || "mdi:lightbulb")}"></ha-icon>`);
+      el.style.cssText = this._pct(at);
+      el.title = l.name || l.entity;
+      this._hook(el, l.name || l.entity, () => this._toggleLight(l.entity), more(l.entity));
+      this._bulbs.push({ l, el, dots, at });
     }
 
-    // Climate chip + airflow at the vent
-    if (c.climate && c.climate.position === "corner") {
-      // vent position unknown: a chip in the corner instead of a spot in the room
-      this._climateEl = cornerChip("mdi:air-conditioner", "–", () => this._moreInfo(c.climate.entity));
-      this._airflow = document.createElement("div");   // detached: keeps _applyState simple
-    } else if (c.climate) {
-      const key = c.climate.anchor || c.climate.entity;
-      const base = sc.anchors[key];
-      if (base) {
-        const pt = pend[key] || base;
-        if (pend[key]) this._tether(pt, base);
-        const flow = document.createElement("div");
-        flow.className = "airflow";
-        flow.style.cssText = this._pct(base);
-        flow.innerHTML = "<i></i><i></i><i></i>";
-        this._ui.appendChild(flow);
-        this._airflow = flow;
-        const a = document.createElement("div");
-        a.className = "anchor";
-        a.style.cssText = this._pct(pt);
-        a.innerHTML = `<div class="chip"><ha-icon icon="mdi:air-conditioner" style="--mdc-icon-size:16px"></ha-icon>
-          <span class="t">–</span></div>`;
-        this._ui.appendChild(a);
-        this._bindPress(a, () => this._moreInfo(c.climate.entity));
-        this._climateEl = a;
-      }
+    // Air conditioning at its vent
+    const key = c.climate && (c.climate.anchor || c.climate.entity), vent = key && sc.anchors?.[key];
+    if (vent) {
+      const at = pend[key] || vent;
+      if (pend[key]) svgEl("line", { class: "tether", x1: at[0], y1: at[1], x2: vent[0], y2: vent[1] }, this._fx);
+      this._mark("airflow", "<i></i><i></i><i></i>", vent, (el) => { const f = this._airflow(); el.classList.toggle("on", !!f); el.style.setProperty("--flow", f || ""); });
+      const el = this._mark("spot", "–", at, (e) => { e.textContent = this._climateText(); });
+      this._hook(el, c.climate.name || "Air conditioning", more(c.climate.entity));
     }
   }
 
-  _tether(from, to) {
-    const svgNS = "http://www.w3.org/2000/svg";
-    const ln = document.createElementNS(svgNS, "line");
-    ln.setAttribute("class", "tether");
-    ln.setAttribute("x1", from[0]); ln.setAttribute("y1", from[1]);
-    ln.setAttribute("x2", to[0]); ln.setAttribute("y2", to[1]);
-    const dot = document.createElementNS(svgNS, "circle");
-    dot.setAttribute("class", "fixture");
-    dot.setAttribute("cx", to[0]); dot.setAttribute("cy", to[1]); dot.setAttribute("r", 7);
-    this._svg.insertBefore(dot, this._svg.firstChild);
-    this._svg.insertBefore(ln, this._svg.firstChild);
-    return dot;
+  _mark(cls, html, at, update) {
+    const el = div(cls, this._ui, html);
+    el.style.cssText = this._pct(at);
+    this._marks.push(() => update(el));
+    return el;
   }
 
-  _navigate(path) {
-    if (!path) return;
-    history.pushState(null, "", path);
-    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
-  }
-
-  _bindPress(el, onTap, onHold) {
-    let timer = null, held = false, active = false;
-    const down = (ev) => {
-      if (ev.button !== undefined && ev.button !== 0) return;
-      active = true;
-      held = false;
-      el.classList.add("pressed");
-      if (onHold) timer = setTimeout(() => { held = true; onHold(); }, 500);
+  // ---------------------------------------------------------------- the list of controls
+  _buildPanel() {
+    const c = this._config, bar = this._bar, panel = this._panel, button = (cls, icon, label, title, fn) => {
+      const b = document.createElement("button");
+      b.className = `btn ${cls}`; b.type = "button"; b.title = title;
+      b.innerHTML = `<ha-icon icon="${icon}"></ha-icon><span>${label}</span>`;
+      b.addEventListener("click", fn);
+      bar.appendChild(b);
+      return b;
     };
-    const up = () => {
-      el.classList.remove("pressed");
-      clearTimeout(timer);
-      if (active && !held && onTap) onTap();
-      active = false;
+    this._tiles = [];
+    bar.replaceChildren(); panel.replaceChildren();
+    if (c.turn_path) this._turnEl = button("turn", "mdi:rotate-3d-variant", "Turn", "See the room from the other side", () => this._turn());
+    if (c.all_lights) {
+      const b = button("", "mdi:lightbulb-group", "All lights", "Every light in this room", () => this._switch(this._roomLights()));
+      this._tiles.push(() => b.classList.toggle("on", this._anyOn(this._roomLights())));
+    }
+    if (c.notes) this._noteEl = button("", "mdi:note-plus-outline", "Note", "Write a note about a spot in the room", () => this._noteMode(!this._noting));
+    this._hintEl = button("", "mdi:gesture-tap", '<span class="long">What can I tap?</span><span class="short">Help</span>', "Show everything that can be tapped", () => this._hint());
+    this.shadowRoot.querySelector("h2").textContent = c.title || "";
+    const section = (title, cls = "") => {
+      if (title) { const h = document.createElement("h3"); h.textContent = title; panel.appendChild(h); }
+      return div(`grid ${cls}`, panel);
     };
-    const cancel = () => { el.classList.remove("pressed"); clearTimeout(timer); active = false; };
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointerleave", cancel);
-    el.addEventListener("pointercancel", cancel);
-    el.addEventListener("contextmenu", (e) => e.preventDefault());
+    const lights = c.lights.filter((l) => l.list !== false);
+    if (lights.length) {
+      const g = section("Lights");
+      if (c.all_lights && lights.length > 1) this._lightTile(g, { name: "All lights", icon: "mdi:lightbulb-group" }, () => this._roomLights(), "wide");
+      for (const l of lights) this._lightTile(g, l, () => [l.entity]);
+    }
+    const covers = [...list(c.cover), ...c.covers];
+    if (covers.length) {
+      const g = section("Blinds");
+      for (const cv of covers) {
+        const pos = () => { const s = this._st(cv.entity); return s?.attributes.current_position ?? (s?.state === "closed" ? 0 : 100); };
+        const set = (v) => { this._wishFor(cv.entity, { state: v > 0 ? "open" : "closed", attributes: { current_position: v } }, 40000); this._call("cover", "set_cover_position", cv.entity, { position: v }); };
+        const placeable = !!((this._st(cv.entity)?.attributes.supported_features ?? 4) & 4);   // some shutters only know up, down and stop
+        const t = this._tile(g, { icon: "mdi:roller-shade", name: cv.name || "Blind", cls: "wide", tap: () => this._more(cv.entity), hold: () => this._more(cv.entity),
+          get: () => pos() / 100, set: placeable && ((v, done) => (done ? set(Math.round(v * 100)) : this._wishFor(cv.entity, { attributes: { current_position: Math.round(v * 100) } }, 4000))) });
+        this._mini(t, "mdi:arrow-up", "Open", () => (placeable ? set(100) : this._call("cover", "open_cover", cv.entity)));
+        if (!placeable) this._mini(t, "mdi:stop", "Stop", () => this._call("cover", "stop_cover", cv.entity));
+        this._mini(t, "mdi:arrow-down", "Close", () => (placeable ? set(0) : this._call("cover", "close_cover", cv.entity)));
+        this._tiles.push(() => { const s = this._st(cv.entity), p = pos(); this._fill(t, p > 0, p / 100, null, s?.state === "unavailable" ? "offline" : !placeable && s?.state === "unknown" ? "" : p >= 100 ? "Open" : p <= 0 ? "Closed" : `${p}% open`, true); });
+      }
+    }
+    const rest = [];
+    if (c.climate) rest.push([{ icon: "mdi:thermometer", name: c.climate.name || "Air conditioning", tap: () => this._more(c.climate.entity) }, (t) => this._fill(t, !!this._airflow(), 0, null, this._climateText(), true)]);
+    for (const it of c.info) if (it.list !== false) rest.push(this._infoTile(it));
+    for (const p of c.power) if (p.entity) rest.push([{ icon: p.icon || "mdi:power", name: p.name || p.entity, tap: () => this._more(p.entity), hold: () => this._call("homeassistant", "toggle", p.entity) },
+      (t) => { const s = this._st(p.state_entity || p.entity)?.state; this._fill(t, ACTIVE.includes(s), 0, null, GONE.includes(s) ? "offline" : ACTIVE.includes(s) ? "On" : "Off", true); }]);
+    for (const ch of c.chips) rest.push([{ icon: ch.icon || "mdi:information-outline", name: ch.name || ch.entity, tap: () => this._more(ch.entity) }, (t) => this._fill(t, false, 0, null, this._reading(ch), true)]);
+    if (rest.length) {
+      const g = section(c.lights.length || covers.length ? "Also here" : "");
+      for (const [o, update] of rest) { const t = this._tile(g, o); this._tiles.push(() => update(t)); }
+    }
+    const rooms = [...c.links, ...c.doors.filter((d, i) => c.doors.findIndex((e) => e.path === d.path) === i)];
+    if (rooms.length && c.room_list !== false) {
+      const g = section(c.links.length > 2 ? "Rooms" : "Next door", "rooms");
+      for (const r of rooms) {
+        const t = this._tile(g, { icon: r.icon || (c.links.length > 2 ? "mdi:door" : "mdi:door-open"), name: r.name || r.room, tap: () => this._go(r.path) });
+        if (r.entity) this._tiles.push(() => { const on = list(r.entity).some((id) => this._st(id)?.state === "on"); this._fill(t, on, 0, WARM, on ? "Light on" : "", true); });
+      }
+    }
+    panel.querySelectorAll(".grid:empty").forEach((g) => g.remove());
   }
 
-  // ------------------------------------------------------------------ actions
-  _moreInfo(entityId) {
+  // What a tap and holding do for an entry of `info`
+  _does(it) {
+    const more = () => this._more(it.entity), flip = () => { const on = this._st(it.entity)?.state === "on"; this._wishFor(it.entity, { state: on ? "off" : "on" }); this._call("homeassistant", on ? "turn_off" : "turn_on", it.entity); };
+    if (it.path) return [() => this._go(it.path), it.entity ? more : null];
+    return it.tap === "toggle" ? [flip, more] : [more, it.hold === "toggle" ? () => this._call("homeassistant", "toggle", it.entity) : null];
+  }
+
+  _infoTile(it) {
+    const media = it.entity?.startsWith("media_player."), icon = it.icon || (media ? (it.region === "tv" ? "mdi:television" : "mdi:speaker") : it.path ? "mdi:thermostat" : "mdi:information-outline");
+    return [{ icon, name: it.name || it.entity, tap: this._does(it)[0], hold: this._does(it)[1] }, (t) => {
+      const s = this._st(it.entity), a = s?.attributes || {}, on = ACTIVE.includes(s?.state);
+      let text = GONE.includes(s?.state) ? "offline" : media ? (["playing", "paused"].includes(s.state) ? [a.media_title, a.media_artist].filter(Boolean).join(" · ") || a.app_name || "Playing" : on ? a.app_name || "On" : "Off") : this._words(s);
+      if (it.kind === "days") text = this._day(s);
+      if (it.path && !media) text = a.current_temperature != null ? `${a.current_temperature}°` : text;
+      this._fill(t, it.kind === "days" ? text === "Today" || text === "Tomorrow" : on, 0, null, text, true);
+      if (!media) return;
+      const play = ["playing", "paused"].includes(s?.state);
+      t._play = t._play || this._mini(t, "mdi:pause", "Play or pause", () => this._call("media_player", "media_play_pause", it.entity));
+      t._play.style.display = play ? "" : "none";
+      t._play.firstChild.setAttribute("icon", s?.state === "playing" ? "mdi:pause" : "mdi:play");
+    }];
+  }
+
+  // The next event of a calendar (or a sensor that counts days) in words
+  _day(s) {
+    const at = s?.attributes.start_time && new Date(String(s.attributes.start_time).replace(" ", "T"));
+    const d = at ? Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5) : parseInt(s?.state, 10);
+    if (isNaN(d)) return "–";
+    return d < 1 ? "Today" : d === 1 ? "Tomorrow" : !at ? `In ${d} days` : at.toLocaleDateString(this._hass.locale?.language, d < 7 ? { weekday: "long" } : { day: "numeric", month: "short" });
+  }
+
+  _words(s) {
+    const v = s?.state, dc = s?.attributes.device_class, u = s?.attributes.unit_of_measurement, people = list(s?.attributes.entity_id).filter((id) => id.startsWith("person."));
+    if (people.length) return people.filter((id) => this._st(id)?.state === "home").map((id) => this._st(id).attributes.friendly_name).join(", ") || "Nobody";
+    if (u === "W" && Math.abs(v) >= 1000) return `${(v / 1000).toFixed(1)} kW`;
+    if (u === "GiB" && v >= 1024) return `${(v / 1024).toFixed(1)} TiB`;
+    if (["door", "window", "opening", "garage_door"].includes(dc)) return v === "on" ? "Open" : "Closed";
+    if (["motion", "occupancy"].includes(dc)) return v === "on" ? "Movement" : "Nobody";
+    if (u) return `${isNaN(parseFloat(v)) ? v : Math.round(parseFloat(v) * 10) / 10}${u.startsWith("%") || u.startsWith("°") ? "" : " "}${u}`;
+    return v ? v[0].toUpperCase() + v.slice(1).replace(/_/g, " ") : "";
+  }
+
+  _reading(ch) {
+    const s = this._st(ch.entity);
+    let v = s ? (ch.attribute ? s.attributes[ch.attribute] : s.state) : null;
+    if (v == null || GONE.includes(v)) return "–";
+    if (ch.decimals != null && !isNaN(parseFloat(v))) v = parseFloat(v).toFixed(ch.decimals);
+    const unit = ch.unit ?? (ch.attribute ? "" : s.attributes.unit_of_measurement || "");
+    return `${v}${unit && !unit.startsWith("%") ? " " : ""}${unit}`;
+  }
+
+  // The room's own unit, or its zone of the whole-house one (`main`): a zone only blows while that one runs
+  _climate() {
+    const c = this._config.climate, s = this._st(c?.entity), m = (c?.main && this._st(c.main)) || s;
+    return { s, m, on: !!s && ![s.state, m.state].some((v) => v === "off" || GONE.includes(v)) };
+  }
+
+  _climateText() {
+    const { s, m, on } = this._climate(), a = s?.attributes || {}, to = a.temperature ?? m?.attributes.temperature;
+    if (GONE.includes(s?.state)) return "offline";
+    return `${a.current_temperature != null ? `${Math.round(a.current_temperature * 10) / 10}°` : "–"}${!on ? " · off" : to != null ? ` → ${to}°` : ""}`;
+  }
+
+  _airflow() {
+    const { m, on } = this._climate(), act = on ? m.attributes.hvac_action || m.state : "";
+    return /heating|^heat$/.test(act) ? "#ff9a3c" : /cool/.test(act) ? "#5ac8fa" : /heat|fan|dry/.test(act) ? "#d0d6e0" : null;
+  }
+
+  // One row of the list. get/set: it is also a slider (drag sideways); set(value 0..1, done)
+  _tile(parent, { icon, name, cls = "", tap, hold, get, set }) {
+    const t = div(`tile ${cls} ${set ? "slide" : ""}`, parent, `<div class="fill"></div><ha-icon icon="${esc(icon)}"></ha-icon><div class="n"><b>${esc(name)}</b><small></small></div><span class="v"></span>`);
+    t.tabIndex = 0;
+    t.setAttribute("role", set ? "slider" : "button");
+    t.setAttribute("aria-label", name);
+    let p = null;
+    const end = () => { clearTimeout(p?.timer); t.classList.remove("pressed", "drag"); p = null; };
+    t.addEventListener("pointerdown", (e) => {
+      if (e.button > 0 || e.composedPath().some((x) => x.classList?.contains("mini"))) return;
+      p = { x: e.clientX, y: e.clientY, from: get?.() || 0, w: t.getBoundingClientRect().width, id: e.pointerId };
+      t.classList.add("pressed");
+      if (hold) p.timer = setTimeout(() => { const f = hold; p.held = true; t.classList.remove("pressed"); f(); }, 550);
+    });
+    t.addEventListener("pointermove", (e) => {
+      if (!p || p.held || e.pointerId !== p.id) return;
+      const dx = e.clientX - p.x;
+      if (!p.drag && Math.hypot(dx, e.clientY - p.y) > 9) {
+        clearTimeout(p.timer);
+        if (!set || Math.abs(dx) < Math.abs(e.clientY - p.y)) return end();
+        p.drag = true; p.x = e.clientX; p.sent = Date.now();
+        t.setPointerCapture?.(e.pointerId);
+        t.classList.add("drag");
+        return;
+      }
+      if (!p.drag) return;
+      p.value = clamp(p.from + (e.clientX - p.x) / p.w, 0, 1);
+      set(p.value, false, Date.now() - p.sent > 400 && (p.sent = Date.now()));
+    });
+    t.addEventListener("pointerup", () => {
+      if (!p) return;
+      const { drag, held, value } = p;
+      end();
+      if (drag) { if (value != null) set(value, true); } else if (!held) { this._haptic(); tap?.(); }
+    });
+    t.addEventListener("pointercancel", end);
+    t.addEventListener("pointerleave", () => { if (p && !p.drag) end(); });
+    t.addEventListener("contextmenu", (e) => e.preventDefault());
+    t.addEventListener("keydown", (e) => {
+      if (e.target !== t) return;
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap?.(); }
+      const step = { ArrowRight: 0.1, ArrowUp: 0.1, ArrowLeft: -0.1, ArrowDown: -0.1 }[e.key];
+      if (step && set) { e.preventDefault(); set(clamp((get() || 0) + step, 0, 1), true); }
+    });
+    return t;
+  }
+
+  _mini(tile, icon, label, fn) {
+    const b = document.createElement("button");
+    b.className = "mini"; b.type = "button"; b.title = label;
+    b.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`;
+    b.addEventListener("click", (e) => { e.stopPropagation(); this._haptic(); fn(); });
+    tile.appendChild(b);
+    return b;
+  }
+
+  _fill(t, on, k, rgb, text, sub = false) {
+    t.classList.toggle("on", !!on);
+    t.classList.toggle("gone", text === "offline");
+    t.style.setProperty("--f", k || 0);
+    if (rgb) t.style.setProperty("--c", rgb.join(","));
+    const [small, v] = [t.querySelector("small"), t.querySelector(".v")];
+    small.textContent = sub ? text : "";
+    small.style.display = sub && text ? "" : "none";
+    v.textContent = sub ? "" : text;
+    if (t.getAttribute("role") === "slider") { t.setAttribute("aria-valuenow", Math.round((k || 0) * 100)); t.setAttribute("aria-valuetext", text); }
+  }
+
+  _lightTile(g, l, ids, cls = "") {
+    const read = () => {
+      const on = ids().map((id) => this._st(id)).filter((s) => s?.state === "on");
+      return { on, k: on.length ? on.reduce((a, s) => a + (s.attributes.brightness ?? 255), 0) / on.length / 255 : 0, rgb: lampColor(on[0]) };
+    };
+    const dim = (v, done, send) => {
+      const pct = Math.round(v * 100);
+      for (const id of ids()) this._wishFor(id, pct ? { state: "on", attributes: { brightness: (pct / 100) * 255 } } : { state: "off" }, done ? 2500 : 6000);
+      if (done || (send && pct)) this._call("light", pct ? "turn_on" : "turn_off", this._targets(ids()), pct ? { brightness_pct: pct } : {});
+    };
+    const t = this._tile(g, { icon: l.icon || "mdi:lightbulb", name: l.name || l.entity, cls, tap: () => (ids().length > 1 ? this._switch(ids()) : this._toggleLight(l.entity)), hold: () => this._more(l.entity || list(this._config.all_lights)[0]), get: () => read().k, set: ids().some((id) => String(this._st(id)?.attributes.supported_color_modes) !== "onoff") ? dim : null });
+    this._tiles.push(() => {
+      const { on, k, rgb } = read(), gone = ids().every((id) => GONE.includes(this._st(id)?.state));
+      this._fill(t, on.length, k, rgb, gone ? "offline" : !on.length ? "Off" : t.classList.contains("slide") ? `${Math.max(1, Math.round(k * 100))}%` : "On");
+    });
+  }
+
+  // ---------------------------------------------------------------- live things drawn on flat spots in the room
+  _plane(name) {
+    const p = this._scene.planes?.[name];
+    if (!p) return null;
+    return svgEl("g", { transform: `matrix(${p.u[0]} ${p.u[1]} ${-p.v[0]} ${-p.v[1]} ${p.c[0]} ${p.c[1]})` }, this._fx);   // inside: centimetres, x right, y down
+  }
+
+  _buildFx() {
+    this._live = []; this._ticks = []; this._twinkles = [];
+    for (const k of this._extras("clocks")) {
+      const g = this._plane(k.plane);
+      if (!g) continue;
+      const r = k.r || 10, kids = k.look === "teaching", hand = (len, w, color, back = 0.12) => svgEl("path", { d: `M${-w / 2} ${len * back}L${-w * 0.35} ${-len * 0.9}L0 ${-len}L${w * 0.35} ${-len * 0.9}L${w / 2} ${len * back}Z`, fill: color }, g);
+      const h = hand(r * 0.55, r * 0.13, kids ? "#d8342c" : "#c9a24a"), m = hand(r * 0.82, r * 0.09, kids ? "#2b62c4" : "#d6b05a"), s = kids ? hand(r * 0.86, r * 0.035, "#2f9a4b", 0.2) : null;
+      svgEl("circle", { r: r * 0.07, fill: kids ? "#333" : "#b98f3c" }, g);
+      this._live.push(g);
+      this._ticks.push(() => {
+        const d = new Date(), sec = d.getSeconds(), min = d.getMinutes() + sec / 60, turn = (el, a) => el.setAttribute("transform", `rotate(${a.toFixed(1)})`);
+        turn(m, min * 6); turn(h, ((d.getHours() % 12) + min / 60) * 30); if (s) turn(s, sec * 6);
+      });
+    }
+    for (const sc of this._extras("screens")) {
+      const g = this._plane(sc.plane);
+      if (!g) continue;
+      const { w = 100, h = 56 } = sc;
+      if (sc.kind === "thermostat") {
+        const t = svgEl("text", { "text-anchor": "middle", y: h * 0.22, "font-size": h * 0.62, "font-weight": 600, fill: "#eaf4ff", "font-family": "Roboto, sans-serif" }, g);
+        this._marks.push(() => { const a = this._st(sc.entity)?.attributes || {}; t.textContent = a.current_temperature != null ? `${Math.round(a.current_temperature)}°` : ""; });
+      } else {
+        const pic = svgEl("image", { x: -w / 2, y: -h / 2, width: w, height: h, preserveAspectRatio: "xMidYMid slice", opacity: 0 }, g);
+        this._marks.push(() => {
+          const s = this._st(sc.entity), url = ["playing", "paused"].includes(s?.state) && s.attributes.entity_picture;
+          pic.setAttribute("opacity", url ? 0.92 : 0);
+          if (url && pic.getAttribute("href") !== url) pic.setAttribute("href", url);
+        });
+      }
+    }
+    for (const sg of this._extras("signs")) {
+      const g = this._plane(sg.plane);
+      if (!g) continue;
+      const w = sg.w || 26, h = w * 0.42;
+      svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: h * 0.16, fill: sg.color || "#c62828", stroke: "#fff", "stroke-width": h * 0.07 }, g);
+      svgEl("text", { "text-anchor": "middle", y: h * 0.24, "font-size": h * 0.66, "font-weight": 700, fill: "#fff", "font-family": "Roboto, sans-serif" }, g).textContent = sg.text || "BUSY";
+      this._live.push(g);
+      this._marks.push(() => { g.style.display = list(sg.state || "on").includes(this._st(sg.entity)?.state) ? "" : "none"; });
+    }
+    this._extras("visors").forEach((v, i) => {   // a red light that wanders behind the eye slit, and nowhere else
+      const g = this._plane(v.plane);
+      if (!g) return;
+      const xs = v.slit.map((p) => p[0]), ys = v.slit.map((p) => p[1]), [a, b, t, u] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], r = (u - t) * 1.5, id = `slit${i}`;
+      g.innerHTML = `<defs><clipPath id="${id}"><polygon points="${v.slit.map((p) => p.join(",")).join(" ")}"/></clipPath><radialGradient id="${id}g"><stop offset="0" stop-color="#ffd0c0"/><stop offset=".22" stop-color="#ff3b22"/><stop offset=".6" stop-color="#e01008" stop-opacity=".75"/><stop offset="1" stop-color="#c00000" stop-opacity="0"/></radialGradient></defs>
+        <g clip-path="url(#${id})"><polygon points="${v.slit.map((p) => p.join(",")).join(" ")}" fill="#5a0500" opacity=".55"/><ellipse class="scan" cx="0" cy="${(t + u) / 2}" rx="${r * 1.7}" ry="${r}" fill="url(#${id}g)" style="--from:${a + r * 0.4}px;--to:${b - r * 0.4}px"/></g>`;
+    });
+    for (const s of this._extras("sparkles")) {
+      const g = this._plane(s.plane);
+      if (g) this._twinkles.push(...s.at.map(([x, y, k = 1]) => { const e = svgEl("path", { d: "M0-1L.13-.13L1 0L.13 .13L0 1L-.13 .13L-1 0L-.13-.13Z", fill: "#fff", opacity: 0 }, g); e._at = `translate(${x}px, ${y}px) scale(${(s.size || 4) * k})`; return e; }));
+    }
+    const [W, H] = this._scene.size;
+    for (const p of this._extras("pulses")) {
+      const l = this._layers[p.layer];
+      if (!l) continue;
+      const [x, y, w, h] = l.box || [0, 0, W, H], el = document.createElement("div");
+      el.className = "glow";
+      el.style.cssText = `left:${(x / W) * 100}%;top:${(y / H) * 100}%;width:${(w / W) * 100}%;height:${(h / H) * 100}%;background-image:url("${l.url}");--every:${p.every || 30}s`;
+      this._ui.prepend(el);
+    }
+  }
+
+  _startFx() {
+    for (const t of this._timers) clearInterval(t);
+    this._timers = [];
+    if (!cards.has(this)) return;
+    const tick = () => { for (const f of this._ticks || []) f(); };
+    tick();
+    if (this._ticks?.length) this._timers.push(setInterval(tick, 1000));
+    if (this._twinkles?.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const burst = () => {
+        if (document.hidden) return;
+        for (let i = 0; i < 4; i++) {
+          const e = this._twinkles[Math.floor(Math.random() * this._twinkles.length)];
+          e.animate([{ transform: `${e._at} scale(.1) rotate(0deg)`, opacity: 0 }, { transform: `${e._at} scale(1) rotate(35deg)`, opacity: 1, offset: 0.45 }, { transform: `${e._at} scale(.1) rotate(70deg)`, opacity: 0 }], { duration: 750 + Math.random() * 500, delay: i * 260 + Math.random() * 200, easing: "ease-in-out" });
+        }
+      };
+      this._timers.push(setInterval(burst, 6500));
+      setTimeout(burst, 1200);
+    }
+  }
+
+  // ---------------------------------------------------------------- fingers and mouse
+  _bindStage() {
+    const st = this._stage, down = new Map();
+    let press = null, pinch = null, pan = null, blank = 0;
+    const at = (e) => { const r = st.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const drop = () => { if (press) { clearTimeout(press.timer); press.hit?.el.classList.remove("pressed"); } press = null; };
+    st.addEventListener("pointerdown", (e) => {
+      if (e.button > 0 || e.target.closest?.(".fit") || !this._ready) return;
+      const p = at(e);
+      down.set(e.pointerId, p);
+      if (down.size === 2) {
+        drop(); pan = null;
+        const [a, b] = [...down.values()];
+        pinch = { d: Math.max(20, dist(a, b)), m: mid(a, b), ...this._zoom };
+        return;
+      }
+      if (down.size > 2) return;
+      const hit = this._noting ? null : this._hit(e, p);
+      press = { hit, p };
+      hit?.el.classList.add("pressed");
+      press.timer = setTimeout(() => {
+        if (!press) return;
+        press.held = true;
+        hit?.el.classList.remove("pressed");
+        if (hit?.hold) { this._haptic("medium"); hit.hold(); } else if (this._config.notes) { this._haptic("medium"); this._askNote(p, hit?.name); }
+      }, 550);
+      pan = { p, ...this._zoom };
+    });
+    st.addEventListener("pointermove", (e) => {
+      if (!down.has(e.pointerId)) return;
+      const p = at(e);
+      down.set(e.pointerId, p);
+      if (pinch && down.size > 1) {
+        const [a, b] = [...down.values()], z = clamp((pinch.z * dist(a, b)) / pinch.d, 1, 4), m = mid(a, b), k = z / pinch.z;
+        return this._setZoom(z, m[0] - (pinch.m[0] - pinch.x) * k, m[1] - (pinch.m[1] - pinch.y) * k);
+      }
+      if (press && !press.held && dist(press.p, p) > 9) { drop(); if (this._zoom.z > 1) st.setPointerCapture?.(e.pointerId); }
+      if (!press && pan && this._zoom.z > 1) this._setZoom(this._zoom.z, pan.x + p[0] - pan.p[0], pan.y + p[1] - pan.p[1]);
+    });
+    const up = (e) => {
+      if (!down.delete(e.pointerId)) return;
+      if (pinch) { pinch = null; const p = [...down.values()][0]; pan = p ? { p, ...this._zoom } : null; if (this._zoom.z < 1.06) this._setZoom(1, 0, 0, true); return; }
+      const q = press;
+      drop(); pan = null;
+      if (!q || q.held || e.type !== "pointerup") return;
+      if (this._noting) { this._noteMode(false); this._askNote(q.p, this._hit(e, q.p)?.name); } else if (q.hit) { this._haptic(); q.hit.tap?.(); } else if (Date.now() - blank < 320) {   // double tap on an empty spot: closer, or back to the whole room
+        blank = 0;
+        if (this._zoom.z > 1) this._setZoom(1, 0, 0, true); else this._setZoom(2.2, -q.p[0] * 1.2, -q.p[1] * 1.2, true);
+      } else blank = Date.now();
+    };
+    for (const n of ["pointerup", "pointercancel"]) st.addEventListener(n, up);
+    st.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && this._zoom.z === 1) { down.delete(e.pointerId); drop(); pan = null; } });
+    st.addEventListener("contextmenu", (e) => e.preventDefault());
+    st.addEventListener("touchmove", (e) => { if (e.cancelable && (e.touches.length > 1 || this._zoom.z > 1)) e.preventDefault(); }, { passive: false });   // or the page would scroll along
+    st.addEventListener("wheel", (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const p = at(e), o = this._zoom, z = clamp(o.z * Math.exp(-e.deltaY * 0.008), 1, 4);
+      this._setZoom(z, p[0] - ((p[0] - o.x) * z) / o.z, p[1] - ((p[1] - o.y) * z) / o.z);
+    }, { passive: false });
+  }
+
+  // The light button nearest to the finger wins (on a phone they are smaller than a fingertip), then whatever lies under it
+  _hit(e, p) {
+    const { z, x, y } = this._zoom, w = this._stage.clientWidth, h = this._stage.clientHeight, [W, H] = this._scene.size;
+    let best = null, near = e.pointerType === "mouse" ? 17 : 23;
+    for (const b of this._bulbs) {
+      const d = Math.hypot((b.at[0] / W) * w * z + x - p[0], (b.at[1] / H) * h * z + y - p[1]);
+      if (d < near) { near = d; best = b.el._act; }
+    }
+    return best || e.composedPath().find((n) => n._act)?._act || null;
+  }
+
+  _setZoom(z, x, y, glide = false) {
+    const w = this._stage.clientWidth, h = this._stage.clientHeight;
+    this._zoom = { z, x: clamp(x, w * (1 - z), 0), y: clamp(y, h * (1 - z), 0) };
+    this._world.classList.toggle("glide", glide);
+    this._world.style.transform = z === 1 ? "" : `translate(${this._zoom.x}px, ${this._zoom.y}px) scale(${z})`;
+    this._world.style.setProperty("--z", z);
+    this._stage.classList.toggle("zoomed", z > 1);
+  }
+
+  _hint() {
+    this._world.classList.toggle("hint");
+    clearTimeout(this._hintTimer);
+    if (this._world.classList.contains("hint")) this._hintTimer = setTimeout(() => this._world.classList.remove("hint"), 6000);
+  }
+
+  // The first few times a room opens, what can be tapped lights up for a moment
+  _hello(key) {
+    const n = Number(memory.get(`hello ${key}`) || 0);
+    if (n > 2) return;
+    memory.set(`hello ${key}`, n + 1);
+    this._world.classList.add("hello");
+    setTimeout(() => this._world.classList.remove("hello"), 1900);
+  }
+
+  // ---------------------------------------------------------------- notes
+  _noteMode(on) {
+    this._noting = on;
+    this._noteEl?.classList.toggle("on", on);
+    if (on) this._toast("Tap the spot your note is about", 5000);
+  }
+
+  _slug() { return (this._config.title || this._config.path).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+
+  _askNote(p, near) {
+    const { z, x, y } = this._zoom, at = [(p[0] - x) / z / this._stage.clientWidth, (p[1] - y) / z / this._stage.clientHeight].map((v) => clamp(v, 0, 1).toFixed(3)), d = this._dialog;
+    const where = `${this._config.title || "Room"}${this._sideNow ? ", turned side" : ""}${near ? `, near ${near}` : ""}`;
+    d.innerHTML = `<p>What should be noted here?</p><textarea maxlength="400"></textarea><p class="where">${esc(where)}. Goes to the ${esc(this._st(this._config.notes)?.attributes.friendly_name || "notes")} list.</p>
+      <div class="row"><button class="btn no" type="button">Cancel</button><button class="btn main" type="button">Save</button></div>`;
+    const text = d.querySelector("textarea");
+    for (const n of ["keydown", "keyup", "keypress"]) text.addEventListener(n, (e) => e.stopPropagation());   // no Home Assistant shortcuts while typing
+    d.querySelector(".no").addEventListener("click", () => d.close());
+    d.querySelector(".main").addEventListener("click", async () => {
+      const item = text.value.trim().replace(/\s+/g, " ");
+      if (!item) return text.focus();
+      try {
+        await this._hass.callService("todo", "add_item", { item, description: `${where}\niso:${this._slug()}/${this._sideNow ? "b" : "a"}/${at.join("/")}` }, { entity_id: this._config.notes });
+        d.close();
+        this._toast("Noted");
+        this._readNotes();
+      } catch (e) { d.querySelector(".where").textContent = `Couldn't save: ${e.message || e}`; }
+    });
+    d.showModal();
+    text.focus();
+  }
+
+  async _readNotes() {
+    if (!this._hass?.callWS) return;
+    try {
+      const { items } = await this._hass.callWS({ type: "todo/item/list", entity_id: this._config.notes });
+      this._notes = items.filter((i) => i.status !== "completed").map((i) => ({ ...i, at: (i.description || "").match(/iso:([a-z0-9-]+)\/([ab])\/([\d.]+)\/([\d.]+)/) })).filter((i) => i.at && i.at[1] === this._slug());
+      this._drawPins();
+    } catch (e) { console.info("iso-room-card: notes not readable,", e.message || e); }
+  }
+
+  _drawPins() {
+    if (!this._scene) return;
+    for (const p of this._ui.querySelectorAll(".pin")) p.remove();
+    for (const n of this._notes || []) {
+      if ((n.at[2] === "b") !== !!this._sideNow) continue;
+      const el = div("pin", this._ui);
+      el.style.cssText = `left:${n.at[3] * 100}%;top:${n.at[4] * 100}%;`;
+      el.title = n.summary;
+      this._hook(el, "Note", () => this._openNote(n));
+    }
+  }
+
+  _openNote(n) {
+    const d = this._dialog;
+    d.innerHTML = `<p>${esc(n.summary)}</p><div class="row"><button class="btn no" type="button">Close</button><button class="btn main" type="button">Done, remove it</button></div>`;
+    d.querySelector(".no").addEventListener("click", () => d.close());
+    d.querySelector(".main").addEventListener("click", async () => {
+      d.close();
+      await this._call("todo", "update_item", this._config.notes, { item: n.uid, status: "completed" });
+      this._readNotes();
+    });
+    d.showModal();
+  }
+
+  // ---------------------------------------------------------------- doing things
+  _haptic(kind = "light") { window.dispatchEvent(new CustomEvent("haptic", { detail: kind })); }   // the phone app turns this into a short buzz
+
+  _more(entityId) {
     if (!entityId) return;
     const ev = new Event("hass-more-info", { bubbles: true, composed: true });
     ev.detail = { entityId };
     this.dispatchEvent(ev);
   }
 
-  _call(domain, service, entityId) {
-    if (!entityId || !this._hass) return;
-    this._hass.callService(domain, service, { entity_id: entityId });
+  _go(path) {
+    if (!path) return;
+    history.pushState(null, "", path);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
+  async _call(domain, service, entityId, data = {}) {
+    if (!this._hass || !list(entityId).length) return;
+    try { await this._hass.callService(domain, service, { entity_id: entityId, ...data }); } catch (e) {
+      this._wish = {};
+      this._changed();
+      this._toast(`That didn't work: ${e.message || e}`);
+    }
+  }
+
+  // Show what was asked for straight away; the real state takes over when it arrives, or after a few seconds
+  _wishFor(id, want, ms = 4000) {
+    this._wish[id] = { ...want, until: Date.now() + ms };
+    this._changed();
+    setTimeout(() => { if (this._wish[id]?.until <= Date.now()) { delete this._wish[id]; this._changed(); } }, ms + 30);
+  }
+
+  _st(id) {
+    const s = id ? this._hass?.states[id] : undefined, w = this._wish[id];
+    if (!w || !s) return s;
+    const b = w.attributes?.brightness, p = w.attributes?.current_position;
+    if ((w.state == null || w.state === s.state) && (b == null || Math.abs(b - (s.attributes.brightness ?? 255)) < 5) && (p == null || Math.abs(p - (s.attributes.current_position ?? -1)) < 2)) { delete this._wish[id]; return s; }
+    return { ...s, state: w.state ?? s.state, attributes: { ...s.attributes, ...w.attributes } };
   }
 
   _anyOn(ids) { return ids.some((id) => this._st(id)?.state === "on"); }
 
-  _toggleAll(ids) { this._call("light", this._anyOn(ids) ? "turn_off" : "turn_on", ids); }
+  _roomLights() { const own = this._config.lights.map((l) => l.entity), all = list(this._config.all_lights); return own.length ? own : all; }
 
-  _toast(msg) {
+  // A room's own light group switches all its lamps at the same moment
+  _targets(ids) { const all = list(this._config.all_lights), own = this._config.lights.map((l) => l.entity); return all.length && ids.length > 1 && ids.length === own.length ? all : ids; }
+
+  _toggleLight(id) {
+    const on = this._st(id)?.state === "on";
+    if (GONE.includes(this._st(id)?.state)) this._toast("That light is offline");
+    this._wishFor(id, { state: on ? "off" : "on" });
+    this._call("light", on ? "turn_off" : "turn_on", id);
+  }
+
+  _switch(ids) {
+    const on = this._anyOn(ids);
+    for (const id of ids) if (!GONE.includes(this._st(id)?.state)) this._wishFor(id, { state: on ? "off" : "on" });
+    this._call("light", on ? "turn_off" : "turn_on", this._targets(ids));
+  }
+
+  _toast(msg, ms = 2600) {
     this._toastEl.textContent = msg;
     this._toastEl.classList.add("show");
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => this._toastEl.classList.remove("show"), 2600);
+    this._toastTimer = setTimeout(() => this._toastEl.classList.remove("show"), ms);
   }
 
-  // ------------------------------------------------------------------ state
-  _st(id) { return id ? this._hass.states[id] : undefined; }
-
-  _signature() {
-    const c = this._config;
-    const ids = [c.sun, c.cover && c.cover.entity, c.climate && c.climate.entity, ...this._layeredCovers().map((cv) => cv.entity),
-      ...c.lights.map((l) => l.entity), ...c.power.flatMap((p) => [p.entity, p.state_entity]), ...c.overlays.map((o) => o.entity), ...c.info.map((i) => i.entity), ...[].concat(c.all_lights || []), ...c.chips.map((ch) => ch.entity)];
-    return ids.filter(Boolean).map((id) => {
-      const s = this._st(id);
-      if (!s) return `${id}:none`;
-      const a = s.attributes;
-      return `${id}:${s.state}:${a.brightness ?? ""}:${a.rgb_color ?? ""}:${a.current_position ?? ""}:` +
-        `${a.hvac_action ?? ""}:${a.current_temperature ?? ""}:${a.elevation != null ? Math.round(a.elevation) : ""}`;
-    }).join("|");
+  // ---------------------------------------------------------------- state -> picture
+  _night() {
+    const s = this._hass?.states[this._config.sun], e = s?.attributes.elevation ?? (s?.state === "below_horizon" ? -10 : 30);
+    return clamp((4 - e) / 10, 0, 1);
   }
 
-  _targets() {
-    const c = this._config;
-    const sun = this._st(c.sun);
-    const elev = sun && sun.attributes.elevation != null ? sun.attributes.elevation : (sun && sun.state === "below_horizon" ? -10 : 30);
-    const t = { night: clamp((4 - elev) / 10, 0, 1), lights: {}, power: {}, overlays: {}, blind: 100, covers: {} };
+  _changed() {
+    if (this._queued) return;
+    this._queued = true;
+    queueMicrotask(() => { this._queued = false; if (this._built && this._hass) this._sync(); });
+  }
+
+  _sync() {
+    for (const f of this._tiles) f();
+    if (!this._ready || !cards.has(this)) return;
+    for (const f of this._marks) f();
+    for (const { l, el, dots } of this._bulbs) {
+      const s = this._st(l.entity), on = s?.state === "on", rgb = lampColor(on ? s : null);
+      el.classList.toggle("on", on);
+      el.classList.toggle("wait", !!this._wish[l.entity] && this._wish[l.entity].attributes == null);
+      el.classList.toggle("gone", GONE.includes(s?.state));
+      el.style.setProperty("--c", rgb.join(","));
+      for (const d of dots) { d.style.background = on ? `rgb(${rgb.join(",")})` : ""; d.style.boxShadow = on ? `0 0 8px 1px rgb(${rgb.join(",")})` : ""; }
+    }
+    const next = this._wanted();
+    this._animate(next);
+  }
+
+  _applies(v) {
+    const d = new Date();
+    if (v.months && !list(v.months).includes(d.getMonth() + 1)) return false;
+    if (v.days && !list(v.days).includes(d.getDay())) return false;
+    if (v.today) { const s = this._st(v.entity)?.attributes, t = s?.start_time && new Date(String(s.start_time).replace(" ", "T")); return !!t && t.toDateString() === d.toDateString(); }
+    return !v.entity || list(v.state ?? "on").map(String).includes(this._st(v.entity)?.state);
+  }
+
+  _covers() { const c = this._config; return [...(c.cover ? [{ layer_prefix: "blind_", ...c.cover }] : []), ...c.covers.filter((v) => v.layer_prefix)].filter((v) => this._steps(v.layer_prefix).length); }
+
+  _steps(prefix) { return this._scene.blinds?.[prefix] || (prefix === "blind_" ? this._scene.blind_positions : null) || []; }
+
+  // Everything the picture depends on, as plain numbers that can glide from one value to the next. What isn't loaded yet stays as it was
+  _wanted() {
+    const c = this._config, cur = this._cur || {}, t = { night: this._night() };
+    const lamps = (prefix) => c.lights.filter((l) => l.layer && this._st(l.entity)?.state === "on").map((l) => prefix + l.layer);
+    this._has([t.night < 1 && "base_day", t.night > 0 && "base_night"].filter(Boolean));
     for (const l of c.lights) {
-      if (!l.layer) continue;
-      const s = this._st(l.entity);
-      const on = s && s.state === "on";
-      const b = on ? (s.attributes.brightness ?? 255) / 255 : 0;
-      t.lights[l.layer] = { k: on ? 0.18 + 0.82 * b : 0, rgb: (on && s.attributes.rgb_color) || [255, 214, 170] };
+      if (!l.layer || !this._layers[l.layer]) continue;
+      const s = this._st(l.entity), on = s?.state === "on", ready = !on || this._has([l.layer]), k = on ? (0.18 + 0.82 * ((s.attributes.brightness ?? 255) / 255)) ** 2.2 : 0;
+      t[`k ${l.layer}`] = ready ? k : cur[`k ${l.layer}`] || 0;
+      const rgb = on ? lampColor(s).map((v) => toLinear(v / 255)) : [0, 1, 2].map((i) => cur[`${i} ${l.layer}`] ?? toLinear(WARM[i] / 255));
+      rgb.forEach((v, i) => { t[`${i} ${l.layer}`] = v; });
     }
     for (const p of c.power) {
-      if (!p.layer) continue;
-      const s = this._st(p.state_entity || p.entity);
-      t.power[p.layer] = s && ["on", "home", "playing", "idle"].includes(s.state) ? 1 : 0;
+      if (!p.layer || !this._layers[p.layer]) continue;
+      const on = ACTIVE.includes(this._st(p.state_entity || p.entity)?.state);
+      t[`p ${p.layer}`] = on && this._has([p.layer]) ? 1 : 0;
     }
-    for (const ov of c.overlays) {
-      const s = this._st(ov.entity);
-      t.overlays[ov.prefix] = s && ["on", "home", "playing", "idle"].includes(s.state) ? 1 : 0;
+    for (const v of this._extras("variants")) {
+      if (!this._layers[`v_${v.name}_base_day`]) continue;
+      const on = this._applies(v), need = [t.night < 1 && `v_${v.name}_base_day`, t.night > 0 && `v_${v.name}_base_night`, ...(on ? lamps(`v_${v.name}_`) : [])].filter((n) => n && this._layers[n]);
+      t[`v ${v.name}`] = on && this._has(need) ? 1 : on ? cur[`v ${v.name}`] || 0 : 0;
     }
-    const opened = (id) => {
-      const s = this._st(id);
-      if (!s) return 100;
-      const pos = s.attributes.current_position;
-      return pos != null ? pos : (s.state === "closed" ? 0 : 100);
-    };
-    if (c.cover) t.blind = opened(c.cover.entity);
-    for (const cv of this._layeredCovers()) t.covers[cv.layer_prefix] = opened(cv.entity);
+    for (const o of c.overlays) {
+      if (!this._layers[`${o.prefix}_day`]) continue;
+      const on = ACTIVE.includes(this._st(o.entity)?.state), need = [`${o.prefix}_day`, `${o.prefix}_night`, ...(on ? lamps(`${o.prefix}_`) : [])].filter((n) => this._layers[n]);
+      t[`o ${o.prefix}`] = on && this._has(need) ? 1 : 0;
+    }
+    let open = 0;
+    const cvs = this._covers();
+    for (const cv of cvs) {
+      const pre = cv.layer_prefix, s = this._st(cv.entity), pos = s ? s.attributes.current_position ?? (s.state === "closed" ? 0 : 100) : 100, key = `c ${pre}`, from = cur[key] ?? pos, ps = this._steps(pre);
+      const lo = ps.filter((p) => p <= Math.min(from, pos)).pop() ?? ps[0], hi = ps.find((p) => p >= Math.max(from, pos)) ?? ps[ps.length - 1];
+      const need = ps.filter((p) => p >= lo && p <= hi).flatMap((p) => [`${pre}${p}`, ...this._shades().filter(([, k]) => k > 0).map(([n]) => `${pre}${p}_${n}`)]).filter((n) => this._layers[n]);
+      t[key] = this._has(need) ? pos : from;
+      open += t[key] / 100 / cvs.length;
+    }
+    t.dim = cvs.length ? 1 - 0.42 * (1 - open) : 1;   // daylight fades as the blinds come down
     return t;
   }
 
-  _applyState() {
-    const c = this._config;
-    const target = this._targets();
-    // UI bits that don't need animation
-    for (const l of c.lights) {
-      const el = this._bulbs[l.entity];
-      if (!el) continue;
-      const s = this._st(l.entity);
-      const on = s && s.state === "on";
-      const rgb = (on && s.attributes.rgb_color) || [255, 214, 170];
-      el.classList.toggle("on", on);
-      el.style.background = on ? `rgb(${rgb.join(",")})` : "";
-      el.style.boxShadow = on ? `0 0 18px 4px rgba(${rgb.join(",")},.75)` : "";
-      el.style.opacity = s && s.state === "unavailable" ? 0.4 : 1;
-      for (const dot of this._fixtures[l.entity] || []) dot.style.fill = on ? `rgb(${rgb.join(",")})` : "";
-    }
-    for (const [ids, el] of this._toggleChips) {
-      el.classList.toggle("on", this._anyOn(ids));
-      el.style.opacity = ids.every((id) => (this._st(id)?.state ?? "unavailable") === "unavailable") ? 0.5 : 1;
-    }
-    for (const [id, el] of Object.entries(this._rings)) {
-      const s = this._st(id);
-      el.classList.toggle("on", !!s && s.state === "playing");
-    }
-    for (const [id, el] of Object.entries(this._dots)) {
-      const s = this._st(id);
-      el.style.color = !s || ["unavailable", "unknown"].includes(s.state) ? "#999"
-        : (["on", "home", "connected", "online", "ok"].includes(s.state) ? "#4cd964" : "#ff453a");
-    }
-    for (const [ch, el] of this._chipEls || []) {
-      const s = this._st(ch.entity);
-      let v = s ? (ch.attribute ? s.attributes[ch.attribute] : s.state) : null;
-      if (v == null || ["unavailable", "unknown"].includes(v)) v = "–";
-      else if (ch.decimals != null && !isNaN(parseFloat(v))) v = parseFloat(v).toFixed(ch.decimals);
-      const unit = v === "–" ? "" : (ch.unit ?? (s && !ch.attribute ? s.attributes.unit_of_measurement || "" : ""));
-      el.textContent = `${v}${unit && !unit.startsWith("%") ? " " : ""}${unit}${ch.name && v !== "–" ? " " + ch.name : ""}`;
-    }
-    if (this._climateEl && c.climate) {
-      const s = this._st(c.climate.entity);
-      const t = this._climateEl.querySelector(".t");
-      const flow = this._airflow;
-      if (s) {
-        const a = s.attributes;
-        const temp = a.current_temperature != null ? `${Math.round(a.current_temperature * 10) / 10}°` : "–";
-        const set = a.temperature != null && s.state !== "off" ? ` → ${a.temperature}°` : "";
-        t.textContent = temp + set;
-        const action = a.hvac_action || (s.state !== "off" ? s.state : "off");
-        const active = ["heating", "cooling", "fan", "drying", "heat", "cool", "fan_only"].includes(action);
-        flow.classList.toggle("on", active);
-        flow.style.setProperty("--flow", /heat/.test(action) ? "#ff9a3c" : /cool/.test(action) ? "#5ac8fa" : "#d0d6e0");
-      }
-    }
-    this._animateTo(target);
-  }
-
-  _animateTo(target) {
-    // No animation on first draw or when the tab is hidden (rAF doesn't run there)
-    if (!this._cur || document.hidden) {
-      cancelAnimationFrame(this._raf);
-      this._cur = JSON.parse(JSON.stringify(target));
-      this._draw();
-      this._freeTints((k) => this._used.has(k));
-      return;
-    }
-    const from = JSON.parse(JSON.stringify(this._cur));
-    const t0 = performance.now(), dur = 450;
+  _animate(to) {
     cancelAnimationFrame(this._raf);
+    const from = this._cur;
+    if (!from || document.hidden || !this.isConnected) { this._cur = to; return this._paint(); }   // nothing to glide from, or nobody watching (no frames then either)
+    if (Object.keys(to).every((k) => from[k] === to[k])) { this._cur = to; return this._paint(); }
+    const t0 = performance.now(), quick = Object.values(this._wish).some((w) => w.attributes?.brightness != null), dur = quick ? 90 : 420;
     const step = (now) => {
-      const p = clamp((now - t0) / dur, 0, 1);
-      const e = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-      this._cur.night = lerp(from.night, target.night, e);
-      this._cur.blind = lerp(from.blind, target.blind, e);
-      for (const [k, v] of Object.entries(target.covers)) this._cur.covers[k] = lerp(from.covers[k] ?? v, v, e);
-      for (const [k, v] of Object.entries(target.lights)) {
-        const f = from.lights[k] || { k: 0, rgb: v.rgb };
-        this._cur.lights[k] = { k: lerp(f.k, v.k, e), rgb: v.k > 0 ? v.rgb : f.rgb };
-      }
-      for (const [k, v] of Object.entries(target.power)) this._cur.power[k] = lerp(from.power[k] ?? 0, v, e);
-      for (const [k, v] of Object.entries(target.overlays)) this._cur.overlays[k] = lerp(from.overlays?.[k] ?? 0, v, e);
-      this._draw();
+      const p = clamp((now - t0) / dur, 0, 1), e = p * p * (3 - 2 * p);
+      this._cur = Object.fromEntries(Object.entries(to).map(([k, v]) => [k, lerp(from[k] ?? (/^[kpvo] /.test(k) ? 0 : v), v, e)]));
+      this._paint();
       if (p < 1) this._raf = requestAnimationFrame(step);
-      else this._freeTints((k) => this._used.has(k));
     };
     this._raf = requestAnimationFrame(step);
   }
 
-  // ------------------------------------------------------------------ drawing
-  _tinted(layer, rgb) {
-    const key = `${layer}:${rgb.map((v) => Math.round(v / 8) * 8).join(",")}`;
-    this._used.add(key);
-    if (this._tints[key]) return this._tints[key];
-    const img = this._imgs[layer];
-    const cv = document.createElement("canvas");
-    cv.width = img.width; cv.height = img.height;
-    const x = cv.getContext("2d");
-    x.drawImage(img, 0, 0);
-    x.globalCompositeOperation = "multiply";
-    x.fillStyle = `rgb(${rgb.join(",")})`;
-    x.fillRect(0, 0, cv.width, cv.height);
-    x.globalCompositeOperation = "destination-in";
-    x.drawImage(img, 0, 0);
-    // keep the cache small: one tint per layer
-    this._freeTints((k) => !k.startsWith(layer + ":"));
-    this._tints[key] = cv;
-    return cv;
+  // Lamps that share one picture on the blinds: each adds an equal part, in its own colour. -> [[layer, strength, rgb]]
+  _shades() {
+    const cur = this._cur || {}, sum = {};
+    for (const l of this._config.lights) if (l.layer) {
+      const g = (sum[l.cover_layer || l.layer] ||= { n: 0, rgb: [0, 0, 0] }), on = this._st(l.entity)?.state === "on";
+      g.n += 1; g.on = g.on || on || cur[`k ${l.layer}`] > 0.004;
+      for (let i = 0; i < 3; i++) g.rgb[i] += (cur[`k ${l.layer}`] || 0) * (cur[`${i} ${l.layer}`] || 0);
+    }
+    return Object.entries(sum).map(([n, g]) => [n, g.on ? 1 : 0, g.rgb.map((v) => v / g.n)]);
   }
 
-  // Lamps that share one picture on the blinds: each adds its part, in its own colour
-  _coverLights() {
-    const groups = {};
-    for (const l of this._config.lights) if (l.layer) (groups[l.cover_layer || l.layer] ||= []).push(this._cur.lights[l.layer]);
-    const out = {};
-    for (const [name, vs] of Object.entries(groups)) {
-      const sum = [0, 1, 2].map((i) => vs.reduce((a, v) => a + (v ? v.k * v.rgb[i] : 0), 0) / vs.length);
-      const top = Math.max(...sum);
-      out[name] = { k: top / 255, rgb: top > 0 ? sum.map((v) => (v / top) * 255) : [255, 255, 255] };
+  _paint() {
+    const cur = this._cur, L = this._layers, c = this._config, p = painter(), [W, H] = this._scene.size;
+    if (!cur || !cards.has(this)) return;
+    const n = cur.night, sc = this._scene, lamp = lerp(c.lamp_day ?? sc.lamp_day ?? LAMP_DAY, c.lamp_night ?? sc.lamp_night ?? LAMP_NIGHT, n) * (sc.lamp_gain || 1), moon = c.moon ?? sc.moon ?? MOON, ok = (name) => L[name] && p.has(L[name]);
+    // a picture in the light of the moment: day, night, then each lamp. dark = how much of a day picture is left at night when it has no night version
+    const lit = (day, night, lampLayers, w = 1, dark = 0.06) => {
+      const d = ok(day), nn = night && ok(night), out = [];
+      if (!d && !nn) return out;
+      const kn = nn ? (d ? n : 1) : 0, kd = 1 - kn;
+      if (d && kd > 0.002) out.push([L[day], [1, 1, 1].map(() => w * kd * cur.dim * (nn ? 1 : lerp(1, dark, n))), w * kd]);
+      if (nn && kn > 0.002) out.push([L[night], [0.92, 1, 1.16].map((v) => v * moon * w * kn), w * kn]);
+      for (const [name, rgb] of lampLayers) if (ok(name) && Math.max(...rgb) > 0.0005) out.push([L[name], rgb.map((v) => v * lamp * w), 0]);
+      return out;
+    };
+    const lamps = (prefix) => c.lights.filter((l) => l.layer && cur[`k ${l.layer}`] > 0.0005).map((l) => [prefix + l.layer, [0, 1, 2].map((i) => cur[`k ${l.layer}`] * cur[`${i} ${l.layer}`])]);
+    const room = lit("base_day", "base_night", lamps(""));
+    if (!room.length) return this._has([n > 0.5 ? "base_night" : "base_day"]);
+    for (const pw of c.power) if (cur[`p ${pw.layer}`] > 0.004 && ok(pw.layer)) room.push([L[pw.layer], [1, 1, 1].map(() => cur[`p ${pw.layer}`] * (pw.gain ?? 1)), 0]);
+    const groups = [{ k: 1, draws: room }];
+    for (const v of this._extras("variants")) if (cur[`v ${v.name}`] > 0.004) groups.push({ k: cur[`v ${v.name}`], draws: lit(`v_${v.name}_base_day`, `v_${v.name}_base_night`, lamps(`v_${v.name}_`)) });
+    for (const cv of this._covers()) {
+      const pre = cv.layer_prefix, pos = cur[`c ${pre}`], ps = this._steps(pre), lo = ps.filter((x) => x <= pos).pop() ?? ps[0], hi = ps.find((x) => x >= pos) ?? ps[ps.length - 1], f = hi === lo ? 0 : (pos - lo) / (hi - lo), draws = [];
+      for (const [x, w] of [[lo, 1 - f], [hi, f]]) if (w > 0.01) draws.push(...lit(`${pre}${x}`, null, this._shades().map(([name, , rgb]) => [`${pre}${x}_${name}`, rgb]), w));
+      if (draws.length) groups.push({ k: 1, draws });
     }
-    return out;
-  }
-
-  // A blind of its own (covers[].layer_prefix): the two nearest positions, each lit by the lamps, blended without going see-through
-  _drawLitBlind(ctx, prefix, pos) {
-    const ps = (this._scene.blinds || {})[prefix] || [];
-    if (!ps.length) return;
-    const lo = ps.filter((p) => p <= pos).pop() ?? ps[0], hi = ps.find((p) => p >= pos) ?? ps[ps.length - 1];
-    const f = hi === lo ? 0 : (pos - lo) / (hi - lo);
-    const m = this._mix.getContext("2d"), lights = this._coverLights();
-    m.globalCompositeOperation = "source-over";
-    m.globalAlpha = 1;
-    m.clearRect(0, 0, this._mix.width, this._mix.height);
-    m.globalCompositeOperation = "lighter";
-    for (const [p, k] of [[lo, 1 - f], [hi, f]]) {
-      if (k < 0.01) continue;
-      this._lit(this._imgs[prefix + p], null, 0, `${prefix}${p}_`, 0.88, lights);
-      m.globalAlpha = k;
-      m.drawImage(this._off, 0, 0);
-    }
-    ctx.drawImage(this._mix, 0, 0);
-  }
-
-  _drawBlind(ctx, prefix, ps, pos, night) {
-    if (!ps || !ps.length) return;
-    let lo = ps[0], hi = ps[ps.length - 1];
-    for (const p of ps) { if (p <= pos) lo = p; }
-    for (const p of [...ps].reverse()) { if (p >= pos) hi = p; }
-    const f = hi === lo ? 0 : (pos - lo) / (hi - lo);
-    const o = this._off.getContext("2d");
-    o.globalCompositeOperation = "source-over";
-    o.globalAlpha = 1;
-    o.clearRect(0, 0, this._off.width, this._off.height);
-    o.globalAlpha = 1 - f;
-    o.drawImage(this._imgs[prefix + lo], 0, 0);
-    if (f > 0.01) { o.globalAlpha = f; o.drawImage(this._imgs[prefix + hi], 0, 0); }
-    o.globalAlpha = 1;
-    if (night > 0.01) {
-      o.globalCompositeOperation = "source-atop";
-      o.fillStyle = `rgba(12,14,28,${0.72 * night})`;
-      o.fillRect(0, 0, this._off.width, this._off.height);
-    }
-    ctx.drawImage(this._off, 0, 0);
-  }
-
-  _draw() {
-    this._used = new Set();   // tints this picture needs
-    if (!this._live) return;
-    const ctx = this._ctx, cur = this._cur;
-    const [W, H] = this._scene.size;
-    ctx.globalCompositeOperation = "source-over";
-    ctx.globalAlpha = 1;
-    ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(this._imgs.base_day, 0, 0);
-    if (cur.night > 0.01) { ctx.globalAlpha = cur.night; ctx.drawImage(this._imgs.base_night, 0, 0); ctx.globalAlpha = 1; }
-    // Daylight dims as the blind comes down
-    const open = Object.values(cur.covers);
-    const shade = (1 - cur.night) * 0.3 * (1 - (open.length ? open.reduce((a, v) => a + v, 0) / open.length : cur.blind) / 100);
-    if (shade > 0.005) {
-      ctx.globalCompositeOperation = "source-atop";
-      ctx.fillStyle = `rgba(18,16,30,${shade})`;
-      ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = "source-over";
-    }
-    const c = this._config;
-    if (c.cover) this._drawBlind(ctx, c.cover.layer_prefix || "blind_", this._scene.blind_positions, cur.blind, cur.night);
-    // Additive light
-    ctx.globalCompositeOperation = "lighter";
-    for (const [layer, v] of Object.entries(cur.lights)) {
-      if (v.k < 0.004 || !this._imgs[layer]) continue;
-      ctx.globalAlpha = clamp(v.k, 0, 1);
-      ctx.drawImage(this._tinted(layer, v.rgb), 0, 0);
-    }
-    for (const [layer, k] of Object.entries(cur.power)) {
-      if (k < 0.004 || !this._imgs[layer]) continue;
-      ctx.globalAlpha = clamp(k, 0, 1);
-      ctx.drawImage(this._imgs[layer], 0, 0);
-    }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = "source-over";
-    for (const [prefix, pos] of Object.entries(cur.covers)) this._drawLitBlind(ctx, prefix, pos);
-    for (const [prefix, k] of Object.entries(cur.overlays || {})) {
-      if (k < 0.004 || !this._imgs[`${prefix}_day`]) continue;
-      this._drawOverlay(prefix, shade);
-      ctx.globalAlpha = clamp(k, 0, 1);
-      ctx.drawImage(this._off, 0, 0);
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  // An overlay lit to match the room: day/night look, blind shade, then each light's share on it
-  _drawOverlay(prefix, shade) {
-    this._lit(this._imgs[`${prefix}_day`], this._imgs[`${prefix}_night`], shade, `${prefix}_`);
-  }
-
-  // Draws a cut-out into the off-screen canvas. dark: how much a day picture is darkened at night when it has no night picture
-  _lit(day, nightImg, shade, lightPrefix, dark = 0, lights = this._cur.lights) {
-    const cur = this._cur;
-    const o = this._off.getContext("2d");
-    o.globalCompositeOperation = "source-over";
-    o.globalAlpha = 1;
-    o.clearRect(0, 0, this._off.width, this._off.height);
-    o.drawImage(day, 0, 0);
-    if (cur.night > 0.01 && nightImg) { o.globalAlpha = cur.night; o.drawImage(nightImg, 0, 0); o.globalAlpha = 1; }
-    const tint = nightImg ? null : `rgba(12,14,28,${dark * cur.night})`;
-    if (shade > 0.005 || (tint && cur.night > 0.01)) {
-      o.globalCompositeOperation = "source-atop";
-      o.fillStyle = tint || `rgba(18,16,30,${shade})`;
-      o.fillRect(0, 0, this._off.width, this._off.height);
-    }
-    o.globalCompositeOperation = "lighter";
-    for (const [layer, v] of Object.entries(lights)) {
-      const name = `${lightPrefix}${layer}`;
-      if (v.k < 0.004 || !this._imgs[name]) continue;
-      o.globalAlpha = clamp(v.k, 0, 1);
-      o.drawImage(this._tinted(name, v.rgb), 0, 0);
-    }
-    o.globalAlpha = 1;
-    o.globalCompositeOperation = "source-over";
+    for (const o of c.overlays) if (cur[`o ${o.prefix}`] > 0.004) groups.push({ k: cur[`o ${o.prefix}`], draws: lit(`${o.prefix}_day`, `${o.prefix}_night`, lamps(`${o.prefix}_`)) });
+    p.paint(this._canvas.getContext("2d"), W, H, groups.filter((g) => g.draws.length));
+    // clock hands and signs are drawn by the browser: dim them along with the room
+    const glow = clamp(lerp(1, 0.3, n) + lamps("").reduce((a, [, rgb]) => a + rgb[1], 0) * 0.25, 0, 1);
+    for (const g of this._live) g.style.filter = glow > 0.98 ? "" : `brightness(${glow.toFixed(2)})`;
   }
 }
 
