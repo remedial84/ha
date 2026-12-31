@@ -16,6 +16,8 @@
  *   scene.planes[name]             {c, u, v}: a flat spot in the room (centre, 1 cm to the right, 1 cm up) to draw live things on
  *   scene.regions / anchors / pendants / fixtures / links: what can be tapped, and where. Region "turn" leads to the other side
  *   scene.fx                       clocks, visors, sparkles, pulses and variants that belong to this picture (same form as the options)
+ *   scene.fx.shutters              [{prefix, plane, h, rest, slat, rail}]: roller shutters drawn once, all the way down, as <prefix>0. As much of one shows as hangs down (cm; plane = middle of the
+ *                                  window, h = its height, rest = what still shows when it is open), so it stops at exactly the height it really has. Blinds without this fade from one drawn position to the next
  *
  * Options
  *   lights:   [entity or {entity, layer, name, anchor, cover_layer, icon}]     tap: switch, hold: controls. Also a named slider in the list
@@ -23,9 +25,10 @@
  *   switches: [{region, name, lights}]  wall switches: tap = those lights off, or on when all are off. Without it every region switch* is one for all lights.
  *             lights of another room: a word says what the tap did, and a small lamp shows at the switch while they are on
  *   covers:   [{entity, name, region, layer_prefix}]      cover: {entity, region, layer_prefix}  (single blind, older pictures)
+ *             tap: controls. A shutter has a handle on its lower edge: drag it up or down (or hold the window, then drag); a tap on the handle stops it while it moves
  *   power:    [{layer, region, entity, state_entity, name, gain, day_gain}]   glow while on (TV, PC, lit windows; day_gain: how much of it shows by day). tap: controls, hold: switch
  *   overlays: [{entity, prefix}]
- *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path, battery}]     path: a tap opens that page
+ *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path, words: [off, on], battery}]     path: a tap opens that page
  *             battery: the sensor with this sensor's charge. Once empty it repeats what it saw last, so the list and the picture say so instead, and its variants stay away (a variant can name the battery too)
  *   variants: [{name, entity, state, minutes, months, days, today}]  when a variant shows: an entity's state (minutes: only that long, for sensors that get stuck), months (1-12), weekdays (0 = Sunday), today: a calendar's next event is today
  *   doors:    [{region, path, name, side}]  doorways that open the next room    links: [{room, path, name, entity, side}]  rooms on a floor view
@@ -33,7 +36,7 @@
  *   sides:    [name, name]            what the two sides are called: the turn button then says where it takes you
  *   climate:  {entity, anchor, main}  main: the whole-house unit this room is a zone of      chips: [{entity, name, icon, unit, decimals, attribute}]  readings
  *   clocks:   [{plane, look: "gold"|"teaching", r}]   screens: [{plane, entity, w, h, kind: "tv"|"thermostat"}]
- *   signs:    [{plane, entity, state, text, color}]   visors: [{plane, slit: [[x, y]...]}]   sparkles: [{plane, at: [[x, y]...]}]
+ *   signs:    [{plane, entity, state, text, color}]   visors: [{plane, slit: [[x, y]...], every}]   sparkles: [{plane, at: [[x, y]...]}]
  *   pulses:   [{layer, every, region, name, icon, words: [at rest, glowing]}]   a glow that comes by itself every so many seconds. region: a tap there sets it off, in full:
  *             the room goes quiet and light spreads from the flat spot `plane` of the picture. name: also a line in the list that says which of the two words applies
  *   sprays:   [{name, entity}]      moving water while the entity is on (the picture knows where)
@@ -43,7 +46,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.6.5";
+const ISO_VERSION = "0.6.6";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.46, LAMP_NIGHT = 1.6, MOON = 4;
 
@@ -65,6 +68,8 @@ const div = (cls, parent, html = "") => {
   if (parent) parent.appendChild(el);
   return el;
 };
+// f after so many milliseconds; what it returns calls it off. In two steps: a finger that was lifted while the browser was busy is heard in between, so a quick tap never counts as holding
+const after = (ms, f) => { let id = setTimeout(() => { id = setTimeout(f, 30); }, ms - 30); return () => clearTimeout(id); };
 const memory = {
   get(k) { try { return localStorage.getItem(`iso-room ${k}`); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(`iso-room ${k}`, v); } catch { /* private window */ } },
@@ -124,6 +129,18 @@ const PROGRAMS = {
   // a layer, turned into linear light and added
   layer: FRAGMENT(`void main() { vec4 c = texture(t, uv); vec3 l = c.rgb * (c.rgb * (c.rgb * .305306011 + .682171111) + .012522878);
     o = vec4(l * c.a * gain.rgb, c.a * gain.a); }`),
+  // the same for a roller shutter, picture of it all the way down: nothing is left below its lower edge, and just above that comes the plain rail. at: lower edge, top of the window, slat, rail (cm above its middle)
+  shutter: FRAGMENT(`uniform vec4 box, at; uniform vec2 size, mid, inv, up;
+    void main() {
+      vec4 c = texture(t, uv); float h = dot(inv, (box.xy + uv * box.zw) * size - mid), d = h - at.x;
+      if (d < at.w) {
+        float n = max(1., floor((at.y - at.x - at.w) / at.z)); vec4 r = texture(t, uv + up * (at.y - (n - .5) * at.z - h) / (size * box.zw));   // as plain as the middle of the last slat above it
+        if (r.a > .5) c.rgb = r.rgb;
+        c.rgb *= mix(.62, 1., smoothstep(.1, .8, at.w - d)) * mix(.7, 1.05, smoothstep(.2, 1.3, d));
+      }
+      vec3 l = c.rgb * (c.rgb * (c.rgb * .305306011 + .682171111) + .012522878); float a = c.a * clamp(d / length(inv) + .5, 0., 1.);
+      o = vec4(l * a * gain.rgb, a * gain.a);
+    }`),
   over: FRAGMENT("void main() { o = texelFetch(t, ivec2(gl_FragCoord.xy), 0) * gain.a; }"),
   // bright spots roll off instead of burning out, measured on the strongest channel so wood stays wood
   tone: FRAGMENT(`const float T = .5;
@@ -140,7 +157,7 @@ class Painter {
     this.cv = document.createElement("canvas");
     const gl = this.gl = this.cv.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
     if (!gl || !(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))) throw new Error("no WebGL 2 with float buffers");
-    this.cv.addEventListener("webglcontextlost", () => { this.lost = true; for (const c of cards) c._changed(); });
+    this.cv.addEventListener("webglcontextlost", () => { this.lost = true; redraw(); });
     const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     this.prog = {};
     for (const [name, src] of Object.entries(PROGRAMS)) {
@@ -150,7 +167,7 @@ class Painter {
       gl.bindAttribLocation(p, 0, "p");
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`shader ${name}: ${gl.getProgramInfoLog(p)}`);
-      this.prog[name] = { p, box: gl.getUniformLocation(p, "box"), gain: gl.getUniformLocation(p, "gain") };
+      this.prog[name] = { p, ...Object.fromEntries(["box", "gain", "size", "mid", "inv", "up", "at"].map((u) => [u, gl.getUniformLocation(p, u)])) };
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
@@ -202,7 +219,7 @@ class Painter {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  // groups: [{k, draws: [[layer, [r, g, b], alpha], ...]}]. The first is the room, the others lie on top of it
+  // groups: [{k, draws: [[layer, [r, g, b], alpha], ...], shutter}]. The first is the room, the others lie on top of it
   paint(ctx, W, H, groups) {
     const gl = this.gl, all = [0, 0, 1, 1];
     this._size(W, H);
@@ -213,9 +230,16 @@ class Painter {
       gl.bindFramebuffer(gl.FRAMEBUFFER, (i ? this.part : this.room).f);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.blendFunc(gl.ONE, gl.ONE);
+      const s = g.shutter;
+      if (s) {
+        const p = this.prog.shutter, [a, b, c, d] = [...s.u, ...s.v], e = a * d - b * c;
+        gl.useProgram(p.p);
+        gl.uniform2f(p.size, W, H); gl.uniform2f(p.mid, ...s.c); gl.uniform2f(p.inv, -b / e, a / e); gl.uniform2f(p.up, c, d);
+        gl.uniform4f(p.at, s.h / 2 - s.down, s.h / 2, s.slat, s.rail);
+      }
       for (const [layer, rgb, a] of g.draws) {
         const b = layer.box;
-        this._draw("layer", this.tex.get(layer), b ? [b[0] / W, b[1] / H, b[2] / W, b[3] / H] : all, [...rgb.map((v) => v * layer.gain), a]);
+        this._draw(s ? "shutter" : "layer", this.tex.get(layer), b ? [b[0] / W, b[1] / H, b[2] / W, b[3] / H] : all, [...rgb.map((v) => v * layer.gain), a]);
       }
       if (!i) return;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.room.f);
@@ -232,7 +256,11 @@ class Painter {
 
 // Without WebGL: plain canvas blending. "screen" can't burn out either, so the picture keeps its detail
 class PlainPainter {
-  constructor() { this.tex = new Map(); this.part = document.createElement("canvas"); }
+  constructor() {
+    this.tex = new Map();
+    this.part = document.createElement("canvas");
+    this.part.addEventListener("contextrestored", redraw);
+  }
 
   has(layer) { return this.tex.has(layer); }
 
@@ -248,12 +276,22 @@ class PlainPainter {
     for (const g of groups) {
       o.globalAlpha = 1;
       o.clearRect(0, 0, W, H);
+      const s = g.shutter;
+      if (s) {   // only what is above its lower edge
+        const [x, y] = [0, 1].map((i) => s.c[i] + s.v[i] * (s.h / 2 - s.down));
+        o.save();
+        o.beginPath();
+        for (const [a, b] of [[-999, 0], [999, 0], [999, 999], [-999, 999]]) o.lineTo(x + s.u[0] * a + s.v[0] * b, y + s.u[1] * a + s.v[1] * b);
+        o.clip();
+      }
       for (const [layer, rgb, a] of g.draws) {
+        const light = (Math.max(...rgb) * layer.gain) / (a || 1);
         o.globalCompositeOperation = a ? "lighter" : "screen";
-        o.globalAlpha = clamp(a || (Math.max(...rgb) * layer.gain) ** (1 / 2.2), 0, 1);
-        o.filter = a && layer.gain !== 1 ? `brightness(${(layer.gain ** (1 / 2.2)).toFixed(3)})` : "none";
+        o.globalAlpha = clamp(a || light ** (1 / 2.2), 0, 1);
+        o.filter = a && Math.abs(light - 1) > 0.01 ? `brightness(${(light ** (1 / 2.2)).toFixed(3)})` : "none";
         o.drawImage(this.tex.get(layer), layer.box?.[0] || 0, layer.box?.[1] || 0);
       }
+      if (s) o.restore();
       o.globalAlpha = 1;
       o.filter = "none";
       o.globalCompositeOperation = "source-over";
@@ -276,15 +314,27 @@ function versions(url) {
 }
 
 const cards = new Set();   // on screen now
+const redraw = () => { for (const c of cards) c._changed(); };
 window.isoPainter = () => shared;   // for tests: which way of drawing is in use
-let shared = null;
+let shared = null, tries = 0;
 function painter() {
   if (shared && !shared.lost) return shared;
+  const had = !!shared;
   try { shared = new Painter(); } catch (e) {
     console.info("iso-room-card: simple drawing,", e.message);
     shared = new PlainPainter();
+    if (had) regain(shared);
   }
   return shared;
+}
+// WebGL was there before: a graphics driver that starts again needs a moment
+function regain(plain) {
+  if (tries < 3) setTimeout(() => {
+    if (shared !== plain) return;
+    try { shared = new Painter(); } catch { return regain(plain); }
+    plain.free([...plain.tex.keys()]);
+    redraw();
+  }, 1500 * 4 ** tries++);
 }
 
 // ------------------------------------------------------------------ look
@@ -310,8 +360,9 @@ const STYLE = `
   @media (hover: hover) { svg.hot polygon:hover { stroke: rgba(255,255,255,.8); fill: rgba(255,255,255,.07); } }
   svg.hot polygon.pressed { stroke: #fff; fill: rgba(255,255,255,.14); }
   .hint svg.hot polygon { stroke: rgba(150,205,255,.95); fill: rgba(120,180,255,.16); }
-  .hello svg.hot polygon { animation: hello 1.7s ease-out; }
-  @keyframes hello { 25% { stroke: rgba(150,205,255,.75); fill: rgba(120,180,255,.12); } }
+  svg.hello { opacity: 0; pointer-events: none; will-change: opacity; animation: hello 1.7s ease-out; }
+  svg.hello polygon { stroke: rgba(150,205,255,.75); fill: rgba(120,180,255,.12); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+  @keyframes hello { 25% { opacity: 1; } }
   .tag { position: absolute; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); font-size: 11px; font-weight: 600; white-space: nowrap; padding: 3px 7px;
     border-radius: 9px; background: rgba(18,40,66,.88); opacity: 0; transition: opacity .2s; }
   .tag.keep { opacity: 1; background: rgba(20,24,32,.5); }
@@ -328,6 +379,18 @@ const STYLE = `
   .gone { opacity: .4; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @container iso (max-width: 759px) { .bulb { --b: 26px; } .fixture { width: 5px; height: 5px; margin: -2.5px; } }
+
+  .grip { position: absolute; width: 38px; height: 18px; box-sizing: border-box; border-radius: 9px; display: grid; place-items: center; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); background: rgba(26,30,40,.8);
+    border: 1px solid rgba(255,255,255,.5); box-shadow: 0 2px 6px rgba(0,0,0,.35); color: #fff; --mdc-icon-size: 17px; pointer-events: auto; cursor: ns-resize; touch-action: none; transition: background .2s, opacity .3s; }
+  .grip::before { content: ""; position: absolute; inset: -14px -5px; }     /* room for a finger */
+  .grip.held, .grip.pressed { background: #ffd9ae; color: #2a2118; }
+  .grip.moving ha-icon { animation: breathe .8s ease-in-out infinite alternate; }
+  .grip.off { display: none; }
+  .grip b { position: absolute; left: 50%; bottom: calc(100% + 18px); transform: translateX(-50%); font-size: 13px; font-weight: 600; white-space: nowrap; padding: 4px 9px; border-radius: 10px; color: #fff; background: rgba(16,18,24,.92); opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .grip.low b { bottom: auto; top: calc(100% + 22px); }
+  .grip.held b { opacity: 1; }
+  .hint .grip { border-color: rgba(150,205,255,.95); box-shadow: 0 0 0 3px rgba(120,180,255,.45); }
+  @keyframes breathe { to { opacity: .35; } }
 
   .rings, .airflow { position: absolute; display: none; transform: scale(calc(1 / var(--z))); }
   .rings.on, .airflow.on { display: block; }
@@ -363,12 +426,12 @@ const STYLE = `
   .asked .aura s { animation: rise 3.6s var(--d) ease-out infinite; }
   @keyframes ripple { 0% { transform: scale(.15); opacity: 0; } 12% { opacity: 1; } 100% { transform: scale(1.25); opacity: 0; } }
   @keyframes rise { 0% { transform: none; opacity: 0; } 18% { opacity: 1; } 65% { opacity: .9; } 100% { transform: translate(var(--w), -1500%); opacity: 0; } }
-  .hush :is(.bulb, .spot, .fixture, .tether) { opacity: .35; }
-  .scan { animation: scan 2.6s ease-in-out infinite alternate; }
+  .hush :is(.bulb, .spot, .grip, .fixture, .tether) { opacity: .35; }
+  .scan { animation: scan var(--every, 1.5s) ease-in-out infinite alternate; }
   .spray { fill: none; stroke: rgba(236,247,255,.9); stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 1.5 6; vector-effect: non-scaling-stroke; animation: spray .9s linear infinite; }
   @keyframes spray { to { stroke-dashoffset: -15; } }
   @media (max-width: 700px) { .spray { stroke-width: .9; stroke-dasharray: 1 4; } }
-  @keyframes scan { from { transform: translateX(var(--from)); } to { transform: translateX(var(--to)); } }
+  @keyframes scan { from { transform: translate(var(--from)); } to { transform: translate(var(--to)); } }
 
   .hud { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; pointer-events: none; }
   .toast { padding: 8px 14px; border-radius: 16px; background: rgba(16,18,24,.92); opacity: 0; transition: opacity .25s; max-width: 80%; text-align: center; }
@@ -430,7 +493,7 @@ const STYLE = `
   dialog textarea { width: 100%; box-sizing: border-box; min-height: 88px; resize: vertical; border-radius: 12px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.25); color: #fff; font: inherit; font-size: 16px; padding: 10px; }
   dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
   dialog .btn.main { background: #9cd0ff; color: #10202e; }
-  @media (prefers-reduced-motion: reduce) { .aura *, .scan, .spray, .rings i, .airflow i, .hello svg.hot polygon { animation: none !important; } .world, .world > * { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .aura *, .scan, .spray, .rings i, .airflow i, .grip ha-icon, svg.hello { animation: none !important; } .world, .world > * { transition: none; } }
 `;
 
 // ------------------------------------------------------------------ the card
@@ -511,6 +574,7 @@ class IsoRoomCard extends HTMLElement {
     this._bar = q(".bar"); this._panel = q(".panel"); this._toastEl = q(".toast"); this._dialog = q("dialog");
     if (c.max_width != null) this._stage.style.setProperty("--iso-max-width", `${c.max_width}px`);
     this._bindStage();
+    this._canvas.addEventListener("contextrestored", () => this._changed());   // the browser had to drop the picture (graphics driver restarted, app long in the background): draw it again
     q(".fit").addEventListener("click", () => this._setZoom(1, 0, 0, true));
     this._buildPanel();
     if (this.isConnected) cards.add(this);
@@ -553,7 +617,7 @@ class IsoRoomCard extends HTMLElement {
         l.busy = false;
         if (!cards.has(this) || canvas !== this._canvas || !Object.values(sides).some((s) => s.layers === this._layers && s.layers[n] === l)) return bmp.close();
         painter().add(l, bmp);
-        this._changed();
+        this._news ||= setTimeout(() => { this._news = 0; this._changed(); }, 40);   // they come in bunches: one repaint for all
       }).catch((e) => { l.busy = false; if (!l.failed) { l.failed = true; console.warn("iso-room-card", e.message); } });
     }
     return ok;
@@ -573,6 +637,7 @@ class IsoRoomCard extends HTMLElement {
     canvas.width = W; canvas.height = H;
     for (const svg of [this._fx, this._hot]) { svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren(); }
     this._ui.replaceChildren();
+    this._world.querySelector("svg.hello")?.remove();
     this._setZoom(1, 0, 0);
     this._buildSpots();
     this._buildFx();
@@ -630,7 +695,8 @@ class IsoRoomCard extends HTMLElement {
 
   _buildSpots() {
     const c = this._config, sc = this._scene, pend = sc.pendants || {}, more = (id) => () => this._more(id);
-    this._bulbs = []; this._marks = []; this._areas = [];
+    this._bulbs = []; this._marks = []; this._areas = []; this._grips = [];
+    const air = c.climate && (c.climate.anchor || c.climate.entity), vent = air && sc.anchors?.[air], lamps = c.lights.map((l) => pend[l.anchor || l.entity] || sc.anchors?.[l.anchor || l.entity]).filter(Boolean);
     const region = (key, name, tap, hold, cls = "") => {
       const poly = sc.regions?.[key];
       if (!poly) return null;   // not visible from this side: it is still in the list
@@ -643,8 +709,16 @@ class IsoRoomCard extends HTMLElement {
     };
     // a spot in a tap area that no light button covers
     const free = ({ mid, poly }) => {
-      const bulbs = c.lights.map((l) => l.anchor || l.entity).map((k) => sc.pendants?.[k] || sc.anchors?.[k]).filter(Boolean), room = (p) => Math.min(1e9, ...bulbs.map((b) => Math.hypot(b[0] - p[0], b[1] - p[1])));
+      const room = (p) => Math.min(1e9, ...lamps.map((b) => Math.hypot(b[0] - p[0], b[1] - p[1])));
       return [mid, ...poly.map((p) => [(p[0] + mid[0]) / 2, (p[1] + mid[1]) / 2])].reduce((a, p) => (room(p) > room(a) ? p : a));
+    };
+    // where along its lower edge the handle of a shutter sits (cm from the middle): in the middle, unless a button floats over it there at some height, on a phone
+    const aside = (s) => {
+      const things = [...lamps.map((p) => [p, 14]), ...(vent ? [[pend[air] || vent, 30]] : [])], clear = (o) => Math.min(1, ...things.flatMap(([p, r]) => [0, 0.25, 0.5, 0.75, 1].map((t) => {
+        const up = s.h / 2 - lerp(s.rest, s.h, t) + s.rail / 2, d = [0, 1].map((i) => (s.c[i] + s.v[i] * up + s.u[i] * o - p[i]) * 0.21);
+        return Math.hypot(d[0] / (r + 20), d[1] / 24);
+      })));
+      return [0, 0.12, -0.12, 0.24, -0.24, 0.36, -0.36].map((f) => f * (s.w || 0)).reduce((a, o) => (clear(o) - Math.abs(o) / 900 > clear(a) - Math.abs(a) / 900 + 0.001 ? o : a));
     };
     for (const lk of c.links) {
       const r = sc.links?.[lk.room];
@@ -656,7 +730,22 @@ class IsoRoomCard extends HTMLElement {
     }
     for (const d of c.doors) region(d.region, d.name, () => this._go(d.path, d.side));
     if (c.turn_path) region("turn", this._turnName(), () => this._turn());
-    for (const cv of [...list(c.cover), ...c.covers]) region(cv.region || cv.entity, cv.name || "Blind", more(cv.entity), () => this._call("cover", "toggle", cv.entity));
+    for (const cv of [...list(c.cover), ...c.covers]) {
+      const name = cv.name || "Blind", s = this._placeable(cv.entity) && this._shutter(cv.layer_prefix), r = region(cv.region || cv.entity, name, more(cv.entity), s ? null : () => this._call("cover", "toggle", cv.entity));
+      if (!s) continue;
+      const el = div("grip", this._ui, '<ha-icon icon="mdi:unfold-more-horizontal"></ha-icon><b></b>'), grip = { el, s, off: aside(s), id: cv.entity, prefix: cv.layer_prefix };
+      el.title = `${name}: drag up or down`;
+      this._hook(el, name, () => (this._moving(cv.entity) ? this._halt(cv.entity) : this._more(cv.entity)))._act.grip = grip;
+      if (r) r.el._act.grip = grip;
+      this._grips.push(grip);
+      this._putGrip(grip, this._position(cv.entity));
+      this._marks.push(() => {
+        const st = this._st(cv.entity)?.state, moving = this._moving(cv.entity);
+        el.classList.toggle("off", GONE.includes(st) && st !== "unknown");
+        if (el.classList.toggle("moving", moving) !== grip.moving) { grip.moving = moving; el.firstChild.setAttribute("icon", moving ? "mdi:stop" : "mdi:unfold-more-horizontal"); }
+        el.querySelector("b").textContent = this._openness(cv.entity);
+      });
+    }
     for (const p of c.power) if (p.region) region(p.region, p.name || p.entity, () => (p.entity ? this._more(p.entity) : this._toast(`${p.name || "This"} isn't in Home Assistant yet`)), p.entity && (() => this._call("homeassistant", "toggle", p.entity)));
     for (const it of c.info) {
       const [tap, hold] = this._does(it), r = region(it.region || it.entity, it.name || it.entity, tap, hold);
@@ -687,14 +776,42 @@ class IsoRoomCard extends HTMLElement {
     }
 
     // Air conditioning at its vent
-    const key = c.climate && (c.climate.anchor || c.climate.entity), vent = key && sc.anchors?.[key];
     if (vent) {
-      const at = pend[key] || vent;
-      if (pend[key]) svgEl("line", { class: "tether", x1: at[0], y1: at[1], x2: vent[0], y2: vent[1] }, this._fx);
+      const at = pend[air] || vent;
+      if (pend[air]) svgEl("line", { class: "tether", x1: at[0], y1: at[1], x2: vent[0], y2: vent[1] }, this._fx);
       this._mark("airflow", "<i></i><i></i><i></i>", vent, (el) => { const f = this._airflow(); el.classList.toggle("on", !!f); el.style.setProperty("--flow", f || ""); });
       const el = this._mark("spot", "–", at, (e) => { e.textContent = this._climateText(); });
       this._hook(el, c.climate.name || "Air conditioning", more(c.climate.entity));
     }
+  }
+
+  // ---------------------------------------------------------------- blinds and shutters
+  // 100 = open, 0 = closed
+  _position(id) { const s = this._st(id); return s?.attributes.current_position ?? (s?.state === "closed" ? 0 : 100); }
+
+  _openness(id) { const p = Math.round(this._position(id)); return p >= 100 ? "Open" : p <= 0 ? "Closed" : `${p}% open`; }
+
+  _placeable(id) { return !!((this._st(id)?.attributes.supported_features ?? 4) & 4); }   // some only know up, down and stop
+
+  _moving(id) { const w = this._wish[id]; return ["opening", "closing"].includes(this._hass.states[id]?.state) || (!!w && !w.live); }
+
+  // done = false: only show it, while the finger is still moving
+  _place(id, pos, done = true) {
+    if (!done) return this._wishFor(id, { attributes: { current_position: pos }, live: true }, 8000);
+    this._wishFor(id, { state: pos > 0 ? "open" : "closed", attributes: { current_position: pos } }, 40000);
+    this._call("cover", "set_cover_position", id, { position: pos });
+  }
+
+  _halt(id) { delete this._wish[id]; this._changed(); this._call("cover", "stop_cover", id); }
+
+  // The measurements of a shutter in this picture, or nothing when it can't be seen from this side
+  _shutter(prefix) { const s = prefix && list(this._scene.fx?.shutters).find((x) => x.prefix === prefix), p = s && this._scene.planes?.[s.plane]; return p ? { slat: 4, rail: 6, rest: 0, ...s, ...p } : null; }
+
+  _down(s, pos) { return s.h - ((s.h - s.rest) * clamp(pos, 0, 100)) / 100; }   // how much of it hangs down, in cm
+
+  _putGrip({ el, s, off }, pos) {
+    const up = s.h / 2 - this._down(s, pos) + s.rail / 2;
+    el.style.cssText = this._pct([0, 1].map((i) => s.c[i] + s.v[i] * up + s.u[i] * off));
   }
 
   _mark(cls, html, at, update) {
@@ -736,17 +853,18 @@ class IsoRoomCard extends HTMLElement {
     }
     const covers = [...list(c.cover), ...c.covers];
     if (covers.length) {
-      const g = section("Blinds");
+      const metal = (cv) => this._st(cv.entity)?.attributes.device_class === "shutter", g = section(covers.every(metal) ? "Shutters" : "Blinds");
       for (const cv of covers) {
-        const pos = () => { const s = this._st(cv.entity); return s?.attributes.current_position ?? (s?.state === "closed" ? 0 : 100); };
-        const set = (v) => { this._wishFor(cv.entity, { state: v > 0 ? "open" : "closed", attributes: { current_position: v } }, 40000); this._call("cover", "set_cover_position", cv.entity, { position: v }); };
-        const placeable = !!((this._st(cv.entity)?.attributes.supported_features ?? 4) & 4);   // some shutters only know up, down and stop
-        const t = this._tile(g, { icon: "mdi:roller-shade", name: cv.name || "Blind", cls: "wide", tap: () => this._more(cv.entity), hold: () => this._more(cv.entity),
-          get: () => pos() / 100, set: placeable && ((v, done) => (done ? set(Math.round(v * 100)) : this._wishFor(cv.entity, { attributes: { current_position: Math.round(v * 100) } }, 4000))) });
-        this._mini(t, "mdi:arrow-up", "Open", () => (placeable ? set(100) : this._call("cover", "open_cover", cv.entity)));
-        if (!placeable) this._mini(t, "mdi:stop", "Stop", () => this._call("cover", "stop_cover", cv.entity));
-        this._mini(t, "mdi:arrow-down", "Close", () => (placeable ? set(0) : this._call("cover", "close_cover", cv.entity)));
-        this._tiles.push(() => { const s = this._st(cv.entity), p = pos(); this._fill(t, p > 0, p / 100, null, s?.state === "unavailable" ? "offline" : !placeable && s?.state === "unknown" ? "" : p >= 100 ? "Open" : p <= 0 ? "Closed" : `${p}% open`); });
+        const id = cv.entity, placeable = this._placeable(id), icons = metal(cv) ? ["mdi:window-shutter", "mdi:window-shutter-open"] : ["mdi:roller-shade-closed", "mdi:roller-shade"];
+        const t = this._tile(g, { icon: icons[1], name: cv.name || "Blind", cls: "wide", tap: () => this._more(id), get: () => this._position(id) / 100, set: placeable && ((v, done) => this._place(id, done ? Math.round(v * 100) : v * 100, done)) });
+        this._mini(t, "mdi:arrow-up", "Open", () => (placeable ? this._place(id, 100) : this._call("cover", "open_cover", id)));
+        if (!placeable) this._mini(t, "mdi:stop", "Stop", () => this._call("cover", "stop_cover", id));
+        this._mini(t, "mdi:arrow-down", "Close", () => (placeable ? this._place(id, 0) : this._call("cover", "close_cover", id)));
+        this._tiles.push(() => {
+          const s = this._st(id), p = this._position(id);
+          t.querySelector("ha-icon").setAttribute("icon", icons[p > 0 ? 1 : 0]);
+          this._fill(t, p > 0, p / 100, null, s?.state === "unavailable" ? "offline" : !placeable && s?.state === "unknown" ? "" : this._openness(id));
+        });
       }
     }
     const rest = [];
@@ -786,6 +904,7 @@ class IsoRoomCard extends HTMLElement {
       let text = GONE.includes(s?.state) ? "offline" : media ? (["playing", "paused"].includes(s.state) ? [a.media_title, a.media_artist].filter(Boolean).join(" · ") || a.app_name || "Playing" : on ? a.app_name || "On" : "Off") : this._words(s);
       if (it.kind === "days") text = this._day(s);
       if (it.path && !media) text = a.current_temperature != null ? `${a.current_temperature}°` : text;
+      if (it.words && !GONE.includes(s?.state)) text = it.words[on ? 1 : 0];
       const left = this._charge(it.entity), flat = left <= 5;
       if (flat) text = "Battery empty"; else if (left <= 30) text += " · battery low";     // one sensor went from 30 to 5 % within a week
       if (it.battery) { t.classList.toggle("flat", flat); t.querySelector("ha-icon").setAttribute("icon", flat ? "mdi:battery-alert-variant-outline" : icon); }
@@ -856,18 +975,18 @@ class IsoRoomCard extends HTMLElement {
     t.setAttribute("role", set ? "slider" : "button");
     t.setAttribute("aria-label", name);
     let p = null;
-    const end = () => { clearTimeout(p?.timer); t.classList.remove("pressed", "drag"); p = null; };
+    const end = () => { p?.stop?.(); t.classList.remove("pressed", "drag"); p = null; };
     t.addEventListener("pointerdown", (e) => {
       if (e.button > 0 || e.composedPath().some((x) => x.classList?.contains("mini"))) return;
       p = { x: e.clientX, y: e.clientY, from: get?.() || 0, w: t.getBoundingClientRect().width, id: e.pointerId };
       t.classList.add("pressed");
-      if (hold) p.timer = setTimeout(() => { const f = hold; p.held = true; t.classList.remove("pressed"); f(); }, 550);
+      if (hold) p.stop = after(550, () => { p.held = true; t.classList.remove("pressed"); hold(); });
     });
     t.addEventListener("pointermove", (e) => {
       if (!p || p.held || e.pointerId !== p.id) return;
       const dx = e.clientX - p.x;
       if (!p.drag && Math.hypot(dx, e.clientY - p.y) > 9) {
-        clearTimeout(p.timer);
+        p.stop?.();
         if (!set || Math.abs(dx) < Math.abs(e.clientY - p.y)) return end();
         p.drag = true; p.x = e.clientX; p.sent = Date.now();
         t.setPointerCapture?.(e.pointerId);
@@ -994,12 +1113,19 @@ class IsoRoomCard extends HTMLElement {
       this._live.push(g);
       this._marks.push(() => { g.style.display = list(sg.state || "on").includes(this._st(sg.entity)?.state) ? "" : "none"; });
     }
-    this._extras("visors").forEach((v, i) => {   // a red light that wanders behind the eye slit, and nowhere else
+    this._extras("visors").forEach((v, i) => {   // a red dot that sweeps along the eye slit, from one end to the other in `every` seconds. The slit may slope: the dot follows its middle
       const g = this._plane(v.plane);
       if (!g) return;
-      const xs = v.slit.map((p) => p[0]), ys = v.slit.map((p) => p[1]), [a, b, t, u] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], r = (u - t) * 1.5, id = `slit${i}`;
-      g.innerHTML = `<defs><clipPath id="${id}"><polygon points="${v.slit.map((p) => p.join(",")).join(" ")}"/></clipPath><radialGradient id="${id}g"><stop offset="0" stop-color="#ffd0c0"/><stop offset=".22" stop-color="#ff3b22"/><stop offset=".6" stop-color="#e01008" stop-opacity=".75"/><stop offset="1" stop-color="#c00000" stop-opacity="0"/></radialGradient></defs>
-        <g clip-path="url(#${id})"><polygon points="${v.slit.map((p) => p.join(",")).join(" ")}" fill="#5a0500" opacity=".55"/><ellipse class="scan" cx="0" cy="${(t + u) / 2}" rx="${r * 1.7}" ry="${r}" fill="url(#${id}g)" style="--from:${a + r * 0.4}px;--to:${b - r * 0.4}px"/></g>`;
+      const P = v.slit, xs = P.map((p) => p[0]), a = Math.min(...xs), b = Math.max(...xs), id = `slit${i}`, shape = P.map((p) => p.join(",")).join(" ");
+      const at = (x) => {   // height of the middle, and how wide the slit is there
+        const ys = P.flatMap(([ax, ay], j) => { const [bx, by] = P[(j + 1) % P.length]; return ax > x !== bx > x ? [ay + ((by - ay) * (x - ax)) / (bx - ax)] : []; });
+        return [(Math.min(...ys) + Math.max(...ys)) / 2, Math.max(...ys) - Math.min(...ys)];
+      };
+      const [x0, x1] = [a + (b - a) * 0.14, b - (b - a) * 0.14], [y0, h0] = at(x0), [y1, h1] = at(x1), r = Math.max(h0, h1) * 0.5;
+      const way = `--from:${x0.toFixed(3)}px,${y0.toFixed(3)}px;--to:${x1.toFixed(3)}px,${y1.toFixed(3)}px;--every:${v.every || 1.5}s`, shade = (n, stops) => `<radialGradient id="${id}${n}">${stops.map(([o, c, k]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${k}"/>`).join("")}</radialGradient>`;
+      const spot = (k, n, more = "") => `<circle class="scan" r="${(r * k).toFixed(3)}" fill="url(#${id}${n})" style="${way}"${more}/>`;
+      g.innerHTML = `<defs><clipPath id="${id}"><polygon points="${shape}"/></clipPath>${shade("d", [[0, "#ffe9df", 1], [0.3, "#ff5a3c", 1], [0.65, "#ff1a0a", 1], [1, "#f00000", 0]])}${shade("h", [[0, "#ff2410", 0.95], [0.45, "#ff1400", 0.5], [1, "#ff0000", 0]])}</defs>
+        ${spot(5.2, "h", ' opacity=".5"')}<polygon points="${shape}" fill="#200202" opacity=".9"/><g clip-path="url(#${id})">${spot(4, "h")}</g>${spot(1.5, "d")}`;
     });
     for (const s of this._extras("sparkles")) {
       const g = this._plane(s.plane);
@@ -1083,7 +1209,26 @@ class IsoRoomCard extends HTMLElement {
     let press = null, pinch = null, pan = null, blank = 0;
     const at = (e) => { const r = st.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const drop = () => { if (press) { clearTimeout(press.timer); press.hit?.el.classList.remove("pressed"); } press = null; };
+    const drop = () => {
+      if (press) { press.stop?.(); press.hit?.el.classList.remove("pressed"); }
+      if (press?.slide) press.slide.end();   // broken off: nothing was meant
+      else if (press?.ready) press.hit.grip?.el.classList.remove("held");
+      press = null;
+    };
+    const hold = (el, y) => { clearTimeout(el._rest); el.classList.add("held"); el.classList.toggle("low", y < 74); };   // low: no room for the words above it
+    // A shutter in hand: its lower edge goes along with the finger. On a phone 1 % is less than a pixel, so there it stops at every 5 %
+    const slide = ({ el, s, id }, from) => {
+      const was = this._position(id), per = ((s.v[0] ** 2 + s.v[1] ** 2) * (s.h - s.rest) * this._stage.clientWidth * this._zoom.z) / this._scene.size[0] / 100, fine = Math.abs(per / (s.v[1] || 1)) < 1 ? 5 : 1;
+      let pos = was;
+      return {
+        to: (p) => { hold(el, p[1]); pos = clamp(was + ((p[0] - from[0]) * s.v[0] + (p[1] - from[1]) * s.v[1]) / per, 0, 100); this._place(id, pos, false); },
+        end: (done) => {
+          el._rest = setTimeout(() => el.classList.remove("held"), done ? 1100 : 0);
+          pos = Math.round(pos / fine) * fine;
+          if (done && Math.abs(pos - was) >= 1) { this._haptic("medium"); this._place(id, pos); } else { delete this._wish[id]; this._changed(); }
+        },
+      };
+    };
     st.addEventListener("pointerdown", (e) => {
       if (e.button > 0 || e.target.closest?.(".fit") || !this._ready) return;
       const p = at(e);
@@ -1096,14 +1241,14 @@ class IsoRoomCard extends HTMLElement {
       }
       if (down.size > 2) return;
       const hit = this._noting ? null : this._hit(e, p);
-      press = { hit, p };
+      press = { hit, p, ready: !!hit?.grip && (e.pointerType === "mouse" || e.composedPath().includes(hit.grip.el)) };   // a finger on the window itself may just want to scroll the page: that one has to wait a moment
       hit?.el.classList.add("pressed");
-      press.timer = setTimeout(() => {
-        if (!press) return;
+      press.stop = after(550, () => {
+        if (hit?.grip) { if (!press.ready) this._haptic("medium"); press.ready = true; hold(hit.grip.el, p[1]); return; }
         press.held = true;
         hit?.el.classList.remove("pressed");
         if (hit?.hold) { this._haptic("medium"); hit.hold(); } else if (this._config.notes) { this._haptic("medium"); this._askNote(p, hit?.name); }
-      }, 550);
+      });
       pan = { p, ...this._zoom };
     });
     st.addEventListener("pointermove", (e) => {
@@ -1114,6 +1259,14 @@ class IsoRoomCard extends HTMLElement {
         const [a, b] = [...down.values()], z = clamp((pinch.z * dist(a, b)) / pinch.d, 1, 4), m = mid(a, b), k = z / pinch.z;
         return this._setZoom(z, m[0] - (pinch.m[0] - pinch.x) * k, m[1] - (pinch.m[1] - pinch.y) * k);
       }
+      if (press?.slide) return press.slide.to(p);
+      if (press?.ready && dist(press.p, p) > 5) {
+        press.stop();
+        press.hit.el.classList.remove("pressed");
+        st.setPointerCapture?.(e.pointerId);
+        press.slide = slide(press.hit.grip, press.p);
+        return press.slide.to(p);
+      }
       if (press && !press.held && dist(press.p, p) > 9) { drop(); if (this._zoom.z > 1) st.setPointerCapture?.(e.pointerId); }
       if (!press && pan && this._zoom.z > 1) this._setZoom(this._zoom.z, pan.x + p[0] - pan.p[0], pan.y + p[1] - pan.p[1]);
     });
@@ -1121,6 +1274,7 @@ class IsoRoomCard extends HTMLElement {
       if (!down.delete(e.pointerId)) return;
       if (pinch) { pinch = null; const p = [...down.values()][0]; pan = p ? { p, ...this._zoom } : null; if (this._zoom.z < 1.06) this._setZoom(1, 0, 0, true); return; }
       const q = press;
+      if (q?.slide && e.type === "pointerup") { q.slide.end(true); q.slide = null; q.ready = false; q.held = true; }
       drop(); pan = null;
       if (!q || q.held || e.type !== "pointerup") return;
       if (this._noting) { this._noteMode(false); this._askNote(q.p, this._hit(e, q.p)?.name); } else if (q.hit) { this._haptic(); q.hit.tap?.(); } else if (Date.now() - blank < 320) {   // double tap on an empty spot: closer, or back to the whole room
@@ -1131,7 +1285,7 @@ class IsoRoomCard extends HTMLElement {
     for (const n of ["pointerup", "pointercancel"]) st.addEventListener(n, up);
     st.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && this._zoom.z === 1) { down.delete(e.pointerId); drop(); pan = null; } });
     st.addEventListener("contextmenu", (e) => e.preventDefault());
-    st.addEventListener("touchmove", (e) => { if (e.cancelable && (e.touches.length > 1 || this._zoom.z > 1)) e.preventDefault(); }, { passive: false });   // or the page would scroll along
+    st.addEventListener("touchmove", (e) => { if (e.cancelable && (e.touches.length > 1 || this._zoom.z > 1 || press?.ready)) e.preventDefault(); }, { passive: false });   // or the page would scroll along
     st.addEventListener("wheel", (e) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
@@ -1150,6 +1304,10 @@ class IsoRoomCard extends HTMLElement {
     for (const b of this._bulbs) {
       const d = Math.hypot(b.at[0] - q[0], b.at[1] - q[1]) * k, r = b.el.offsetWidth / 2;
       offer(b.el._act, mouse ? d / 17 : d < r ? d / r - 1 : (d - r) / (23 - r));
+    }
+    for (const { el } of this._grips) {   // the handle of a shutter: before what lies around it, after a light button right under the finger
+      const r = el.getBoundingClientRect(), d = Math.hypot(e.clientX - r.x - r.width / 2, e.clientY - r.y - r.height / 2);
+      if (r.width && (mouse ? el._act === under : d < 25)) offer(el._act, mouse ? d / 25 : d / 25 - 0.25);
     }
     if (!mouse) for (const a of this._areas) {
       const o = own(a), d = apart(q, a.poly) * k, reach = Math.min(15, (34 - a.broad * k) / 2);
@@ -1179,8 +1337,10 @@ class IsoRoomCard extends HTMLElement {
     const n = Number(memory.get(`hello ${key}`) || 0);
     if (n > 2) return;
     memory.set(`hello ${key}`, n + 1);
-    this._world.classList.add("hello");
-    setTimeout(() => this._world.classList.remove("hello"), 1900);
+    const all = this._hot.cloneNode(true);   // one picture of all the outlines that fades in and out: lighting them up one by one would keep a phone busy just when somebody wants to tap
+    all.setAttribute("class", "hello");
+    this._hot.before(all);
+    setTimeout(() => all.remove(), 1750);
   }
 
   // ---------------------------------------------------------------- notes
@@ -1369,7 +1529,8 @@ class IsoRoomCard extends HTMLElement {
 
   _covers() { const c = this._config; return [...(c.cover ? [{ layer_prefix: "blind_", ...c.cover }] : []), ...c.covers.filter((v) => v.layer_prefix)].filter((v) => this._steps(v.layer_prefix).length); }
 
-  _steps(prefix) { return this._scene.blinds?.[prefix] || (prefix === "blind_" ? this._scene.blind_positions : null) || []; }
+  // The positions a blind was drawn in (a shutter: only closed)
+  _steps(prefix) { return (this._shutter(prefix) && [0]) || this._scene.blinds?.[prefix] || (prefix === "blind_" ? this._scene.blind_positions : null) || []; }
 
   // Everything the picture depends on, as plain numbers that can glide from one value to the next. What isn't loaded yet stays as it was
   _wanted() {
@@ -1406,25 +1567,23 @@ class IsoRoomCard extends HTMLElement {
       const on = ACTIVE.includes(this._st(o.entity)?.state), need = [`${o.prefix}_day`, `${o.prefix}_night`, ...(on ? lamps(`${o.prefix}_`) : [])].filter((n) => this._layers[n]);
       t[`o ${o.prefix}`] = on && this._has(need) ? 1 : 0;
     }
-    let open = 0;
-    const cvs = this._covers();
-    for (const cv of cvs) {
-      const pre = cv.layer_prefix, s = this._st(cv.entity), pos = s ? s.attributes.current_position ?? (s.state === "closed" ? 0 : 100) : 100, key = `c ${pre}`, from = cur[key] ?? pos, ps = this._steps(pre);
+    for (const cv of this._covers()) {
+      const pre = cv.layer_prefix, pos = this._position(cv.entity), key = `c ${pre}`, from = cur[key] ?? pos, ps = this._steps(pre);
       const lo = ps.filter((p) => p <= Math.min(from, pos)).pop() ?? ps[0], hi = ps.find((p) => p >= Math.max(from, pos)) ?? ps[ps.length - 1];
       const need = ps.filter((p) => p >= lo && p <= hi).flatMap((p) => [`${pre}${p}`, ...this._shades().filter(([, k]) => k > 0).map(([n]) => `${pre}${p}_${n}`)]).filter((n) => this._layers[n]);
       t[key] = this._has(need) ? pos : from;
-      open += t[key] / 100 / cvs.length;
     }
-    t.dim = cvs.length ? 1 - 0.42 * (1 - open) : 1;   // daylight fades as the blinds come down
+    const all = [...list(c.cover), ...c.covers];   // daylight fades as the blinds come down, also seen from the side where they don't show
+    t.dim = all.length ? 1 - 0.42 * (1 - all.reduce((a, cv) => a + (t[`c ${cv.layer_prefix || "blind_"}`] ?? this._position(cv.entity)), 0) / 100 / all.length) : 1;
     return t;
   }
 
   _animate(to) {
     cancelAnimationFrame(this._raf);
-    const from = this._cur;
-    if (!from || document.hidden || !this.isConnected) { this._cur = to; return this._paint(); }   // nothing to glide from, or nobody watching (no frames then either)
+    const from = this._cur, turn = Math.max(0, ...Object.keys(to).filter((k) => from && k.startsWith("c ")).map((k) => Math.abs(to[k] - (from[k] ?? to[k]))));
+    if (!from || document.hidden || !this.isConnected || Object.values(this._wish).some((w) => w.live && w.attributes?.current_position != null)) { this._cur = to; return this._paint(); }   // nothing to glide from, nobody watching (no frames then either), or a shutter that hangs on a finger
     if (Object.keys(to).every((k) => from[k] === to[k])) { this._cur = to; return this._paint(); }
-    const t0 = performance.now(), quick = Object.values(this._wish).some((w) => w.attributes?.brightness != null), slow = Object.keys(to).some((k) => /^(g |hush)/.test(k) && Math.abs((from[k] ?? 0) - to[k]) > 0.02), dur = slow ? 1500 : quick ? 90 : 420;
+    const t0 = performance.now(), quick = Object.values(this._wish).some((w) => w.attributes?.brightness != null), slow = Object.keys(to).some((k) => /^(g |hush)/.test(k) && Math.abs((from[k] ?? 0) - to[k]) > 0.02), dur = slow ? 1500 : quick ? 90 : 420 + turn * 9;   // a shutter takes its time
     const step = (now) => {
       const p = clamp((now - t0) / dur, 0, 1), e = p * p * (3 - 2 * p);
       this._cur = Object.fromEntries(Object.entries(to).map(([k, v]) => [k, lerp(from[k] ?? (/^([kpvog] |hush)/.test(k) ? 0 : v), v, e)]));
@@ -1456,7 +1615,7 @@ class IsoRoomCard extends HTMLElement {
       const d = ok(day), nn = night && ok(night), out = [];
       if (!d && !nn) return out;
       const kn = nn ? (d ? n : 1) : 0, kd = 1 - kn;
-      if (d && kd > 0.002) out.push([L[day], [1, 1, 1].map(() => quiet * w * kd * cur.dim * (nn ? 1 : lerp(1, dark, n))), w * kd]);
+      if (d && kd > 0.002) out.push([L[day], [1, 1, 1].map((v, i) => quiet * w * kd * cur.dim * (nn ? 1 : lerp(1, dark * [0.7, 0.9, 1.25][i], n))), w * kd]);
       if (nn && kn > 0.002) out.push([L[night], [0.92, 1, 1.16].map((v) => v * quiet * moon * w * kn), w * kn]);
       for (const [name, rgb] of lampLayers) if (ok(name) && Math.max(...rgb) > 0.0005) out.push([L[name], rgb.map((v) => v * lamp * w), 0]);
       return out;
@@ -1470,12 +1629,15 @@ class IsoRoomCard extends HTMLElement {
     const groups = [{ k: 1, draws: room }];
     for (const v of this._extras("variants")) if (cur[`v ${v.name}`] > 0.004) groups.push({ k: cur[`v ${v.name}`], draws: [...lit(`v_${v.name}_base_day`, `v_${v.name}_base_night`, lamps(`v_${v.name}_`)), ...shine(`v_${v.name}_`)] });
     for (const cv of this._covers()) {
+      const sh = this._shutter(cv.layer_prefix), shade = this._shades().map(([name, , rgb]) => [`${cv.layer_prefix}0_${name}`, rgb]);
+      if (sh) { groups.push({ k: 1, shutter: { ...sh, down: this._down(sh, cur[`c ${cv.layer_prefix}`]) }, draws: lit(`${cv.layer_prefix}0`, null, shade) }); continue; }
       const pre = cv.layer_prefix, pos = cur[`c ${pre}`], ps = this._steps(pre), lo = ps.filter((x) => x <= pos).pop() ?? ps[0], hi = ps.find((x) => x >= pos) ?? ps[ps.length - 1], f = hi === lo ? 0 : (pos - lo) / (hi - lo), draws = [];
       for (const [x, w] of [[lo, 1 - f], [hi, f]]) if (w > 0.01) draws.push(...lit(`${pre}${x}`, null, this._shades().map(([name, , rgb]) => [`${pre}${x}_${name}`, rgb]), w));
       if (draws.length) groups.push({ k: 1, draws });
     }
     for (const o of c.overlays) if (cur[`o ${o.prefix}`] > 0.004) groups.push({ k: cur[`o ${o.prefix}`], draws: lit(`${o.prefix}_day`, `${o.prefix}_night`, lamps(`${o.prefix}_`)) });
     p.paint(this._canvas.getContext("2d"), W, H, groups.filter((g) => g.draws.length));
+    for (const g of this._grips) this._putGrip(g, cur[`c ${g.prefix}`] ?? 100);
     // clock hands and signs are drawn by the browser: dim them along with the room
     const glow = clamp(lerp(1, 0.3, n) + lamps("").reduce((a, [, rgb]) => a + rgb[1], 0) * 0.25, 0, 1) * lerp(1, 0.5, cur.hush || 0);
     for (const g of this._live) g.style.filter = glow > 0.98 ? "" : `brightness(${glow.toFixed(2)})`;
