@@ -14,7 +14,7 @@
  *   scene.boxes[layer]             [x, y, w, h]: that layer was cropped to this part of the picture
  *   scene.gain[layer]              how much brighter that layer really is than its file (each file uses the whole range it has)
  *   scene.planes[name]             {c, u, v}: a flat spot in the room (centre, 1 cm to the right, 1 cm up) to draw live things on
- *   scene.regions / anchors / pendants / fixtures / links: what can be tapped, and where
+ *   scene.regions / anchors / pendants / fixtures / links: what can be tapped, and where. Region "turn" leads to the other side
  *   scene.fx                       clocks, visors, sparkles, pulses and variants that belong to this picture (same form as the options)
  *
  * Options
@@ -26,7 +26,9 @@
  *   overlays: [{entity, prefix}]
  *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path}]     path: a tap opens that page
  *   variants: [{name, entity, state, minutes, months, days, today}]  when a variant shows: an entity's state (minutes: only that long, for sensors that get stuck), months (1-12), weekdays (0 = Sunday), today: a calendar's next event is today
- *   doors:    [{region, path, name}]  doorways that open the next room          links: [{room, path, name, entity}]  rooms on a floor view
+ *   doors:    [{region, path, name, side}]  doorways that open the next room    links: [{room, path, name, entity, side}]  rooms on a floor view
+ *             side: 0 or 1 opens that page on this side of its picture (0 = path, 1 = turn_path)
+ *   sides:    [name, name]            what the two sides are called: the turn button then says where it takes you
  *   climate:  {entity, anchor, main}  main: the whole-house unit this room is a zone of      chips: [{entity, name, icon, unit, decimals, attribute}]  readings
  *   clocks:   [{plane, look: "gold"|"teaching", r}]   screens: [{plane, entity, w, h, kind: "tv"|"thermostat"}]
  *   signs:    [{plane, entity, state, text, color}]   visors: [{plane, slit: [[x, y]...]}]   sparkles: [{plane, at: [[x, y]...]}]
@@ -37,7 +39,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.6.2";
+const ISO_VERSION = "0.6.3";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.46, LAMP_NIGHT = 1.6, MOON = 4;
 
@@ -63,6 +65,7 @@ const memory = {
   get(k) { try { return localStorage.getItem(`iso-room ${k}`); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(`iso-room ${k}`, v); } catch { /* private window */ } },
 };
+let wanted = null;   // {path, side}: the last link asked for this side of the page it opened
 const ACTIVE = ["on", "home", "playing", "paused", "idle", "buffering"];
 const GONE = [undefined, "unavailable", "unknown"];
 const WARM = [255, 214, 170];
@@ -344,6 +347,7 @@ const STYLE = `
   .btn.busy ha-icon { animation: spin 1s linear infinite; }
   .bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px 8px 8px; }
   .bar .btn { padding: 0 11px 0 9px; } .bar .long { display: none; }
+  @container iso (max-width: 400px) { .bar { gap: 5px; padding: 6px 4px 8px; } .bar .btn { padding: 0 8px 0 7px; gap: 4px; } }
   .panel { padding: 0 10px 18px; min-width: 0; }
   h2 { margin: 0 14px 6px; font-size: 21px; font-weight: 500; display: none; }
   .panel h3 { margin: 12px 4px 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: rgba(255,255,255,.62); }
@@ -430,6 +434,8 @@ class IsoRoomCard extends HTMLElement {
     this._cur = null;
     this._changed();
     this._startFx();
+    const side = this._asked();
+    if (side != null && side !== this._sideNow) this._turn();
   }
 
   // Home Assistant keeps every view you visit: give the big pictures back while this one is off screen
@@ -467,7 +473,9 @@ class IsoRoomCard extends HTMLElement {
     q(".fit").addEventListener("click", () => this._setZoom(1, 0, 0, true));
     this._buildPanel();
     if (this.isConnected) cards.add(this);
-    const key = c.title || c.path, saved = memory.get(`side ${key}`), side = c.turn_path && (saved == null ? c.start_turned : saved === "1") ? 1 : 0;
+    const key = c.title || c.path, ask = this._asked();
+    if (ask != null) memory.set(`side ${key}`, ask);
+    const saved = ask == null ? memory.get(`side ${key}`) : String(ask), side = c.turn_path && (saved == null ? c.start_turned : saved === "1") ? 1 : 0;
     const canvas = this._canvas;
     this._show(side).then(() => this._hello(key)).catch((e) => {
       if (canvas !== this._canvas) return;   // set up again meanwhile: that one no longer matters
@@ -518,6 +526,7 @@ class IsoRoomCard extends HTMLElement {
     if (bmp) painter().add(s.layers[first], bmp);
     if (this._layers && this._layers !== s.layers) painter().free(Object.values(this._layers));
     this._sideNow = side; this._scene = s.scene; this._layers = s.layers;
+    if (this._turnEl) this._turnEl.querySelector("span").textContent = this._turnName();
     const [W, H] = s.scene.size;
     this._stage.style.setProperty("--ar", W / H);
     canvas.width = W; canvas.height = H;
@@ -539,6 +548,8 @@ class IsoRoomCard extends HTMLElement {
   }
 
   _later(fn) { (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(() => fn(), { timeout: 1500 }); }
+
+  _turnName() { return this._config.sides?.[this._sideNow ? 0 : 1] || "Turn"; }
 
   // Look at the room from the opposite corner: load that picture first, then fade across
   async _turn() {
@@ -588,10 +599,11 @@ class IsoRoomCard extends HTMLElement {
       if (!r) continue;
       const el = svgEl("polygon", { points: r.poly.map((p) => p.join(",")).join(" "), class: "room" }, this._hot);
       svgEl("title", {}, el).textContent = lk.name || lk.room;
-      this._hook(el, lk.name || lk.room, () => this._go(lk.path));
+      this._hook(el, lk.name || lk.room, () => this._go(lk.path, lk.side));
       if (lk.name) div(`tag ${c.room_labels === false ? "" : "keep"}`, this._ui, esc(lk.name)).style.cssText = this._pct(r.label);
     }
-    for (const d of c.doors) region(d.region, d.name, () => this._go(d.path));
+    for (const d of c.doors) region(d.region, d.name, () => this._go(d.path, d.side));
+    if (c.turn_path) region("turn", this._turnName(), () => this._turn());
     for (const cv of [...list(c.cover), ...c.covers]) region(cv.region || cv.entity, cv.name || "Blind", more(cv.entity), () => this._call("cover", "toggle", cv.entity));
     for (const p of c.power) if (p.region) region(p.region, p.name || p.entity, () => (p.entity ? this._more(p.entity) : this._toast(`${p.name || "This"} isn't in Home Assistant yet`)), p.entity && (() => this._call("homeassistant", "toggle", p.entity)));
     for (const it of c.info) {
@@ -647,7 +659,7 @@ class IsoRoomCard extends HTMLElement {
     };
     this._tiles = [];
     bar.replaceChildren(); panel.replaceChildren();
-    if (c.turn_path) this._turnEl = button("turn", "mdi:rotate-3d-variant", "Turn", "See the room from the other side", () => this._turn());
+    if (c.turn_path) this._turnEl = button("turn", "mdi:rotate-3d-variant", esc(this._turnName()), c.sides ? "Go to the other side" : "See the room from the other side", () => this._turn());
     if (c.all_lights) {
       const b = button("", "mdi:lightbulb-group", "All lights", "Every light in this room", () => this._switch(this._roomLights()));
       this._tiles.push(() => b.classList.toggle("on", this._anyOn(this._roomLights())));
@@ -690,11 +702,11 @@ class IsoRoomCard extends HTMLElement {
       const g = section("Also here");
       for (const [o, update] of rest) { const t = this._tile(g, o); this._tiles.push(() => update(t)); }
     }
-    const rooms = [...c.links, ...c.doors.filter((d, i) => c.doors.findIndex((e) => e.path === d.path) === i)];
+    const rooms = [...c.links, ...c.doors.filter((d, i) => c.doors.findIndex((e) => e.path === d.path && e.side === d.side) === i)];
     if (rooms.length && c.room_list !== false) {
       const g = section(c.links.length > 2 ? "Rooms" : "Next door", "rooms");
       for (const r of rooms) {
-        const t = this._tile(g, { icon: r.icon || (c.links.length > 2 ? "mdi:door" : "mdi:door-open"), name: r.name || r.room, tap: () => this._go(r.path) });
+        const t = this._tile(g, { icon: r.icon || (c.links.length > 2 ? "mdi:door" : "mdi:door-open"), name: r.name || r.room, tap: () => this._go(r.path, r.side) });
         if (r.entity) this._tiles.push(() => { const on = list(r.entity).some((id) => this._st(id)?.state === "on"); this._fill(t, on, 0, WARM, on ? "Light on" : ""); });
       }
     }
@@ -1147,10 +1159,19 @@ class IsoRoomCard extends HTMLElement {
     this.dispatchEvent(ev);
   }
 
-  _go(path) {
+  _go(path, side) {
     if (!path) return;
+    wanted = side == null ? null : { path, side };
     history.pushState(null, "", path);
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
+  // The side that the link to this page asked for. Counts once
+  _asked() {
+    if (!wanted || !this._config.turn_path || wanted.path !== location.pathname) return null;
+    const { side } = wanted;
+    wanted = null;
+    return side;
   }
 
   async _call(domain, service, entityId, data = {}) {
