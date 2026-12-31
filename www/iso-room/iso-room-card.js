@@ -12,6 +12,7 @@
  *   <overlay prefix>_day/_night    drawn over the room when an entity is on, plus <prefix>_<light layer>
  *   v_<variant>_<layer>            part of the picture that replaces the normal one while the variant applies
  *   scene.boxes[layer]             [x, y, w, h]: that layer was cropped to this part of the picture
+ *   scene.gain[layer]              how much brighter that layer really is than its file (each file uses the whole range it has)
  *   scene.planes[name]             {c, u, v}: a flat spot in the room (centre, 1 cm to the right, 1 cm up) to draw live things on
  *   scene.regions / anchors / pendants / fixtures / links: what can be tapped, and where
  *   scene.fx                       clocks, visors, sparkles, pulses and variants that belong to this picture (same form as the options)
@@ -21,22 +22,22 @@
  *   all_lights: entity or list        "All lights": off when any of them is on, else on
  *   switches: [{region, name, lights}]  wall switches: tap = those lights off, or on when all are off. Without it every region switch* is one for all lights
  *   covers:   [{entity, name, region, layer_prefix}]      cover: {entity, region, layer_prefix}  (single blind, older pictures)
- *   power:    [{layer, region, entity, state_entity, name}]          glow while on (TV, PC). tap: controls, hold: switch
+ *   power:    [{layer, region, entity, state_entity, name, gain, day_gain}]   glow while on (TV, PC, lit windows; day_gain: how much of it shows by day). tap: controls, hold: switch
  *   overlays: [{entity, prefix}]
  *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path}]     path: a tap opens that page
- *   variants: [{name, entity, state, months, days, calendar}]        when a variant shows: an entity's state, months (1-12), weekdays (0 = Sunday)
+ *   variants: [{name, entity, state, minutes, months, days, today}]  when a variant shows: an entity's state (minutes: only that long, for sensors that get stuck), months (1-12), weekdays (0 = Sunday), today: a calendar's next event is today
  *   doors:    [{region, path, name}]  doorways that open the next room          links: [{room, path, name, entity}]  rooms on a floor view
  *   climate:  {entity, anchor, main}  main: the whole-house unit this room is a zone of      chips: [{entity, name, icon, unit, decimals, attribute}]  readings
  *   clocks:   [{plane, look: "gold"|"teaching", r}]   screens: [{plane, entity, w, h, kind: "tv"|"thermostat"}]
  *   signs:    [{plane, entity, state, text, color}]   visors: [{plane, slit: [[x, y]...]}]   sparkles: [{plane, at: [[x, y]...]}]
- *   pulses:   [{layer, every}]        a glow that comes and goes
+ *   pulses:   [{layer, every}]        a glow that comes and goes        sprays: [{name, entity}]  moving water while the entity is on (the picture knows where)
  *   notes:    a to-do list: hold a spot (or press Note) to write something down about it
  *   start_turned: true                open on the turned side (each device remembers the side used last)
  *   lamp_day / lamp_night / moon      strength of the lamps by day and night, and of the light at night without lamps
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.6.0";
+const ISO_VERSION = "0.6.2";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.46, LAMP_NIGHT = 1.6, MOON = 4;
 
@@ -74,7 +75,7 @@ const lampColor = (s) => {
 // ------------------------------------------------------------------ putting the picture together
 // One picture file. Its compressed form stays in memory, the big decoded one only on the graphics card while it is in use
 class Layer {
-  constructor(url, box) { this.url = url; this.box = box; }
+  constructor(url, box, gain = 1) { this.url = url; this.box = box; this.gain = gain; }
 
   load() {
     this._blob = this._blob || fetch(this.url).then((r) => {
@@ -189,7 +190,7 @@ class Painter {
       gl.blendFunc(gl.ONE, gl.ONE);
       for (const [layer, rgb, a] of g.draws) {
         const b = layer.box;
-        this._draw("layer", this.tex.get(layer), b ? [b[0] / W, b[1] / H, b[2] / W, b[3] / H] : all, [...rgb, a]);
+        this._draw("layer", this.tex.get(layer), b ? [b[0] / W, b[1] / H, b[2] / W, b[3] / H] : all, [...rgb.map((v) => v * layer.gain), a]);
       }
       if (!i) return;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.room.f);
@@ -224,10 +225,12 @@ class PlainPainter {
       o.clearRect(0, 0, W, H);
       for (const [layer, rgb, a] of g.draws) {
         o.globalCompositeOperation = a ? "lighter" : "screen";
-        o.globalAlpha = clamp(a || Math.max(...rgb) ** (1 / 2.2), 0, 1);
+        o.globalAlpha = clamp(a || (Math.max(...rgb) * layer.gain) ** (1 / 2.2), 0, 1);
+        o.filter = a && layer.gain !== 1 ? `brightness(${(layer.gain ** (1 / 2.2)).toFixed(3)})` : "none";
         o.drawImage(this.tex.get(layer), layer.box?.[0] || 0, layer.box?.[1] || 0);
       }
       o.globalAlpha = 1;
+      o.filter = "none";
       o.globalCompositeOperation = "source-over";
       ctx.globalAlpha = clamp(g.k, 0, 1);
       ctx.drawImage(this.part, 0, 0);
@@ -320,6 +323,9 @@ const STYLE = `
   @supports (mix-blend-mode: plus-lighter) { .glow { mix-blend-mode: plus-lighter; } }
   @keyframes glow { 0%, 62% { opacity: 0; } 76%, 84% { opacity: 1; } 100% { opacity: 0; } }
   .scan { animation: scan 2.6s ease-in-out infinite alternate; }
+  .spray { fill: none; stroke: rgba(236,247,255,.9); stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 1.5 6; vector-effect: non-scaling-stroke; animation: spray .9s linear infinite; }
+  @keyframes spray { to { stroke-dashoffset: -15; } }
+  @media (max-width: 700px) { .spray { stroke-width: .9; stroke-dasharray: 1 4; } }
   @keyframes scan { from { transform: translateX(var(--from)); } to { transform: translateX(var(--to)); } }
 
   .hud { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; pointer-events: none; }
@@ -354,7 +360,6 @@ const STYLE = `
   .tile .n { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; }
   .tile .n b { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tile .n small { display: block; font-size: 11.5px; font-weight: 400; color: rgba(255,255,255,.68); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tile .v { font-size: 12.5px; color: rgba(255,255,255,.8); }
   .tile.pressed { background: rgba(255,255,255,.2); }
   .tile .mini { pointer-events: auto; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); display: grid; place-items: center; }
   .tile .mini:active { background: rgba(255,255,255,.3); }
@@ -381,7 +386,7 @@ const STYLE = `
   dialog textarea { width: 100%; box-sizing: border-box; min-height: 88px; resize: vertical; border-radius: 12px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.25); color: #fff; font: inherit; font-size: 16px; padding: 10px; }
   dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
   dialog .btn.main { background: #9cd0ff; color: #10202e; }
-  @media (prefers-reduced-motion: reduce) { .glow, .scan, .rings i, .airflow i, .hello svg.hot polygon { animation: none; } .world, .world > * { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .glow, .scan, .spray, .rings i, .airflow i, .hello svg.hot polygon { animation: none; } .world, .world > * { transition: none; } }
 `;
 
 // ------------------------------------------------------------------ the card
@@ -389,7 +394,7 @@ class IsoRoomCard extends HTMLElement {
   setConfig(config) {
     if (!config || !config.path) throw new Error("iso-room-card: 'path' is required, e.g. /local/iso/office");
     this._config = { sun: "sun.sun", asset_version: ISO_VERSION, image_ext: "webp", ...config };
-    for (const k of ["lights", "power", "overlays", "info", "chips", "covers", "links", "doors", "switches", "variants", "clocks", "screens", "signs", "visors", "sparkles", "pulses"]) this._config[k] = list(config[k]);
+    for (const k of ["lights", "power", "overlays", "info", "chips", "covers", "links", "doors", "switches", "variants", "clocks", "screens", "signs", "visors", "sparkles", "pulses", "sprays"]) this._config[k] = list(config[k]);
     const c = this._config, last = (v, by) => String(v).split(by).pop();
     // what goes without saying: a light's layer and name, the spot of a doorway
     c.lights = c.lights.map((l) => (typeof l === "string" ? { entity: l } : l)).map((l) => {
@@ -398,7 +403,7 @@ class IsoRoomCard extends HTMLElement {
     });
     c.doors = c.doors.map((d) => ({ region: `door_${last(d.path, "/")}`, ...d }));
     this._ids = [...new Set([c.sun, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
-      ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.clocks, c.screens, c.signs].flat().map((x) => x.entity)].filter(Boolean))];
+      ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.clocks, c.screens, c.signs, c.sprays].flat().map((x) => x.entity)].filter(Boolean))];
     this._stop();
     this._built = this._ready = false;
   }
@@ -481,7 +486,7 @@ class IsoRoomCard extends HTMLElement {
     const res = await fetch(`${dir}/scene.json${v}`, { cache: "no-cache" });   // tappable spots can move without a new picture
     if (!res.ok) throw new Error(`scene.json ${res.status}`);
     const scene = await res.json(), layers = {};
-    for (const n of scene.layers || ["base_day", "base_night", ...c.lights.map((l) => l.layer), ...c.power.map((p) => p.layer)].filter(Boolean)) layers[n] = new Layer(`${dir}/${n}.${c.image_ext}${v}`, scene.boxes?.[n]);
+    for (const n of scene.layers || ["base_day", "base_night", ...c.lights.map((l) => l.layer), ...c.power.map((p) => p.layer)].filter(Boolean)) layers[n] = new Layer(`${dir}/${n}.${c.image_ext}${v}`, scene.boxes?.[n], scene.gain?.[n]);
     return (this._sides[side] = { scene, layers });
   }
 
@@ -558,7 +563,7 @@ class IsoRoomCard extends HTMLElement {
   }
 
   // Live things: the ones in the options plus the ones that come with the picture (scene.fx)
-  _extras(kind) { return [...this._config[kind], ...list(this._scene.fx?.[kind])]; }
+  _extras(kind) { const x = [...this._config[kind], ...list(this._scene.fx?.[kind])]; return kind === "variants" ? x.sort((a, b) => !!a.entity - !!b.entity) : x; }
 
   _pct([x, y]) { const [W, H] = this._scene.size; return `left:${(x / W) * 100}%;top:${(y / H) * 100}%;`; }
 
@@ -672,17 +677,17 @@ class IsoRoomCard extends HTMLElement {
         this._mini(t, "mdi:arrow-up", "Open", () => (placeable ? set(100) : this._call("cover", "open_cover", cv.entity)));
         if (!placeable) this._mini(t, "mdi:stop", "Stop", () => this._call("cover", "stop_cover", cv.entity));
         this._mini(t, "mdi:arrow-down", "Close", () => (placeable ? set(0) : this._call("cover", "close_cover", cv.entity)));
-        this._tiles.push(() => { const s = this._st(cv.entity), p = pos(); this._fill(t, p > 0, p / 100, null, s?.state === "unavailable" ? "offline" : !placeable && s?.state === "unknown" ? "" : p >= 100 ? "Open" : p <= 0 ? "Closed" : `${p}% open`, true); });
+        this._tiles.push(() => { const s = this._st(cv.entity), p = pos(); this._fill(t, p > 0, p / 100, null, s?.state === "unavailable" ? "offline" : !placeable && s?.state === "unknown" ? "" : p >= 100 ? "Open" : p <= 0 ? "Closed" : `${p}% open`); });
       }
     }
     const rest = [];
-    if (c.climate) rest.push([{ icon: "mdi:thermometer", name: c.climate.name || "Air conditioning", tap: () => this._more(c.climate.entity) }, (t) => this._fill(t, !!this._airflow(), 0, null, this._climateText(), true)]);
+    if (c.climate) rest.push([{ icon: "mdi:thermometer", name: c.climate.name || "Air conditioning", tap: () => this._more(c.climate.entity) }, (t) => this._fill(t, !!this._airflow(), 0, null, this._climateText())]);
     for (const it of c.info) if (it.list !== false) rest.push(this._infoTile(it));
     for (const p of c.power) if (p.entity) rest.push([{ icon: p.icon || "mdi:power", name: p.name || p.entity, tap: () => this._more(p.entity), hold: () => this._call("homeassistant", "toggle", p.entity) },
-      (t) => { const s = this._st(p.state_entity || p.entity)?.state; this._fill(t, ACTIVE.includes(s), 0, null, GONE.includes(s) ? "offline" : ACTIVE.includes(s) ? "On" : "Off", true); }]);
-    for (const ch of c.chips) rest.push([{ icon: ch.icon || "mdi:information-outline", name: ch.name || ch.entity, tap: () => this._more(ch.entity) }, (t) => this._fill(t, false, 0, null, this._reading(ch), true)]);
+      (t) => { const s = this._st(p.state_entity || p.entity)?.state; this._fill(t, ACTIVE.includes(s), 0, null, GONE.includes(s) ? "offline" : ACTIVE.includes(s) ? "On" : "Off"); }]);
+    for (const ch of c.chips) rest.push([{ icon: ch.icon || "mdi:information-outline", name: ch.name || ch.entity, tap: () => this._more(ch.entity) }, (t) => this._fill(t, false, 0, null, this._reading(ch))]);
     if (rest.length) {
-      const g = section(c.lights.length || covers.length ? "Also here" : "");
+      const g = section("Also here");
       for (const [o, update] of rest) { const t = this._tile(g, o); this._tiles.push(() => update(t)); }
     }
     const rooms = [...c.links, ...c.doors.filter((d, i) => c.doors.findIndex((e) => e.path === d.path) === i)];
@@ -690,7 +695,7 @@ class IsoRoomCard extends HTMLElement {
       const g = section(c.links.length > 2 ? "Rooms" : "Next door", "rooms");
       for (const r of rooms) {
         const t = this._tile(g, { icon: r.icon || (c.links.length > 2 ? "mdi:door" : "mdi:door-open"), name: r.name || r.room, tap: () => this._go(r.path) });
-        if (r.entity) this._tiles.push(() => { const on = list(r.entity).some((id) => this._st(id)?.state === "on"); this._fill(t, on, 0, WARM, on ? "Light on" : "", true); });
+        if (r.entity) this._tiles.push(() => { const on = list(r.entity).some((id) => this._st(id)?.state === "on"); this._fill(t, on, 0, WARM, on ? "Light on" : ""); });
       }
     }
     panel.querySelectorAll(".grid:empty").forEach((g) => g.remove());
@@ -710,7 +715,7 @@ class IsoRoomCard extends HTMLElement {
       let text = GONE.includes(s?.state) ? "offline" : media ? (["playing", "paused"].includes(s.state) ? [a.media_title, a.media_artist].filter(Boolean).join(" · ") || a.app_name || "Playing" : on ? a.app_name || "On" : "Off") : this._words(s);
       if (it.kind === "days") text = this._day(s);
       if (it.path && !media) text = a.current_temperature != null ? `${a.current_temperature}°` : text;
-      this._fill(t, it.kind === "days" ? text === "Today" || text === "Tomorrow" : on, 0, null, text, true);
+      this._fill(t, it.kind === "days" ? text === "Today" || text === "Tomorrow" : on, 0, null, text);
       if (!media) return;
       const play = ["playing", "paused"].includes(s?.state);
       t._play = t._play || this._mini(t, "mdi:pause", "Play or pause", () => this._call("media_player", "media_play_pause", it.entity));
@@ -766,7 +771,7 @@ class IsoRoomCard extends HTMLElement {
 
   // One row of the list. get/set: it is also a slider (drag sideways); set(value 0..1, done)
   _tile(parent, { icon, name, cls = "", tap, hold, get, set }) {
-    const t = div(`tile ${cls} ${set ? "slide" : ""}`, parent, `<div class="fill"></div><ha-icon icon="${esc(icon)}"></ha-icon><div class="n"><b>${esc(name)}</b><small></small></div><span class="v"></span>`);
+    const t = div(`tile ${cls} ${set ? "slide" : ""}`, parent, `<div class="fill"></div><ha-icon icon="${esc(icon)}"></ha-icon><div class="n"><b>${esc(name)}</b><small></small></div>`);
     t.tabIndex = 0;
     t.setAttribute("role", set ? "slider" : "button");
     t.setAttribute("aria-label", name);
@@ -820,15 +825,14 @@ class IsoRoomCard extends HTMLElement {
     return b;
   }
 
-  _fill(t, on, k, rgb, text, sub = false) {
+  _fill(t, on, k, rgb, text) {
     t.classList.toggle("on", !!on);
     t.classList.toggle("gone", text === "offline");
     t.style.setProperty("--f", k || 0);
     if (rgb) t.style.setProperty("--c", rgb.join(","));
-    const [small, v] = [t.querySelector("small"), t.querySelector(".v")];
-    small.textContent = sub ? text : "";
-    small.style.display = sub && text ? "" : "none";
-    v.textContent = sub ? "" : text;
+    const small = t.querySelector("small");
+    small.textContent = text;
+    small.style.display = text ? "" : "none";
     if (t.getAttribute("role") === "slider") { t.setAttribute("aria-valuenow", Math.round((k || 0) * 100)); t.setAttribute("aria-valuetext", text); }
   }
 
@@ -878,11 +882,26 @@ class IsoRoomCard extends HTMLElement {
         const t = svgEl("text", { "text-anchor": "middle", y: h * 0.22, "font-size": h * 0.62, "font-weight": 600, fill: "#eaf4ff", "font-family": "Roboto, sans-serif" }, g);
         this._marks.push(() => { const a = this._st(sc.entity)?.attributes || {}; t.textContent = a.current_temperature != null ? `${Math.round(a.current_temperature)}°` : ""; });
       } else {
-        const pic = svgEl("image", { x: -w / 2, y: -h / 2, width: w, height: h, preserveAspectRatio: "xMidYMid slice", opacity: 0 }, g);
+        const pic = svgEl("image", { x: -w / 2, y: -h / 2, width: w, height: h, preserveAspectRatio: "xMidYMid slice", opacity: 0 }, g), words = svgEl("g", { "text-anchor": "middle", fill: "#eef3fb", "font-family": "Roboto, sans-serif" }, g);
+        const bar = svgEl("rect", { x: -w / 2, y: h * 0.47, width: 0, height: h * 0.03, fill: "#e53935" }, g), a = () => this._st(sc.entity)?.attributes || {}, runs = () => ["playing", "paused"].includes(this._st(sc.entity)?.state);
+        let was;
         this._marks.push(() => {
-          const s = this._st(sc.entity), url = ["playing", "paused"].includes(s?.state) && s.attributes.entity_picture;
+          const url = runs() && a().entity_picture, text = runs() && !url ? [a().media_title || a().app_name, a().media_series_title || a().media_artist].filter(Boolean) : [];
           pic.setAttribute("opacity", url ? 0.92 : 0);
           if (url && pic.getAttribute("href") !== url) pic.setAttribute("href", url);
+          if (was === (was = text.join("|"))) return;
+          words.innerHTML = "";                       // no artwork: the title, in at most two lines, with the series or artist under it
+          if (!text.length) return;
+          const size = h * 0.15, fit = Math.floor((w * 0.9) / (size * 0.52)), lines = [];
+          for (const word of String(text[0]).split(/\s+/)) lines.length && `${lines[lines.length - 1]} ${word}`.length <= fit ? (lines[lines.length - 1] += ` ${word}`) : lines.push(word);
+          if (lines.length > 2) { lines.length = 2; lines[1] = `${lines[1].slice(0, fit - 1)}…`; }
+          svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "#101827", opacity: 0.86 }, words);
+          lines.forEach((l, i) => { svgEl("text", { y: size * (0.35 + (i - (lines.length - 1) / 2) * 1.15) - (text[1] ? size * 0.5 : 0), "font-size": size, "font-weight": 600 }, words).textContent = l; });
+          if (text[1]) svgEl("text", { y: size * (0.35 + lines.length * 0.62 + 0.35), "font-size": size * 0.72, opacity: 0.75 }, words).textContent = String(text[1]).slice(0, Math.floor(fit * 1.35));
+        });
+        this._ticks.push(() => {                       // how far the film or song is
+          const { media_position: at, media_duration: all, media_position_updated_at: t } = a(), now = (at || 0) + (this._st(sc.entity)?.state === "playing" && t ? (Date.now() - new Date(t)) / 1000 : 0);
+          bar.setAttribute("width", runs() && all > 0 ? (w * clamp(now / all, 0, 1)).toFixed(1) : 0);
         });
       }
     }
@@ -906,6 +925,24 @@ class IsoRoomCard extends HTMLElement {
       const g = this._plane(s.plane);
       if (g) this._twinkles.push(...s.at.map(([x, y, k = 1]) => { const e = svgEl("path", { d: "M0-1L.13-.13L1 0L.13 .13L0 1L-.13 .13L-1 0L-.13-.13Z", fill: "#fff", opacity: 0 }, g); e._at = `translate(${x}px, ${y}px) scale(${(s.size || 4) * k})`; return e; }));
     }
+    for (const s of list(this._scene.fx?.sprays)) {   // sprinklers: a round fan of water per nozzle while they run (its two flat spots give the directions on the ground)
+      const who = this._config.sprays.find((x) => x.name === s.name)?.entity, pl = who ? list(s.planes).map((n) => this._scene.planes?.[n]).filter(Boolean) : [];
+      if (pl.length < 2) continue;
+      const g = svgEl("g", {}, this._fx), id = "wet" + Math.random().toString(36).slice(2, 8), R = Math.max(...s.r);
+      g.innerHTML = `<defs><radialGradient id="${id}"><stop offset=".05" stop-color="#e4f3ff" stop-opacity=".34"/><stop offset="1" stop-color="#e4f3ff" stop-opacity="0"/></radialGradient></defs>`;
+      for (let i = 0; i + 1 < pl.length; i += 2) {
+        const { c, u, v } = pl[i], w = pl[i + 1].u;
+        svgEl("circle", { r: R * 1.1, fill: `url(#${id})`, transform: `matrix(${u[0]} ${u[1]} ${w[0]} ${w[1]} ${c[0]} ${c[1]})` }, g);
+        s.r.forEach((r, j) => {
+          const n = j ? 14 : 9, arcs = Array.from({ length: n }, (_, k) => {
+            const a = ((k + i * 0.17) / n) * 2 * Math.PI, dx = Math.cos(a) * u[0] + Math.sin(a) * w[0], dy = Math.cos(a) * u[1] + Math.sin(a) * w[1], at = (t, h) => `${(c[0] + dx * t + v[0] * h).toFixed(1)} ${(c[1] + dy * t + v[1] * h).toFixed(1)}`;
+            return `M${at(0, 0)}Q${at(r * 0.5, r * 0.75)} ${at(r, 0)}`;
+          });
+          svgEl("path", { class: "spray", d: arcs.join(""), style: `animation-delay:-${(i * 0.17 + j * 0.3).toFixed(2)}s` }, g);
+        });
+      }
+      this._marks.push(() => { g.style.display = ACTIVE.includes(this._st(who)?.state) ? "" : "none"; });
+    }
     const [W, H] = this._scene.size;
     for (const p of this._extras("pulses")) {
       const l = this._layers[p.layer];
@@ -926,14 +963,15 @@ class IsoRoomCard extends HTMLElement {
     if (this._ticks?.length) this._timers.push(setInterval(tick, 1000));
     if (this._twinkles?.length && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const burst = () => {
-        if (document.hidden) return;
+        const all = this._twinkles || [];
+        if (document.hidden || !all.length) return;
         for (let i = 0; i < 4; i++) {
-          const e = this._twinkles[Math.floor(Math.random() * this._twinkles.length)];
+          const e = all[Math.floor(Math.random() * all.length)];
           e.animate([{ transform: `${e._at} scale(.1) rotate(0deg)`, opacity: 0 }, { transform: `${e._at} scale(1) rotate(35deg)`, opacity: 1, offset: 0.45 }, { transform: `${e._at} scale(.1) rotate(70deg)`, opacity: 0 }], { duration: 750 + Math.random() * 500, delay: i * 260 + Math.random() * 200, easing: "ease-in-out" });
         }
       };
       this._timers.push(setInterval(burst, 6500));
-      setTimeout(burst, 1200);
+      this._timers.push(setTimeout(burst, 1200));
     }
   }
 
@@ -1199,7 +1237,9 @@ class IsoRoomCard extends HTMLElement {
     if (v.months && !list(v.months).includes(d.getMonth() + 1)) return false;
     if (v.days && !list(v.days).includes(d.getDay())) return false;
     if (v.today) { const s = this._st(v.entity)?.attributes, t = s?.start_time && new Date(String(s.start_time).replace(" ", "T")); return !!t && t.toDateString() === d.toDateString(); }
-    return !v.entity || list(v.state ?? "on").map(String).includes(this._st(v.entity)?.state);
+    const s = v.entity && this._st(v.entity);
+    if (v.minutes && Date.now() - new Date(s?.last_changed || 0) > v.minutes * 60000) return false;
+    return !v.entity || list(v.state ?? "on").map(String).includes(s?.state);
   }
 
   _covers() { const c = this._config; return [...(c.cover ? [{ layer_prefix: "blind_", ...c.cover }] : []), ...c.covers.filter((v) => v.layer_prefix)].filter((v) => this._steps(v.layer_prefix).length); }
@@ -1210,6 +1250,7 @@ class IsoRoomCard extends HTMLElement {
   _wanted() {
     const c = this._config, cur = this._cur || {}, t = { night: this._night() };
     const lamps = (prefix) => c.lights.filter((l) => l.layer && this._st(l.entity)?.state === "on").map((l) => prefix + l.layer);
+    const glows = (prefix) => c.power.filter((p) => p.layer && ACTIVE.includes(this._st(p.state_entity || p.entity)?.state)).map((p) => prefix + p.layer);
     this._has([t.night < 1 && "base_day", t.night > 0 && "base_night"].filter(Boolean));
     for (const l of c.lights) {
       if (!l.layer || !this._layers[l.layer]) continue;
@@ -1225,7 +1266,7 @@ class IsoRoomCard extends HTMLElement {
     }
     for (const v of this._extras("variants")) {
       if (!this._layers[`v_${v.name}_base_day`]) continue;
-      const on = this._applies(v), need = [t.night < 1 && `v_${v.name}_base_day`, t.night > 0 && `v_${v.name}_base_night`, ...(on ? lamps(`v_${v.name}_`) : [])].filter((n) => n && this._layers[n]);
+      const on = this._applies(v), need = [t.night < 1 && `v_${v.name}_base_day`, t.night > 0 && `v_${v.name}_base_night`, ...(on ? [...lamps(`v_${v.name}_`), ...glows(`v_${v.name}_`)] : [])].filter((n) => n && this._layers[n]);
       t[`v ${v.name}`] = on && this._has(need) ? 1 : on ? cur[`v ${v.name}`] || 0 : 0;
     }
     for (const o of c.overlays) {
@@ -1289,9 +1330,10 @@ class IsoRoomCard extends HTMLElement {
     const lamps = (prefix) => c.lights.filter((l) => l.layer && cur[`k ${l.layer}`] > 0.0005).map((l) => [prefix + l.layer, [0, 1, 2].map((i) => cur[`k ${l.layer}`] * cur[`${i} ${l.layer}`])]);
     const room = lit("base_day", "base_night", lamps(""));
     if (!room.length) return this._has([n > 0.5 ? "base_night" : "base_day"]);
-    for (const pw of c.power) if (cur[`p ${pw.layer}`] > 0.004 && ok(pw.layer)) room.push([L[pw.layer], [1, 1, 1].map(() => cur[`p ${pw.layer}`] * (pw.gain ?? 1)), 0]);
+    const shine = (prefix) => c.power.filter((pw) => cur[`p ${pw.layer}`] > 0.004 && ok(prefix + pw.layer)).map((pw) => [L[prefix + pw.layer], [1, 1, 1].map(() => cur[`p ${pw.layer}`] * (pw.gain ?? 1) * lerp(pw.day_gain ?? 1, 1, n)), 0]);
+    room.push(...shine(""));
     const groups = [{ k: 1, draws: room }];
-    for (const v of this._extras("variants")) if (cur[`v ${v.name}`] > 0.004) groups.push({ k: cur[`v ${v.name}`], draws: lit(`v_${v.name}_base_day`, `v_${v.name}_base_night`, lamps(`v_${v.name}_`)) });
+    for (const v of this._extras("variants")) if (cur[`v ${v.name}`] > 0.004) groups.push({ k: cur[`v ${v.name}`], draws: [...lit(`v_${v.name}_base_day`, `v_${v.name}_base_night`, lamps(`v_${v.name}_`)), ...shine(`v_${v.name}_`)] });
     for (const cv of this._covers()) {
       const pre = cv.layer_prefix, pos = cur[`c ${pre}`], ps = this._steps(pre), lo = ps.filter((x) => x <= pos).pop() ?? ps[0], hi = ps.find((x) => x >= pos) ?? ps[ps.length - 1], f = hi === lo ? 0 : (pos - lo) / (hi - lo), draws = [];
       for (const [x, w] of [[lo, 1 - f], [hi, f]]) if (w > 0.01) draws.push(...lit(`${pre}${x}`, null, this._shades().map(([name, , rgb]) => [`${pre}${x}_${name}`, rgb]), w));
