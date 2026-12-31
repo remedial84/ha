@@ -123,21 +123,21 @@ template:
     - name: "Watchdog: Summary"
       unique_id: watchdog_summary_v3
       icon: >
-        {% set never = state_attr('sensor.watchdog_details', 'never_triggered') | default([]) %}
+        {% set never = state_attr('sensor.watchdog_details', 'never_triggered') or [] %}
         {% set stale = state_attr('sensor.watchdog_details', 'stale') | default([]) %}
         {{ 'mdi:alert-circle' if (never | count + stale | count) > 0 else 'mdi:check-circle' }}
       state: >
-        {% set never = state_attr('sensor.watchdog_details', 'never_triggered') | default([]) %}
+        {% set never = state_attr('sensor.watchdog_details', 'never_triggered') or [] %}
         {% set stale = state_attr('sensor.watchdog_details', 'stale') | default([]) %}
         {% set count = never | count + stale | count %}
         {% if count == 0 %}ok{% else %}{{ count }} issue{{ 's' if count > 1 }}{% endif %}
       attributes:
         never_triggered: >
-          {{ state_attr('sensor.watchdog_details', 'never_triggered') | default([]) }}
+          {{ state_attr('sensor.watchdog_details', 'never_triggered') or [] }}
         stale: >
           {{ state_attr('sensor.watchdog_details', 'stale') | default([]) }}
         ok_count: >
-          {% set never = state_attr('sensor.watchdog_details', 'never_triggered') | default([]) %}
+          {% set never = state_attr('sensor.watchdog_details', 'never_triggered') or [] %}
           {% set stale = state_attr('sensor.watchdog_details', 'stale') | default([]) %}
           {{ states.automation | list | count - never | count - stale | count }}
 
@@ -159,7 +159,7 @@ automation:
         data:
           title: "🔧 Automation health: {{ states('sensor.watchdog_summary') }}"
           message: >
-            {% set never = state_attr('sensor.watchdog_summary', 'never_triggered') | default([]) %}
+            {% set never = state_attr('sensor.watchdog_summary', 'never_triggered') or [] %}
             {% set stale = state_attr('sensor.watchdog_summary', 'stale') | default([]) %}
             {% if never | count > 0 %}❓ Never triggered: {{ never | join(', ') }}.{% endif %}
             {% if stale | count > 0 %} 🕐 Stale: {{ stale | join(', ') }}.{% endif %}

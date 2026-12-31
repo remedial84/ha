@@ -882,134 +882,99 @@
               "dark_mode_image": "/local/maps/up/night/floorplan/base.png?version=E3BEB1CC6DB3A57D639A0B3897CCBC82"
             },
             {
-              "title": "Downstairs",
-              "type": "picture-elements",
+              "dark_mode_image": "/local/maps/down/night/floorplan/base.png?version=760431364A98CB21CAEB0E0EA2D940E3",
               "elements": [
                 {
-                  "type": "custom:config-template-card",
-                  "title": "Rumpus background",
-                  "variables": {
-                    "LIGHT_STATE": "states['light.rumpus'].state",
-                    "COLOR_MODE": "states['light.rumpus'].attributes.color_mode",
-                    "LIGHT_COLOR": "states['light.rumpus'].attributes.hs_color",
-                    "BRIGHTNESS": "states['light.rumpus'].attributes.brightness"
-                  },
-                  "entities": [
-                    "light.rumpus"
-                  ],
                   "element": {
-                    "type": "image",
+                    "entity": "light.rumpus",
                     "image": "/local/maps/down/day/floorplan/transparent.png?version=56ABE4CBC175363DA0810882244B34FF",
                     "state_image": {
                       "on": "${COLOR_MODE === 'color_temp' || (COLOR_MODE === 'rgb' && LIGHT_COLOR && LIGHT_COLOR[0] == 0 && LIGHT_COLOR[1] == 0) ? this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.rumpus.png?version=BFF21396DAC91CB815DF74D1D14CE424' : '/local/maps/down/day/floorplan/light.rumpus.png?version=0D2DFC07C493DB030AA5E3B23768A3EF' : this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.rumpus.red.png?version=CDBD51E0029F40AB366E4A4089E57AEF' : '/local/maps/down/day/floorplan/light.rumpus.red.png?version=B503C7DB914BA67BF6F3FCB195B8DCC7' }"
                     },
-                    "entity": "light.rumpus"
+                    "type": "image"
                   },
+                  "entities": [
+                    "light.rumpus"
+                  ],
                   "style": {
                     "filter": "${COLOR_MODE === 'xy' ?  \"hue-rotate(\" + (LIGHT_COLOR ? LIGHT_COLOR[0] : 0) + \"deg)\" :  \"\" }",
-                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
-                    "mix-blend-mode": "lighten",
-                    "pointer-events": "none",
                     "left": "50%",
+                    "mix-blend-mode": "lighten",
+                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
+                    "pointer-events": "none",
                     "top": "50%",
                     "width": "100%"
+                  },
+                  "title": "Rumpus background",
+                  "type": "custom:config-template-card",
+                  "variables": {
+                    "BRIGHTNESS": "states['light.rumpus'].attributes.brightness",
+                    "COLOR_MODE": "states['light.rumpus'].attributes.color_mode",
+                    "LIGHT_COLOR": "states['light.rumpus'].attributes.hs_color",
+                    "LIGHT_STATE": "states['light.rumpus'].state"
                   }
                 },
                 {
-                  "type": "custom:config-template-card",
-                  "title": "Down Hallway background",
-                  "variables": {
-                    "LIGHT_STATE": "states['light.down_hallway'].state",
-                    "COLOR_MODE": "states['light.down_hallway'].attributes.color_mode",
-                    "LIGHT_COLOR": "states['light.down_hallway'].attributes.hs_color",
-                    "BRIGHTNESS": "states['light.down_hallway'].attributes.brightness"
-                  },
-                  "entities": [
-                    "light.down_hallway"
-                  ],
                   "element": {
-                    "type": "image",
+                    "entity": "light.down_hallway",
                     "image": "/local/maps/down/day/floorplan/transparent.png?version=56ABE4CBC175363DA0810882244B34FF",
                     "state_image": {
                       "on": "${COLOR_MODE === 'color_temp' || (COLOR_MODE === 'rgb' && LIGHT_COLOR && LIGHT_COLOR[0] == 0 && LIGHT_COLOR[1] == 0) ? this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.down_hallway.png?version=D28BBE8801E3D449E96DB751EF3244DB' : '/local/maps/down/day/floorplan/light.down_hallway.png?version=65AB73DDC948CFF97D5F41D01B13464F' : this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.down_hallway.red.png?version=08200AAD8FDB94FC4373E704D6839612' : '/local/maps/down/day/floorplan/light.down_hallway.red.png?version=45C3E662DAD3DCDFA7DC336827D70596' }"
                     },
-                    "entity": "light.down_hallway"
+                    "type": "image"
                   },
+                  "entities": [
+                    "light.down_hallway"
+                  ],
                   "style": {
                     "filter": "${COLOR_MODE === 'xy' ?  \"hue-rotate(\" + (LIGHT_COLOR ? LIGHT_COLOR[0] : 0) + \"deg)\" :  \"\" }",
-                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
-                    "mix-blend-mode": "lighten",
-                    "pointer-events": "none",
                     "left": "50%",
+                    "mix-blend-mode": "lighten",
+                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
+                    "pointer-events": "none",
                     "top": "50%",
                     "width": "100%"
+                  },
+                  "title": "Down Hallway background",
+                  "type": "custom:config-template-card",
+                  "variables": {
+                    "BRIGHTNESS": "states['light.down_hallway'].attributes.brightness",
+                    "COLOR_MODE": "states['light.down_hallway'].attributes.color_mode",
+                    "LIGHT_COLOR": "states['light.down_hallway'].attributes.hs_color",
+                    "LIGHT_STATE": "states['light.down_hallway'].state"
                   }
                 },
                 {
-                  "type": "custom:config-template-card",
-                  "title": "Guest background",
-                  "variables": {
-                    "LIGHT_STATE": "states['light.guest'].state",
-                    "COLOR_MODE": "states['light.guest'].attributes.color_mode",
-                    "LIGHT_COLOR": "states['light.guest'].attributes.hs_color",
-                    "BRIGHTNESS": "states['light.guest'].attributes.brightness"
-                  },
-                  "entities": [
-                    "light.guest"
-                  ],
                   "element": {
-                    "type": "image",
+                    "entity": "light.guest",
                     "image": "/local/maps/down/day/floorplan/transparent.png?version=56ABE4CBC175363DA0810882244B34FF",
                     "state_image": {
                       "on": "${COLOR_MODE === 'color_temp' || (COLOR_MODE === 'rgb' && LIGHT_COLOR && LIGHT_COLOR[0] == 0 && LIGHT_COLOR[1] == 0) ? this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.guestroom.png?version=30EDF2BB0835633C02B6B58DB5109CB1' : '/local/maps/down/day/floorplan/light.guestroom.png?version=190BE0AA6E0F61A8BD4484CA14E76A79' : this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.guestroom.red.png?version=A691D2B0819E527EBB2F9BACA2961555' : '/local/maps/down/day/floorplan/light.guestroom.red.png?version=7E16B385A623D6FDFDBFF8754BA85E01' }"
                     },
-                    "entity": "light.guest"
+                    "type": "image"
                   },
+                  "entities": [
+                    "light.guest"
+                  ],
                   "style": {
                     "filter": "${COLOR_MODE === 'xy' ?  \"hue-rotate(\" + (LIGHT_COLOR ? LIGHT_COLOR[0] : 0) + \"deg)\" :  \"\" }",
-                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
-                    "mix-blend-mode": "lighten",
-                    "pointer-events": "none",
                     "left": "50%",
+                    "mix-blend-mode": "lighten",
+                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
+                    "pointer-events": "none",
                     "top": "50%",
                     "width": "100%"
+                  },
+                  "title": "Guest background",
+                  "type": "custom:config-template-card",
+                  "variables": {
+                    "BRIGHTNESS": "states['light.guest'].attributes.brightness",
+                    "COLOR_MODE": "states['light.guest'].attributes.color_mode",
+                    "LIGHT_COLOR": "states['light.guest'].attributes.hs_color",
+                    "LIGHT_STATE": "states['light.guest'].state"
                   }
                 },
                 {
-                  "type": "conditional",
-                  "conditions": [
-                    {
-                      "entity": "light.laundry",
-                      "state": "on"
-                    }
-                  ],
-                  "elements": [
-                    {
-                      "type": "image",
-                      "tap_action": {
-                        "action": "none"
-                      },
-                      "hold_action": {
-                        "action": "none"
-                      },
-                      "entity": [
-                        "light.laundry"
-                      ],
-                      "image": "/local/maps/down/day/floorplan/light.laundry.png?version=CDC4ABD0D0A12DFF91ECC45BB44C80F5",
-                      "dark_mode_image": "/local/maps/down/night/floorplan/light.laundry.png?version=DD620A5C1D63C0B507E55D5F1419A11D",
-                      "filter": "none",
-                      "style": {
-                        "left": "50%",
-                        "top": "50%",
-                        "width": "100%",
-                        "mix-blend-mode": "lighten"
-                      }
-                    }
-                  ],
-                  "title": "Laundry background"
-                },
-                {
-                  "type": "conditional",
                   "conditions": [
                     {
                       "condition": "state",
@@ -1019,61 +984,61 @@
                   ],
                   "elements": [
                     {
-                      "type": "image",
-                      "tap_action": {
-                        "action": "none"
-                      },
-                      "hold_action": {
-                        "action": "none"
-                      },
+                      "dark_mode_image": "/local/maps/down/night/floorplan/light.storage.png?version=FC248776D839C7197310B9D2551499D3",
                       "entity": [
                         "light.storage"
                       ],
-                      "image": "/local/maps/down/day/floorplan/light.storage.png?version=C7A78944276BFA9B67FF962B54185FD2",
-                      "dark_mode_image": "/local/maps/down/night/floorplan/light.storage.png?version=FC248776D839C7197310B9D2551499D3",
                       "filter": "none",
+                      "hold_action": {
+                        "action": "none"
+                      },
+                      "image": "/local/maps/down/day/floorplan/light.storage.png?version=C7A78944276BFA9B67FF962B54185FD2",
                       "style": {
                         "left": "50%",
+                        "mix-blend-mode": "lighten",
                         "top": "50%",
-                        "width": "100%",
-                        "mix-blend-mode": "lighten"
-                      }
+                        "width": "100%"
+                      },
+                      "tap_action": {
+                        "action": "none"
+                      },
+                      "type": "image"
                     }
                   ],
-                  "title": "Storage background"
+                  "title": "Storage background",
+                  "type": "conditional"
                 },
                 {
-                  "type": "custom:config-template-card",
-                  "title": "Rumpus storeroom background",
-                  "variables": {
-                    "LIGHT_STATE": "states['light.rumpus_store'].state",
-                    "COLOR_MODE": "states['light.rumpus_store'].attributes.color_mode",
-                    "LIGHT_COLOR": "states['light.rumpus_store'].attributes.hs_color",
-                    "BRIGHTNESS": "states['light.rumpus_store'].attributes.brightness"
-                  },
-                  "entities": [
-                    "light.rumpus_store"
-                  ],
                   "element": {
-                    "type": "image",
+                    "entity": "light.rumpus_store",
                     "image": "/local/maps/down/day/floorplan/transparent.png?version=56ABE4CBC175363DA0810882244B34FF",
                     "state_image": {
                       "on": "${COLOR_MODE === 'color_temp' || (COLOR_MODE === 'rgb' && LIGHT_COLOR && LIGHT_COLOR[0] == 0 && LIGHT_COLOR[1] == 0) ? this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.rumpus_store.png?version=CC363BE47396A88324C43D7D73F847AA' : '/local/maps/down/day/floorplan/light.rumpus_store.png?version=5119DCF71FE59C548D1F0636E17B9343' : this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.rumpus_store.red.png?version=266D51BD27D1266B8F56D5B7FC29382D' : '/local/maps/down/day/floorplan/light.rumpus_store.red.png?version=591498BCF0295255D9B82BDB19333116' }"
                     },
-                    "entity": "light.rumpus_store"
+                    "type": "image"
                   },
+                  "entities": [
+                    "light.rumpus_store"
+                  ],
                   "style": {
                     "filter": "${COLOR_MODE === 'xy' ?  \"hue-rotate(\" + (LIGHT_COLOR ? LIGHT_COLOR[0] : 0) + \"deg)\" :  \"\" }",
-                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
-                    "mix-blend-mode": "lighten",
-                    "pointer-events": "none",
                     "left": "50%",
+                    "mix-blend-mode": "lighten",
+                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
+                    "pointer-events": "none",
                     "top": "50%",
                     "width": "100%"
+                  },
+                  "title": "Rumpus storeroom background",
+                  "type": "custom:config-template-card",
+                  "variables": {
+                    "BRIGHTNESS": "states['light.rumpus_store'].attributes.brightness",
+                    "COLOR_MODE": "states['light.rumpus_store'].attributes.color_mode",
+                    "LIGHT_COLOR": "states['light.rumpus_store'].attributes.hs_color",
+                    "LIGHT_STATE": "states['light.rumpus_store'].state"
                   }
                 },
                 {
-                  "type": "conditional",
                   "conditions": [
                     {
                       "entity": "switch.pond_lights",
@@ -1082,30 +1047,30 @@
                   ],
                   "elements": [
                     {
-                      "type": "image",
-                      "tap_action": {
-                        "action": "none"
-                      },
-                      "hold_action": {
-                        "action": "none"
-                      },
+                      "dark_mode_image": "/local/maps/down/night/floorplan/switch.pond_lights.png?version=23D95AE246C2D0DA953A4E5C9CC6A8AE",
                       "entity": [
                         "switch.pond_lights"
                       ],
-                      "image": "/local/maps/down/day/floorplan/switch.pond_lights.png?version=031EF9DFC0D56F8311DE01BD88195251",
-                      "dark_mode_image": "/local/maps/down/night/floorplan/switch.pond_lights.png?version=23D95AE246C2D0DA953A4E5C9CC6A8AE",
                       "filter": "none",
+                      "hold_action": {
+                        "action": "none"
+                      },
+                      "image": "/local/maps/down/day/floorplan/switch.pond_lights.png?version=031EF9DFC0D56F8311DE01BD88195251",
                       "style": {
                         "left": "50%",
+                        "mix-blend-mode": "lighten",
                         "top": "50%",
-                        "width": "100%",
-                        "mix-blend-mode": "lighten"
-                      }
+                        "width": "100%"
+                      },
+                      "tap_action": {
+                        "action": "none"
+                      },
+                      "type": "image"
                     }
-                  ]
+                  ],
+                  "type": "conditional"
                 },
                 {
-                  "type": "conditional",
                   "conditions": [
                     {
                       "condition": "state",
@@ -1115,117 +1080,117 @@
                   ],
                   "elements": [
                     {
-                      "type": "image",
-                      "tap_action": {
-                        "action": "none"
-                      },
-                      "hold_action": {
-                        "action": "none"
-                      },
+                      "dark_mode_image": "/local/maps/down/night/floorplan/light.downstairs.png?version=1139B84C92212B9F621BA497E491A1FC",
                       "entity": [
                         "light.downstairs"
                       ],
-                      "image": "/local/maps/down/day/floorplan/light.downstairs.png?version=7020916CCF7692DAAF648684BE3E4642",
-                      "dark_mode_image": "/local/maps/down/night/floorplan/light.downstairs.png?version=1139B84C92212B9F621BA497E491A1FC",
                       "filter": "none",
+                      "hold_action": {
+                        "action": "none"
+                      },
+                      "image": "/local/maps/down/day/floorplan/light.downstairs.png?version=7020916CCF7692DAAF648684BE3E4642",
                       "style": {
                         "left": "50%",
+                        "mix-blend-mode": "lighten",
                         "top": "50%",
-                        "width": "100%",
-                        "mix-blend-mode": "lighten"
-                      }
+                        "width": "100%"
+                      },
+                      "tap_action": {
+                        "action": "none"
+                      },
+                      "type": "image"
                     }
-                  ]
+                  ],
+                  "type": "conditional"
                 },
                 {
-                  "type": "custom:config-template-card",
-                  "variables": {
-                    "LIGHT_STATE": "states['light.master_bedroom'].state",
-                    "COLOR_MODE": "states['light.master_bedroom'].attributes.color_mode",
-                    "LIGHT_COLOR": "states['light.master_bedroom'].attributes.hs_color",
-                    "BRIGHTNESS": "states['light.master_bedroom'].attributes.brightness"
-                  },
-                  "entities": [
-                    "light.master_bedroom"
-                  ],
                   "element": {
-                    "type": "image",
+                    "entity": "light.master_bedroom",
                     "image": "/local/maps/down/day/floorplan/transparent.png?version=56ABE4CBC175363DA0810882244B34FF",
                     "state_image": {
                       "on": "${COLOR_MODE === 'color_temp' || (COLOR_MODE === 'rgb' && LIGHT_COLOR && LIGHT_COLOR[0] == 0 && LIGHT_COLOR[1] == 0) ? this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.master_bedroom.png?version=44E245F17DFD0283CE0AB74DF2B3D388' : '/local/maps/down/day/floorplan/light.master_bedroom.png?version=DD6285BE7461BFA827609FC6C5CFFA07' : this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.master_bedroom.red.png?version=A42E6CF180F2C7D46FC0E7FDA77B2436' : '/local/maps/down/day/floorplan/light.master_bedroom.red.png?version=C05065D7A21F5388AE0CFF4B538F6ABE' }"
                     },
-                    "entity": "light.master_bedroom"
+                    "type": "image"
                   },
+                  "entities": [
+                    "light.master_bedroom"
+                  ],
                   "style": {
                     "filter": "${COLOR_MODE === 'xy' ?  \"hue-rotate(\" + (LIGHT_COLOR ? LIGHT_COLOR[0] : 0) + \"deg)\" :  \"\" }",
-                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
-                    "mix-blend-mode": "lighten",
-                    "pointer-events": "none",
                     "left": "50%",
+                    "mix-blend-mode": "lighten",
+                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
+                    "pointer-events": "none",
                     "top": "50%",
                     "width": "100%"
+                  },
+                  "type": "custom:config-template-card",
+                  "variables": {
+                    "BRIGHTNESS": "states['light.master_bedroom'].attributes.brightness",
+                    "COLOR_MODE": "states['light.master_bedroom'].attributes.color_mode",
+                    "LIGHT_COLOR": "states['light.master_bedroom'].attributes.hs_color",
+                    "LIGHT_STATE": "states['light.master_bedroom'].state"
                   }
                 },
                 {
-                  "type": "custom:config-template-card",
-                  "variables": {
-                    "LIGHT_STATE": "states['light.down_office'].state",
-                    "COLOR_MODE": "states['light.down_office'].attributes.color_mode",
-                    "LIGHT_COLOR": "states['light.down_office'].attributes.hs_color",
-                    "BRIGHTNESS": "states['light.down_office'].attributes.brightness"
-                  },
-                  "entities": [
-                    "light.down_office"
-                  ],
                   "element": {
-                    "type": "image",
+                    "entity": "light.down_office",
                     "image": "/local/maps/down/day/floorplan/transparent.png?version=56ABE4CBC175363DA0810882244B34FF",
                     "state_image": {
                       "on": "${COLOR_MODE === 'color_temp' || (COLOR_MODE === 'rgb' && LIGHT_COLOR && LIGHT_COLOR[0] == 0 && LIGHT_COLOR[1] == 0) ? this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.down_office.png?version=D759EEF68F9B297651E8D24F83DC1FDF' : '/local/maps/down/day/floorplan/light.down_office.png?version=2E63DCDEC4E5AC9BD208B8D01DFCAFDA' : this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.down_office.red.png?version=343C98266786D8672FB3EC5E25C2A90B' : '/local/maps/down/day/floorplan/light.down_office.red.png?version=0D44812E301A36A7134BCDE54C9920AA' }"
                     },
-                    "entity": "light.down_office"
+                    "type": "image"
                   },
+                  "entities": [
+                    "light.down_office"
+                  ],
                   "style": {
                     "filter": "${COLOR_MODE === 'xy' ?  \"hue-rotate(\" + (LIGHT_COLOR ? LIGHT_COLOR[0] : 0) + \"deg)\" :  \"\" }",
-                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
-                    "mix-blend-mode": "lighten",
-                    "pointer-events": "none",
                     "left": "50%",
+                    "mix-blend-mode": "lighten",
+                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
+                    "pointer-events": "none",
                     "top": "50%",
                     "width": "100%"
+                  },
+                  "type": "custom:config-template-card",
+                  "variables": {
+                    "BRIGHTNESS": "states['light.down_office'].attributes.brightness",
+                    "COLOR_MODE": "states['light.down_office'].attributes.color_mode",
+                    "LIGHT_COLOR": "states['light.down_office'].attributes.hs_color",
+                    "LIGHT_STATE": "states['light.down_office'].state"
                   }
                 },
                 {
-                  "type": "custom:config-template-card",
-                  "variables": {
-                    "LIGHT_STATE": "states['light.master_bathroom'].state",
-                    "COLOR_MODE": "states['light.master_bathroom'].attributes.color_mode",
-                    "LIGHT_COLOR": "states['light.master_bathroom'].attributes.hs_color",
-                    "BRIGHTNESS": "states['light.master_bathroom'].attributes.brightness"
-                  },
-                  "entities": [
-                    "light.master_bathroom"
-                  ],
                   "element": {
-                    "type": "image",
+                    "entity": "light.master_bathroom",
                     "image": "/local/maps/down/day/floorplan/transparent.png?version=56ABE4CBC175363DA0810882244B34FF",
                     "state_image": {
                       "on": "${COLOR_MODE === 'color_temp' || (COLOR_MODE === 'rgb' && LIGHT_COLOR && LIGHT_COLOR[0] == 0 && LIGHT_COLOR[1] == 0) ? this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.master_bathroom.png?version=55CD025935DF74EE7FD88A478FD80F26' : '/local/maps/down/day/floorplan/light.master_bathroom.png?version=1B1A82DAA453FCD1D4D94D3C2354D78B' : this.hass.themes.darkMode ? '/local/maps/down/night/floorplan/light.master_bathroom.red.png?version=C7379AA7FBB6C6084C9B27B191F3028D' : '/local/maps/down/day/floorplan/light.master_bathroom.red.png?version=8DFE729E2C75BBFF0C74D122DB5C7233' }"
                     },
-                    "entity": "light.master_bathroom"
+                    "type": "image"
                   },
+                  "entities": [
+                    "light.master_bathroom"
+                  ],
                   "style": {
                     "filter": "${COLOR_MODE === 'xy' ?  \"hue-rotate(\" + (LIGHT_COLOR ? LIGHT_COLOR[0] : 0) + \"deg)\" :  \"\" }",
-                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
-                    "mix-blend-mode": "lighten",
-                    "pointer-events": "none",
                     "left": "50%",
+                    "mix-blend-mode": "lighten",
+                    "opacity": "${LIGHT_STATE === 'on' ? (BRIGHTNESS / 255) : '100'}",
+                    "pointer-events": "none",
                     "top": "50%",
                     "width": "100%"
+                  },
+                  "type": "custom:config-template-card",
+                  "variables": {
+                    "BRIGHTNESS": "states['light.master_bathroom'].attributes.brightness",
+                    "COLOR_MODE": "states['light.master_bathroom'].attributes.color_mode",
+                    "LIGHT_COLOR": "states['light.master_bathroom'].attributes.hs_color",
+                    "LIGHT_STATE": "states['light.master_bathroom'].state"
                   }
                 },
                 {
-                  "type": "conditional",
                   "conditions": [
                     {
                       "entity": "input_boolean.lights",
@@ -1256,7 +1221,11 @@
                       "type": "state-icon"
                     },
                     {
+                      "double_tap_action": {
+                        "action": "more-info"
+                      },
                       "entity": "light.master_bedroom",
+                      "icon": "mdi:light-recessed",
                       "style": {
                         "left": "69%",
                         "top": "49%"
@@ -1264,11 +1233,7 @@
                       "tap_action": {
                         "action": "toggle"
                       },
-                      "double_tap_action": {
-                        "action": "more-info"
-                      },
-                      "type": "state-icon",
-                      "icon": "mdi:light-recessed"
+                      "type": "state-icon"
                     },
                     {
                       "entity": "light.master_bathroom",
@@ -1282,6 +1247,8 @@
                       "type": "state-icon"
                     },
                     {
+                      "entity": "light.storage",
+                      "icon": "mdi:dome-light",
                       "style": {
                         "left": "39%",
                         "top": "70%"
@@ -1289,9 +1256,7 @@
                       "tap_action": {
                         "action": "toggle"
                       },
-                      "type": "state-icon",
-                      "entity": "light.storage",
-                      "icon": "mdi:dome-light"
+                      "type": "state-icon"
                     },
                     {
                       "entity": "light.downstairs_2",
@@ -1306,6 +1271,7 @@
                     },
                     {
                       "entity": "light.rumpus",
+                      "icon": "mdi:light-recessed",
                       "style": {
                         "left": "65%",
                         "top": "62%"
@@ -1313,11 +1279,11 @@
                       "tap_action": {
                         "action": "toggle"
                       },
-                      "type": "state-icon",
-                      "icon": "mdi:light-recessed"
+                      "type": "state-icon"
                     },
                     {
                       "entity": "light.down_hallway",
+                      "icon": "mdi:light-recessed",
                       "style": {
                         "left": "46%",
                         "top": "61.5%"
@@ -1325,11 +1291,11 @@
                       "tap_action": {
                         "action": "toggle"
                       },
-                      "type": "state-icon",
-                      "icon": "mdi:light-recessed"
+                      "type": "state-icon"
                     },
                     {
                       "entity": "light.down_office",
+                      "icon": "mdi:light-recessed",
                       "style": {
                         "left": "28%",
                         "top": "58.5%"
@@ -1337,11 +1303,11 @@
                       "tap_action": {
                         "action": "toggle"
                       },
-                      "type": "state-icon",
-                      "icon": "mdi:light-recessed"
+                      "type": "state-icon"
                     },
                     {
                       "entity": "light.rumpus_store",
+                      "icon": "mdi:light-recessed",
                       "style": {
                         "left": "52%",
                         "top": "70%"
@@ -1349,29 +1315,28 @@
                       "tap_action": {
                         "action": "toggle"
                       },
-                      "type": "state-icon",
-                      "icon": "mdi:light-recessed"
+                      "type": "state-icon"
                     },
                     {
-                      "type": "state-icon",
+                      "entity": "light.guest",
+                      "hold_action": {
+                        "action": "more-info"
+                      },
+                      "icon": "mdi:light-recessed",
                       "style": {
                         "left": "26%",
                         "top": "47.5%"
                       },
-                      "entity": "light.guest",
                       "tap_action": {
                         "action": "toggle"
                       },
-                      "hold_action": {
-                        "action": "more-info"
-                      },
-                      "icon": "mdi:light-recessed"
+                      "type": "state-icon"
                     }
                   ],
-                  "title": "Lights"
+                  "title": "Lights",
+                  "type": "conditional"
                 },
                 {
-                  "type": "conditional",
                   "conditions": [
                     {
                       "entity": "input_boolean.media",
@@ -1388,26 +1353,26 @@
                       "type": "state-icon"
                     },
                     {
-                      "type": "state-icon",
+                      "entity": "media_player.rumpus_speaker",
                       "style": {
                         "left": "76%",
                         "top": "67%"
                       },
-                      "entity": "media_player.rumpus_speaker"
+                      "type": "state-icon"
                     },
                     {
-                      "type": "state-icon",
+                      "entity": "media_player.kitchenette_speaker",
                       "style": {
                         "left": "32%",
                         "top": "56%"
                       },
-                      "entity": "media_player.kitchenette_speaker"
+                      "type": "state-icon"
                     }
                   ],
-                  "title": "Media Players"
+                  "title": "Media Players",
+                  "type": "conditional"
                 },
                 {
-                  "type": "conditional",
                   "conditions": [
                     {
                       "entity": "input_boolean.water",
@@ -1421,10 +1386,10 @@
                         "left": "50%",
                         "top": "20%"
                       },
-                      "type": "state-icon",
                       "tap_action": {
                         "action": "toggle"
-                      }
+                      },
+                      "type": "state-icon"
                     },
                     {
                       "entity": "switch.veggie_patch_station",
@@ -1432,10 +1397,10 @@
                         "left": "50%",
                         "top": "5%"
                       },
-                      "type": "state-icon",
                       "tap_action": {
                         "action": "toggle"
-                      }
+                      },
+                      "type": "state-icon"
                     },
                     {
                       "entity": "switch.tap_station",
@@ -1443,13 +1408,14 @@
                         "left": "95%",
                         "top": "7%"
                       },
-                      "type": "state-icon",
                       "tap_action": {
                         "action": "toggle"
-                      }
+                      },
+                      "type": "state-icon"
                     }
                   ],
-                  "title": "Water"
+                  "title": "Water",
+                  "type": "conditional"
                 },
                 {
                   "entity": "sensor.washer",
@@ -1500,21 +1466,16 @@
                     "left": "53%",
                     "top": "49%"
                   },
-                  "type": "state-icon",
                   "tap_action": {
                     "action": "toggle"
-                  }
+                  },
+                  "type": "state-icon"
                 },
                 {
-                  "type": "custom:config-template-card",
-                  "entities": [
-                    "input_boolean.car_home",
-                    "sensor.car_charger_status",
-                    "switch.car_charger"
-                  ],
                   "element": {
-                    "type": "custom:button-card",
                     "entity": "sensor.car_charger_status",
+                    "icon": "mdi:ev-station",
+                    "show_name": false,
                     "styles": {
                       "card": [
                         {
@@ -1548,22 +1509,26 @@
                         }
                       ]
                     },
-                    "icon": "mdi:ev-station",
-                    "show_name": false,
                     "tap_action": {
                       "action": "navigate",
                       "navigation_path": "/lovelace-things/car"
-                    }
+                    },
+                    "type": "custom:button-card"
                   },
+                  "entities": [
+                    "input_boolean.car_home",
+                    "sensor.car_charger_status",
+                    "switch.car_charger"
+                  ],
                   "style": {
                     "left": "84%",
-                    "top": "54%",
                     "position": "absolute",
+                    "top": "54%",
                     "transform": "translate(-50%, -50%)"
-                  }
+                  },
+                  "type": "custom:config-template-card"
                 },
                 {
-                  "type": "conditional",
                   "conditions": [
                     {
                       "entity": "input_boolean.climate",
@@ -1580,11 +1545,13 @@
                       "type": "state-icon"
                     }
                   ],
-                  "title": "Climate"
+                  "title": "Climate",
+                  "type": "conditional"
                 }
               ],
               "image": "/local/maps/down/day/floorplan/base.png?version=48C3E6ECAA838CC205463C0DA47EB530",
-              "dark_mode_image": "/local/maps/down/night/floorplan/base.png?version=760431364A98CB21CAEB0E0EA2D940E3"
+              "title": "Downstairs",
+              "type": "picture-elements"
             },
             {
               "show_name": false,
@@ -2190,7 +2157,7 @@
                     "action": "call-service",
                     "service": "script.turn_on",
                     "service_data": {
-                      "entity_id": "script.easter_welcome_from_easter_bunny"
+                      "entity_id": "script.easter_welcome_from_the_easter_bunny"
                     }
                   },
                   "card_mod": {

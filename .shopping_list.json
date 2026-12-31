@@ -47,7 +47,7 @@
   {
     "name": "Hooka cookies",
     "id": "a81f79565f074f9a90c0f4b5ab2c4bfb",
-    "complete": false
+    "complete": true
   },
   {
     "name": "Fish",
@@ -57,6 +57,26 @@
   {
     "name": "Beef brisket",
     "id": "19d53868b4bb4c7aaf264849a15c8c6a",
+    "complete": true
+  },
+  {
+    "name": "Milk",
+    "id": "8c3f562390a847d5a0b216ac26aa6069",
+    "complete": true
+  },
+  {
+    "name": "Cheese",
+    "id": "7c120041f5044ef598d6fe505b0c2619",
+    "complete": true
+  },
+  {
+    "name": "Yogurt",
+    "id": "f5761069c3ae4a0e8c5e41ab7ddeadfb",
     "complete": false
+  },
+  {
+    "name": "Fruits",
+    "id": "33422d2ad41e401ebf171f7b13d7e1ba",
+    "complete": true
   }
 ]

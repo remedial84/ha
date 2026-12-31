@@ -5,46 +5,6 @@
   "data": {
     "items": [
       {
-        "id": "58440f31f4134c8dbb2961a0c0728292",
-        "type": "module",
-        "url": "local/community/lovelace-card-templater/lovelace-card-templater.js"
-      },
-      {
-        "id": "673070e44e1f4ab9b4573156ad38adda",
-        "type": "module",
-        "url": "local/community/config-template-card/config-template-card.js"
-      },
-      {
-        "id": "a5b097e445d04cec80e7f485aa9a63b6",
-        "type": "module",
-        "url": "local/community/lovelace-layout-card/layout-card.js"
-      },
-      {
-        "id": "150c74211cdb4e01be3ecc47f9f64d32",
-        "type": "module",
-        "url": "local/community/lovelace-auto-entities/auto-entities.js"
-      },
-      {
-        "id": "519c0fd3f00545769a026bb90162de83",
-        "type": "module",
-        "url": "local/community/lovelace-hass-aarlo/hass-aarlo.js"
-      },
-      {
-        "id": "60887d4acfd34f388a9a530fffcebc7a",
-        "type": "module",
-        "url": "local/community/mini-graph-card-bundle/mini-graph-card.js"
-      },
-      {
-        "id": "37a2d3be6fc14ff2aec301bde70c6f10",
-        "type": "module",
-        "url": "/local/resources/custom-ui/custom-ui.js"
-      },
-      {
-        "id": "47e39bb824c44b4f98f09dcd7028dbfc",
-        "type": "module",
-        "url": "local/community/calendar-card/calendar-card.js"
-      },
-      {
         "url": "/local/community/bom-weather-card/bom-weather-card.js?v=195497310103",
         "type": "module",
         "id": "a6dbf26799e940aa9051cf346e99e128"
@@ -70,7 +30,7 @@
         "id": "dd9e9b1f4fd142f1b3a71992172f6c78"
       },
       {
-        "url": "/local/community/mini-graph-card/mini-graph-card-bundle.js?v=1512800620130",
+        "url": "/local/community/mini-graph-card/mini-graph-card-bundle.js?v=151280062-v0.14.1",
         "type": "module",
         "id": "b8cb949cb17e4edc864070e63c54dd91"
       },
@@ -100,11 +60,6 @@
         "id": "922210f2b0e0479bb532b3c78dd4911b"
       },
       {
-        "url": "local/community/floor3d-card/floor3d-card.js",
-        "type": "module",
-        "id": "2a084d326e4c44668910c183f55559ad"
-      },
-      {
         "url": "/local/community/platinum-weather-card/platinum-weather-card.js?v=488086721105",
         "type": "module",
         "id": "6ef7efc5f8d742b98c69ec5d537fdfb5"
@@ -126,7 +81,7 @@
       },
       {
         "id": "22bedb3b27fc4a0292a11fc19fd99150",
-        "url": "/local/community/lovelace-mushroom/mushroom.js?v=444350375-v5.4.0",
+        "url": "/local/community/lovelace-mushroom/mushroom.js?v=444350375-v5.5.1",
         "type": "module"
       },
       {
@@ -146,7 +101,17 @@
       },
       {
         "id": "2e2e1a4357934586994c2be13e52e71c",
-        "url": "/local/iso-room/iso-room-card.js?v=0.1.4",
+        "url": "/local/iso/card/0.3.0/iso-room-card.js",
+        "type": "module"
+      },
+      {
+        "id": "e1def5250fc74daea22661ae5f93d3ee",
+        "url": "/local/community/custom-ui/custom-ui.js?v=267558148-20261230.1",
+        "type": "module"
+      },
+      {
+        "id": "2eaf33130298496a8a3b0506a61b88b1",
+        "url": "/local/iso/card/iso-house-card.js",
         "type": "module"
       }
     ]

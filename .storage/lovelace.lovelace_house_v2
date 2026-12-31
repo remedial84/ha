@@ -1,0 +1,2828 @@
+{
+  "version": 1,
+  "minor_version": 1,
+  "key": "lovelace.lovelace_house_v2",
+  "data": {
+    "config": {
+      "views": [
+        {
+          "title": "Upstairs",
+          "path": "upstairs",
+          "icon": "mdi:home-floor-1",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/floor_up",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Upstairs",
+              "lights": [
+                {
+                  "entity": "light.cooking",
+                  "name": "Kitchen cooking"
+                },
+                "light.deck",
+                {
+                  "entity": "light.family",
+                  "name": "Family Room"
+                },
+                {
+                  "entity": "light.front_steps",
+                  "name": "Front Porch"
+                },
+                {
+                  "entity": "light.hallway_2",
+                  "name": "Hallway"
+                },
+                {
+                  "entity": "light.hallway_4",
+                  "name": "Entrance"
+                },
+                {
+                  "entity": "light.living_room",
+                  "name": "Living Room"
+                },
+                "light.office",
+                {
+                  "entity": "light.table",
+                  "name": "Kitchen table"
+                },
+                {
+                  "entity": "light.upstairs",
+                  "name": "Stairs"
+                },
+                {
+                  "entity": "light.valerie",
+                  "name": "Valerie's Room"
+                },
+                {
+                  "entity": "light.wesley",
+                  "name": "Wesley's Room"
+                }
+              ],
+              "links": [
+                {
+                  "room": "kitchen",
+                  "path": "/lovelace-house-v2/kitchen",
+                  "name": "Kitchen",
+                  "entity": "light.kitchen"
+                },
+                {
+                  "room": "living_room",
+                  "path": "/lovelace-house-v2/living_room",
+                  "name": "Living Room",
+                  "entity": [
+                    "light.living_room"
+                  ]
+                },
+                {
+                  "room": "family",
+                  "path": "/lovelace-house-v2/family",
+                  "name": "Family Room",
+                  "entity": [
+                    "light.family"
+                  ]
+                },
+                {
+                  "room": "hallway",
+                  "path": "/lovelace-house-v2/hallway",
+                  "name": "Hallway",
+                  "entity": [
+                    "light.hallway_1",
+                    "light.hallway_2"
+                  ]
+                },
+                {
+                  "room": "entrance",
+                  "path": "/lovelace-house-v2/entrance",
+                  "name": "Entrance",
+                  "entity": [
+                    "light.hallway_3",
+                    "light.hallway_4",
+                    "light.upstairs"
+                  ]
+                },
+                {
+                  "room": "valerie",
+                  "path": "/lovelace-house-v2/valerie",
+                  "name": "Valerie's Room",
+                  "entity": [
+                    "light.valerie",
+                    "light.valerie_strip"
+                  ]
+                },
+                {
+                  "room": "wesley",
+                  "path": "/lovelace-house-v2/wesley",
+                  "name": "Wesley's Room",
+                  "entity": [
+                    "light.wesley"
+                  ]
+                },
+                {
+                  "room": "office",
+                  "path": "/lovelace-house-v2/office",
+                  "name": "Office",
+                  "entity": "light.office"
+                },
+                {
+                  "room": "bathroom",
+                  "path": "/lovelace-house-v2/bathroom",
+                  "name": "Bathroom"
+                },
+                {
+                  "room": "main_ensuite",
+                  "path": "/lovelace-house-v2/main_ensuite",
+                  "name": "Ensuite"
+                },
+                {
+                  "room": "stairwell_up",
+                  "path": "/lovelace-house-v2/stairwell_up",
+                  "name": "Front Porch",
+                  "entity": [
+                    "light.front_steps"
+                  ]
+                },
+                {
+                  "room": "deck",
+                  "path": "/lovelace-house-v2/deck",
+                  "name": "Deck",
+                  "entity": [
+                    "light.deck"
+                  ]
+                },
+                {
+                  "room": "outside",
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Front yard",
+                  "icon": "mdi:tree",
+                  "side": 0,
+                  "at": [
+                    0.87,
+                    0.85
+                  ]
+                },
+                {
+                  "room": "outside",
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Back yard",
+                  "icon": "mdi:tree",
+                  "side": 1,
+                  "at": [
+                    0.16,
+                    0.13
+                  ]
+                }
+              ],
+              "room_labels": false,
+              "house": [
+                {
+                  "kind": "people",
+                  "entity": "group.residents",
+                  "busy": {
+                    "person.chris": "input_select.chris_work_status",
+                    "person.mon": "input_select.mon_work_status"
+                  }
+                },
+                {
+                  "kind": "weather",
+                  "entity": "weather.evatt"
+                },
+                {
+                  "kind": "climate",
+                  "entity": "climate.higgins_moon",
+                  "zones": [
+                    "climate.living",
+                    "climate.kitchen",
+                    "climate.office",
+                    "climate.valerie",
+                    "climate.wesley"
+                  ],
+                  "path": "/lovelace-things/climate"
+                },
+                {
+                  "kind": "lights",
+                  "groups": [
+                    {
+                      "name": "Upstairs",
+                      "lights": [
+                        "light.cooking",
+                        "light.family",
+                        "light.hallway_2",
+                        "light.hallway_4",
+                        "light.living_room",
+                        "light.office",
+                        "light.table",
+                        "light.upstairs",
+                        "light.valerie",
+                        "light.wesley",
+                        "light.valerie_strip"
+                      ]
+                    },
+                    {
+                      "name": "Downstairs",
+                      "lights": [
+                        "light.down_hallway",
+                        "light.down_office",
+                        "light.stair_bottom_lights",
+                        "light.guest",
+                        "light.master_bathroom",
+                        "light.master_bedroom",
+                        "light.pantry",
+                        "light.rumpus",
+                        "light.rumpus_store",
+                        "light.storage"
+                      ]
+                    },
+                    {
+                      "name": "Outside",
+                      "lights": [
+                        "light.front_steps",
+                        "light.deck"
+                      ]
+                    }
+                  ],
+                  "names": {
+                    "light.cooking": "Kitchen cooking",
+                    "light.deck": "Deck",
+                    "light.family": "Family Room",
+                    "light.front_steps": "Front Porch",
+                    "light.hallway_2": "Hallway",
+                    "light.hallway_4": "Entrance",
+                    "light.living_room": "Living Room",
+                    "light.office": "Office",
+                    "light.table": "Kitchen table",
+                    "light.upstairs": "Stairs, top",
+                    "light.valerie": "Valerie's Room",
+                    "light.wesley": "Wesley's Room",
+                    "light.down_hallway": "Down Hallway",
+                    "light.down_office": "Kitchenette",
+                    "light.stair_bottom_lights": "Stairs",
+                    "light.guest": "Guest Room",
+                    "light.master_bathroom": "Master Ensuite",
+                    "light.master_bedroom": "Master Bedroom",
+                    "light.pantry": "Pantry",
+                    "light.rumpus": "Rumpus",
+                    "light.rumpus_store": "Rumpus Store",
+                    "light.storage": "Store Room",
+                    "light.valerie_strip": "Valerie's strip"
+                  },
+                  "home": "group.residents"
+                },
+                {
+                  "entity": [
+                    "switch.adaptive_lighting_mostlights",
+                    "switch.adaptive_lighting_kitchenlights"
+                  ],
+                  "name": "Lights follow the sun",
+                  "said": "Upstairs lights follow the sun",
+                  "icon": "mdi:theme-light-dark",
+                  "tap": "toggle",
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": ""
+                },
+                {
+                  "entity": "input_boolean.motion_sensors",
+                  "name": "Motion sensors",
+                  "icon": "mdi:motion-sensor",
+                  "tap": "toggle",
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": ""
+                },
+                {
+                  "kind": "power",
+                  "entity": "sensor.solaredge_i1_ac_power",
+                  "grid": "sensor.solaredge_i1_m1_ac_power"
+                },
+                {
+                  "kind": "bins",
+                  "bins": [
+                    {
+                      "entity": "calendar.garbage",
+                      "name": "Rubbish",
+                      "color": "#ff6b5e"
+                    },
+                    {
+                      "entity": "calendar.recycling",
+                      "name": "Recycling",
+                      "color": "#ffd54a"
+                    },
+                    {
+                      "entity": "calendar.green_waste",
+                      "name": "Green waste",
+                      "color": "#7ddb7a"
+                    }
+                  ]
+                },
+                {
+                  "entity": "sensor.car_charger_status",
+                  "name": "Car",
+                  "icon": "mdi:car-electric",
+                  "words": {
+                    "home": "Home",
+                    "away": "Away",
+                    "connected": "Plugged in",
+                    "charging": "Charging"
+                  },
+                  "lights_up": [
+                    "charging",
+                    "connected"
+                  ],
+                  "path": "/lovelace-things/car"
+                },
+                {
+                  "entity": "script.climate_home_soon_preheat",
+                  "name": "Home soon",
+                  "said": "The air gets the house ready for you",
+                  "icon": "mdi:home-clock",
+                  "tap": "run",
+                  "when": {
+                    "entity": "group.residents",
+                    "state": "not_home"
+                  }
+                },
+                {
+                  "entity": "binary_sensor.front_door",
+                  "name": "Front door open",
+                  "icon": "mdi:door-open",
+                  "when": {
+                    "state": "on"
+                  },
+                  "battery": "sensor.front_door_battery",
+                  "warn": true,
+                  "path": "/lovelace-house-v2/entrance"
+                },
+                {
+                  "entity": "switch.popups_station",
+                  "name": "Lawn sprinklers",
+                  "icon": "mdi:sprinkler",
+                  "when": {
+                    "state": "on"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": "Lawn",
+                  "path": "/lovelace-things/gardening",
+                  "color": "#7cc8ff"
+                },
+                {
+                  "entity": "switch.veggie_patch_station",
+                  "name": "Veggie patch water",
+                  "icon": "mdi:sprout",
+                  "when": {
+                    "state": "on"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": "Veggies",
+                  "path": "/lovelace-things/gardening",
+                  "color": "#7cc8ff"
+                },
+                {
+                  "entity": "switch.tap_station",
+                  "name": "Garden tap",
+                  "icon": "mdi:water-pump",
+                  "when": {
+                    "state": "on"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": "Tap",
+                  "path": "/lovelace-things/gardening",
+                  "color": "#7cc8ff"
+                },
+                {
+                  "entity": "sensor.washer",
+                  "name": "Washing machine",
+                  "icon": "mdi:washing-machine",
+                  "when": {
+                    "not": "off"
+                  },
+                  "left": "remain_time",
+                  "path": "/lovelace-house-v2/laundry"
+                },
+                {
+                  "kind": "playing",
+                  "entity": [
+                    "media_player.shield_2",
+                    "media_player.living_room_speaker",
+                    "media_player.kitchen_speaker",
+                    "media_player.office_speaker",
+                    "media_player.mons_office_speaker",
+                    "media_player.valerie_speaker",
+                    "media_player.deck_speaker",
+                    "media_player.master_bedroom_speaker",
+                    "media_player.guest_speaker",
+                    "media_player.rumpus_speaker",
+                    "media_player.kitchenette_speaker"
+                  ],
+                  "names": {
+                    "media_player.shield_2": "TV",
+                    "media_player.living_room_speaker": "Living Room",
+                    "media_player.kitchen_speaker": "Kitchen",
+                    "media_player.office_speaker": "Office",
+                    "media_player.mons_office_speaker": "Mon's desk",
+                    "media_player.valerie_speaker": "Valerie's Room",
+                    "media_player.deck_speaker": "Deck",
+                    "media_player.master_bedroom_speaker": "Master Bedroom",
+                    "media_player.guest_speaker": "Guest Room",
+                    "media_player.rumpus_speaker": "Rumpus",
+                    "media_player.kitchenette_speaker": "Kitchenette"
+                  },
+                  "path": "/lovelace-things/media"
+                },
+                {
+                  "entity": "sensor.climate_window_would_help",
+                  "name": "Open a window",
+                  "icon": "mdi:window-open-variant",
+                  "when": {
+                    "state": "true"
+                  },
+                  "path": "/lovelace-things/climate"
+                },
+                {
+                  "entity": "input_boolean.party_mode",
+                  "name": "Party mode",
+                  "icon": "mdi:party-popper",
+                  "when": {
+                    "state": "on"
+                  },
+                  "path": "/lovelace-things/party"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "input_select.chris_work_status",
+                  "name": "Chris at work",
+                  "icon": "mdi:briefcase"
+                },
+                {
+                  "entity": "input_select.mon_work_status",
+                  "name": "Mon at work",
+                  "icon": "mdi:briefcase"
+                },
+                {
+                  "entity": "input_boolean.party_mode",
+                  "name": "Party mode",
+                  "icon": "mdi:party-popper",
+                  "tap": "toggle"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Downstairs",
+          "path": "downstairs",
+          "icon": "mdi:home-floor-0",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/floor_down",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Downstairs",
+              "lights": [
+                {
+                  "entity": "light.down_hallway",
+                  "name": "Down Hallway"
+                },
+                {
+                  "entity": "light.down_office",
+                  "name": "Kitchenette"
+                },
+                {
+                  "entity": "light.stair_bottom_lights",
+                  "layer": "light_downstairs",
+                  "anchor": "light.downstairs",
+                  "name": "Stairs"
+                },
+                {
+                  "entity": "light.guest",
+                  "name": "Guest Room"
+                },
+                {
+                  "entity": "light.master_bathroom",
+                  "name": "Master Ensuite"
+                },
+                {
+                  "entity": "light.master_bedroom",
+                  "name": "Master Bedroom"
+                },
+                "light.pantry",
+                "light.rumpus",
+                {
+                  "entity": "light.rumpus_store",
+                  "name": "Rumpus Store"
+                },
+                {
+                  "entity": "light.storage",
+                  "name": "Store Room"
+                }
+              ],
+              "links": [
+                {
+                  "room": "master_bedroom",
+                  "path": "/lovelace-house-v2/master_bedroom",
+                  "name": "Master Bedroom",
+                  "entity": [
+                    "light.master_bedroom"
+                  ]
+                },
+                {
+                  "room": "master_ensuite",
+                  "path": "/lovelace-house-v2/master_ensuite",
+                  "name": "Master Ensuite",
+                  "entity": [
+                    "light.master_bathroom"
+                  ]
+                },
+                {
+                  "room": "guest",
+                  "path": "/lovelace-house-v2/guest",
+                  "name": "Guest Room",
+                  "entity": [
+                    "light.guest"
+                  ]
+                },
+                {
+                  "room": "guest_ensuite",
+                  "path": "/lovelace-house-v2/guest_ensuite",
+                  "name": "Guest Ensuite"
+                },
+                {
+                  "room": "laundry",
+                  "path": "/lovelace-house-v2/laundry",
+                  "name": "Laundry"
+                },
+                {
+                  "room": "stairwell",
+                  "path": "/lovelace-house-v2/stairwell",
+                  "name": "Stairwell",
+                  "entity": "light.stair_bottom_lights"
+                },
+                {
+                  "room": "down_office",
+                  "path": "/lovelace-house-v2/down_office",
+                  "name": "Kitchenette",
+                  "entity": [
+                    "light.down_office"
+                  ]
+                },
+                {
+                  "room": "down_hallway",
+                  "path": "/lovelace-house-v2/down_hallway",
+                  "name": "Down Hallway",
+                  "entity": [
+                    "light.down_hallway"
+                  ]
+                },
+                {
+                  "room": "rumpus",
+                  "path": "/lovelace-house-v2/rumpus",
+                  "name": "Rumpus",
+                  "entity": [
+                    "light.rumpus"
+                  ]
+                },
+                {
+                  "room": "rumpus_store",
+                  "path": "/lovelace-house-v2/rumpus_store",
+                  "name": "Rumpus Store",
+                  "entity": [
+                    "light.rumpus_store"
+                  ]
+                },
+                {
+                  "room": "store",
+                  "path": "/lovelace-house-v2/store",
+                  "name": "Store Room",
+                  "entity": [
+                    "light.storage"
+                  ]
+                },
+                {
+                  "room": "pantry",
+                  "path": "/lovelace-house-v2/pantry",
+                  "name": "Pantry",
+                  "entity": [
+                    "light.pantry"
+                  ]
+                },
+                {
+                  "room": "server_cupboard",
+                  "path": "/lovelace-house-v2/server_cupboard",
+                  "name": "Server Cupboard",
+                  "entity": [
+                    "light.down_hallway"
+                  ]
+                },
+                {
+                  "room": "outside",
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Front yard",
+                  "icon": "mdi:tree",
+                  "side": 0,
+                  "at": [
+                    0.87,
+                    0.85
+                  ]
+                },
+                {
+                  "room": "outside",
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Back yard",
+                  "icon": "mdi:tree",
+                  "side": 1,
+                  "at": [
+                    0.16,
+                    0.13
+                  ]
+                }
+              ],
+              "room_labels": false,
+              "house": [
+                {
+                  "kind": "people",
+                  "entity": "group.residents",
+                  "busy": {
+                    "person.chris": "input_select.chris_work_status",
+                    "person.mon": "input_select.mon_work_status"
+                  }
+                },
+                {
+                  "kind": "weather",
+                  "entity": "weather.evatt"
+                },
+                {
+                  "kind": "climate",
+                  "entity": "climate.higgins_moon",
+                  "zones": [
+                    "climate.living",
+                    "climate.kitchen",
+                    "climate.office",
+                    "climate.valerie",
+                    "climate.wesley"
+                  ],
+                  "path": "/lovelace-things/climate"
+                },
+                {
+                  "kind": "lights",
+                  "groups": [
+                    {
+                      "name": "Upstairs",
+                      "lights": [
+                        "light.cooking",
+                        "light.family",
+                        "light.hallway_2",
+                        "light.hallway_4",
+                        "light.living_room",
+                        "light.office",
+                        "light.table",
+                        "light.upstairs",
+                        "light.valerie",
+                        "light.wesley",
+                        "light.valerie_strip"
+                      ]
+                    },
+                    {
+                      "name": "Downstairs",
+                      "lights": [
+                        "light.down_hallway",
+                        "light.down_office",
+                        "light.stair_bottom_lights",
+                        "light.guest",
+                        "light.master_bathroom",
+                        "light.master_bedroom",
+                        "light.pantry",
+                        "light.rumpus",
+                        "light.rumpus_store",
+                        "light.storage"
+                      ]
+                    },
+                    {
+                      "name": "Outside",
+                      "lights": [
+                        "light.front_steps",
+                        "light.deck"
+                      ]
+                    }
+                  ],
+                  "names": {
+                    "light.cooking": "Kitchen cooking",
+                    "light.deck": "Deck",
+                    "light.family": "Family Room",
+                    "light.front_steps": "Front Porch",
+                    "light.hallway_2": "Hallway",
+                    "light.hallway_4": "Entrance",
+                    "light.living_room": "Living Room",
+                    "light.office": "Office",
+                    "light.table": "Kitchen table",
+                    "light.upstairs": "Stairs, top",
+                    "light.valerie": "Valerie's Room",
+                    "light.wesley": "Wesley's Room",
+                    "light.down_hallway": "Down Hallway",
+                    "light.down_office": "Kitchenette",
+                    "light.stair_bottom_lights": "Stairs",
+                    "light.guest": "Guest Room",
+                    "light.master_bathroom": "Master Ensuite",
+                    "light.master_bedroom": "Master Bedroom",
+                    "light.pantry": "Pantry",
+                    "light.rumpus": "Rumpus",
+                    "light.rumpus_store": "Rumpus Store",
+                    "light.storage": "Store Room",
+                    "light.valerie_strip": "Valerie's strip"
+                  },
+                  "home": "group.residents"
+                },
+                {
+                  "entity": "switch.adaptive_lighting_downstairslights",
+                  "name": "Lights follow the sun",
+                  "said": "Downstairs lights follow the sun",
+                  "icon": "mdi:theme-light-dark",
+                  "tap": "toggle",
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": ""
+                },
+                {
+                  "entity": "input_boolean.motion_sensors",
+                  "name": "Motion sensors",
+                  "icon": "mdi:motion-sensor",
+                  "tap": "toggle",
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": ""
+                },
+                {
+                  "kind": "power",
+                  "entity": "sensor.solaredge_i1_ac_power",
+                  "grid": "sensor.solaredge_i1_m1_ac_power"
+                },
+                {
+                  "kind": "bins",
+                  "bins": [
+                    {
+                      "entity": "calendar.garbage",
+                      "name": "Rubbish",
+                      "color": "#ff6b5e"
+                    },
+                    {
+                      "entity": "calendar.recycling",
+                      "name": "Recycling",
+                      "color": "#ffd54a"
+                    },
+                    {
+                      "entity": "calendar.green_waste",
+                      "name": "Green waste",
+                      "color": "#7ddb7a"
+                    }
+                  ]
+                },
+                {
+                  "entity": "sensor.car_charger_status",
+                  "name": "Car",
+                  "icon": "mdi:car-electric",
+                  "words": {
+                    "home": "Home",
+                    "away": "Away",
+                    "connected": "Plugged in",
+                    "charging": "Charging"
+                  },
+                  "lights_up": [
+                    "charging",
+                    "connected"
+                  ],
+                  "path": "/lovelace-things/car"
+                },
+                {
+                  "entity": "script.climate_home_soon_preheat",
+                  "name": "Home soon",
+                  "said": "The air gets the house ready for you",
+                  "icon": "mdi:home-clock",
+                  "tap": "run",
+                  "when": {
+                    "entity": "group.residents",
+                    "state": "not_home"
+                  }
+                },
+                {
+                  "entity": "binary_sensor.front_door",
+                  "name": "Front door open",
+                  "icon": "mdi:door-open",
+                  "when": {
+                    "state": "on"
+                  },
+                  "battery": "sensor.front_door_battery",
+                  "warn": true,
+                  "path": "/lovelace-house-v2/entrance"
+                },
+                {
+                  "entity": "switch.popups_station",
+                  "name": "Lawn sprinklers",
+                  "icon": "mdi:sprinkler",
+                  "when": {
+                    "state": "on"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": "Lawn",
+                  "path": "/lovelace-things/gardening",
+                  "color": "#7cc8ff"
+                },
+                {
+                  "entity": "switch.veggie_patch_station",
+                  "name": "Veggie patch water",
+                  "icon": "mdi:sprout",
+                  "when": {
+                    "state": "on"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": "Veggies",
+                  "path": "/lovelace-things/gardening",
+                  "color": "#7cc8ff"
+                },
+                {
+                  "entity": "switch.tap_station",
+                  "name": "Garden tap",
+                  "icon": "mdi:water-pump",
+                  "when": {
+                    "state": "on"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": "Tap",
+                  "path": "/lovelace-things/gardening",
+                  "color": "#7cc8ff"
+                },
+                {
+                  "entity": "sensor.washer",
+                  "name": "Washing machine",
+                  "icon": "mdi:washing-machine",
+                  "when": {
+                    "not": "off"
+                  },
+                  "left": "remain_time",
+                  "path": "/lovelace-house-v2/laundry"
+                },
+                {
+                  "kind": "playing",
+                  "entity": [
+                    "media_player.shield_2",
+                    "media_player.living_room_speaker",
+                    "media_player.kitchen_speaker",
+                    "media_player.office_speaker",
+                    "media_player.mons_office_speaker",
+                    "media_player.valerie_speaker",
+                    "media_player.deck_speaker",
+                    "media_player.master_bedroom_speaker",
+                    "media_player.guest_speaker",
+                    "media_player.rumpus_speaker",
+                    "media_player.kitchenette_speaker"
+                  ],
+                  "names": {
+                    "media_player.shield_2": "TV",
+                    "media_player.living_room_speaker": "Living Room",
+                    "media_player.kitchen_speaker": "Kitchen",
+                    "media_player.office_speaker": "Office",
+                    "media_player.mons_office_speaker": "Mon's desk",
+                    "media_player.valerie_speaker": "Valerie's Room",
+                    "media_player.deck_speaker": "Deck",
+                    "media_player.master_bedroom_speaker": "Master Bedroom",
+                    "media_player.guest_speaker": "Guest Room",
+                    "media_player.rumpus_speaker": "Rumpus",
+                    "media_player.kitchenette_speaker": "Kitchenette"
+                  },
+                  "path": "/lovelace-things/media"
+                },
+                {
+                  "entity": "sensor.climate_window_would_help",
+                  "name": "Open a window",
+                  "icon": "mdi:window-open-variant",
+                  "when": {
+                    "state": "true"
+                  },
+                  "path": "/lovelace-things/climate"
+                },
+                {
+                  "entity": "input_boolean.party_mode",
+                  "name": "Party mode",
+                  "icon": "mdi:party-popper",
+                  "when": {
+                    "state": "on"
+                  },
+                  "path": "/lovelace-things/party"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "input_select.chris_work_status",
+                  "name": "Chris at work",
+                  "icon": "mdi:briefcase"
+                },
+                {
+                  "entity": "input_select.mon_work_status",
+                  "name": "Mon at work",
+                  "icon": "mdi:briefcase"
+                },
+                {
+                  "entity": "input_boolean.party_mode",
+                  "name": "Party mode",
+                  "icon": "mdi:party-popper",
+                  "tap": "toggle"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Kitchen",
+          "path": "kitchen",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/kitchen",
+              "turn_path": "/local/iso/house2/kitchen_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Kitchen",
+              "lights": [
+                {
+                  "entity": "light.table_1",
+                  "name": "Table 1"
+                },
+                {
+                  "entity": "light.table_2",
+                  "name": "Table 2"
+                },
+                {
+                  "entity": "light.table_3",
+                  "name": "Table 3"
+                },
+                {
+                  "entity": "light.table_4",
+                  "name": "Table 4"
+                },
+                {
+                  "entity": "light.cooking_1",
+                  "name": "Cooking 1"
+                },
+                {
+                  "entity": "light.cooking_2",
+                  "name": "Cooking 2"
+                },
+                {
+                  "entity": "light.cooking_3",
+                  "name": "Cooking 3"
+                },
+                {
+                  "entity": "light.cooking_4",
+                  "name": "Cooking 4"
+                },
+                {
+                  "entity": "light.cooking_5",
+                  "name": "Cooking 5"
+                }
+              ],
+              "start_turned": true,
+              "climate": {
+                "entity": "climate.kitchen",
+                "main": "climate.higgins_moon",
+                "name": "Kitchen air"
+              },
+              "info": [
+                {
+                  "entity": "climate.higgins_moon",
+                  "region": "thermostat",
+                  "name": "Whole-house climate",
+                  "path": "/lovelace-things/climate",
+                  "icon": "mdi:home-thermometer"
+                },
+                {
+                  "entity": "media_player.kitchen_speaker",
+                  "region": "media_player.kitchen_speaker",
+                  "kind": "media",
+                  "name": "Speaker"
+                },
+                {
+                  "entity": "binary_sensor.fridge_door",
+                  "name": "Fridge door",
+                  "icon": "mdi:fridge",
+                  "battery": "sensor.fridge_door_battery",
+                  "region": "fridge"
+                },
+                {
+                  "entity": "binary_sensor.freezer_door",
+                  "name": "Freezer door",
+                  "icon": "mdi:fridge-top",
+                  "battery": "sensor.freezer_door_battery",
+                  "region": "freezer"
+                }
+              ],
+              "variants": [
+                {
+                  "name": "fridge",
+                  "entity": "binary_sensor.fridge_door",
+                  "minutes": 20
+                },
+                {
+                  "name": "freezer",
+                  "entity": "binary_sensor.freezer_door",
+                  "minutes": 20
+                }
+              ],
+              "screens": [
+                {
+                  "plane": "thermostat",
+                  "kind": "thermostat",
+                  "entity": "climate.kitchen",
+                  "w": 8,
+                  "h": 8
+                }
+              ],
+              "all_lights": "light.kitchen",
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/family",
+                  "name": "Family Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/hallway",
+                  "name": "Hallway"
+                },
+                {
+                  "path": "/lovelace-house-v2/deck",
+                  "name": "Deck"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Living Room",
+          "path": "living_room",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/living_room",
+              "turn_path": "/local/iso/house2/living_room_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Living Room",
+              "lights": [
+                {
+                  "entity": "light.living_room_downlight_1",
+                  "cover_layer": "light_living_room"
+                },
+                {
+                  "entity": "light.living_room_downlight_2",
+                  "cover_layer": "light_living_room"
+                },
+                {
+                  "entity": "light.living_room_downlight_3",
+                  "cover_layer": "light_living_room"
+                },
+                {
+                  "entity": "light.living_room_downlight_4",
+                  "cover_layer": "light_living_room"
+                },
+                {
+                  "entity": "light.living_room_downlight_5",
+                  "cover_layer": "light_living_room"
+                },
+                {
+                  "entity": "light.living_room_downlight_6",
+                  "cover_layer": "light_living_room"
+                }
+              ],
+              "start_turned": true,
+              "info": [
+                {
+                  "entity": "media_player.shield_2",
+                  "region": "tv",
+                  "name": "TV",
+                  "hold": "toggle"
+                },
+                {
+                  "entity": "media_player.living_room_speaker",
+                  "region": "media_player.living_room_speaker",
+                  "kind": "media",
+                  "name": "Speaker"
+                }
+              ],
+              "power": [
+                {
+                  "layer": "power_tv",
+                  "state_entity": "media_player.shield_2",
+                  "name": "TV screen"
+                }
+              ],
+              "screens": [
+                {
+                  "plane": "tv",
+                  "entity": "media_player.shield_2",
+                  "w": 166,
+                  "h": 94
+                }
+              ],
+              "climate": {
+                "entity": "climate.living",
+                "main": "climate.higgins_moon",
+                "name": "Living room air"
+              },
+              "covers": [
+                {
+                  "entity": "cover.living_room_big_window",
+                  "name": "Big window",
+                  "layer_prefix": "big_"
+                },
+                {
+                  "entity": "cover.living_room_small_window",
+                  "name": "Small window",
+                  "layer_prefix": "small_"
+                }
+              ],
+              "variants": [
+                {
+                  "name": "magpies",
+                  "entity": "calendar.collingwood_magpies_football_club",
+                  "today": true
+                }
+              ],
+              "all_lights": [
+                "light.living_room"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/entrance",
+                  "name": "Entrance"
+                },
+                {
+                  "path": "/lovelace-house-v2/family",
+                  "name": "Family Room"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Family Room",
+          "path": "family",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/family",
+              "turn_path": "/local/iso/house2/family_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Family Room",
+              "lights": [
+                "light.family_1",
+                "light.family_2",
+                "light.family_3",
+                "light.family_4"
+              ],
+              "covers": [
+                {
+                  "entity": "cover.family_room_window",
+                  "name": "Shutter"
+                }
+              ],
+              "pulses": [
+                {
+                  "layer": "glow_buddha",
+                  "every": 60,
+                  "region": "buddha",
+                  "name": "Buddha",
+                  "icon": "mdi:meditation",
+                  "words": [
+                    "Meditating",
+                    "Enlightened"
+                  ]
+                }
+              ],
+              "all_lights": [
+                "light.family"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/kitchen",
+                  "name": "Kitchen"
+                },
+                {
+                  "path": "/lovelace-house-v2/living_room",
+                  "name": "Living Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/deck",
+                  "name": "Deck"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Hallway",
+          "path": "hallway",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/hallway",
+              "turn_path": "/local/iso/house2/hallway_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Hallway",
+              "lights": [
+                "light.hallway_1",
+                "light.hallway_2"
+              ],
+              "info": [
+                {
+                  "entity": "binary_sensor.hallway_motion",
+                  "name": "Movement",
+                  "icon": "mdi:motion-sensor"
+                }
+              ],
+              "signs": [
+                {
+                  "plane": "door_office",
+                  "entity": "input_select.chris_work_status",
+                  "state": "Busy"
+                },
+                {
+                  "plane": "door_wesley",
+                  "entity": "input_select.mon_work_status",
+                  "state": "Busy"
+                }
+              ],
+              "all_lights": [
+                "light.hallway_1",
+                "light.hallway_2"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/kitchen",
+                  "name": "Kitchen"
+                },
+                {
+                  "path": "/lovelace-house-v2/entrance",
+                  "name": "Entrance"
+                },
+                {
+                  "path": "/lovelace-house-v2/wesley",
+                  "name": "Wesley's Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/valerie",
+                  "name": "Valerie's Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/office",
+                  "name": "Office"
+                },
+                {
+                  "path": "/lovelace-house-v2/bathroom",
+                  "name": "Bathroom"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Entrance",
+          "path": "entrance",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/entrance",
+              "turn_path": "/local/iso/house2/entrance_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Entrance",
+              "lights": [
+                "light.hallway_3",
+                "light.hallway_4",
+                {
+                  "entity": "light.upstairs",
+                  "name": "Stairs wall lamp"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "binary_sensor.front_door",
+                  "name": "Front door",
+                  "icon": "mdi:door",
+                  "battery": "sensor.front_door_battery"
+                },
+                {
+                  "entity": "binary_sensor.upstairs_motion",
+                  "name": "Movement",
+                  "icon": "mdi:motion-sensor"
+                }
+              ],
+              "variants": [
+                {
+                  "name": "frontdoor",
+                  "entity": "binary_sensor.front_door"
+                }
+              ],
+              "all_lights": [
+                "light.hallway_3",
+                "light.hallway_4",
+                "light.upstairs"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/living_room",
+                  "name": "Living Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/hallway",
+                  "name": "Hallway"
+                },
+                {
+                  "path": "/lovelace-house-v2/stairwell",
+                  "name": "Stairwell"
+                },
+                {
+                  "path": "/lovelace-house-v2/stairwell_up",
+                  "name": "Front Porch",
+                  "region": [
+                    "front_door",
+                    "door_stairwell_up"
+                  ],
+                  "entity": "binary_sensor.front_door",
+                  "battery": "sensor.front_door_battery"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Valerie's Room",
+          "path": "valerie",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/valerie",
+              "turn_path": "/local/iso/house2/valerie_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Valerie's Room",
+              "lights": [
+                {
+                  "entity": "light.valerie_1",
+                  "cover_layer": "light_valerie"
+                },
+                {
+                  "entity": "light.valerie_2",
+                  "cover_layer": "light_valerie"
+                },
+                {
+                  "entity": "light.valerie_3",
+                  "cover_layer": "light_valerie"
+                },
+                {
+                  "entity": "light.valerie_4",
+                  "cover_layer": "light_valerie"
+                },
+                {
+                  "entity": "light.valerie_strip",
+                  "name": "Under the bed",
+                  "icon": "mdi:led-strip-variant"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "media_player.valerie_speaker",
+                  "region": "media_player.valerie_speaker",
+                  "kind": "media",
+                  "name": "Speaker"
+                }
+              ],
+              "climate": {
+                "entity": "climate.valerie",
+                "main": "climate.higgins_moon",
+                "name": "Valerie's air"
+              },
+              "covers": [
+                {
+                  "entity": "cover.valerie_window",
+                  "name": "Shutter",
+                  "layer_prefix": "blind_"
+                }
+              ],
+              "all_lights": [
+                "light.valerie",
+                "light.valerie_strip"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/hallway",
+                  "name": "Hallway"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Wesley's Room",
+          "path": "wesley",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/wesley",
+              "turn_path": "/local/iso/house2/wesley_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Wesley's Room",
+              "lights": [
+                "light.wesley_1",
+                "light.wesley_2",
+                "light.wesley_3",
+                "light.wesley_4"
+              ],
+              "climate": {
+                "entity": "climate.wesley",
+                "main": "climate.higgins_moon",
+                "name": "Wesley's air"
+              },
+              "info": [
+                {
+                  "entity": "media_player.mons_office_speaker",
+                  "region": "media_player.mons_office_speaker",
+                  "kind": "media",
+                  "name": "Speaker on Mon's desk"
+                },
+                {
+                  "entity": "input_select.mon_work_status",
+                  "name": "Mon at work",
+                  "icon": "mdi:briefcase",
+                  "region": "mon_desk"
+                }
+              ],
+              "all_lights": [
+                "light.wesley"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/hallway",
+                  "name": "Hallway"
+                },
+                {
+                  "path": "/lovelace-house-v2/main_ensuite",
+                  "name": "Ensuite"
+                },
+                {
+                  "path": "/lovelace-house-v2/deck",
+                  "name": "Deck"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Bathroom",
+          "path": "bathroom",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/bathroom",
+              "turn_path": "/local/iso/house2/bathroom_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Bathroom",
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/hallway",
+                  "name": "Hallway"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Ensuite",
+          "path": "main_ensuite",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/main_ensuite",
+              "turn_path": "/local/iso/house2/main_ensuite_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Ensuite",
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/wesley",
+                  "name": "Wesley's Room"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Front Porch",
+          "path": "stairwell_up",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/stairwell_up",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Front Porch",
+              "lights": [
+                {
+                  "entity": "light.front_steps_1",
+                  "name": "Porch light"
+                },
+                {
+                  "entity": "light.front_steps_2",
+                  "name": "Steps wall lamp"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "binary_sensor.front_door",
+                  "name": "Front door",
+                  "icon": "mdi:door",
+                  "battery": "sensor.front_door_battery"
+                },
+                {
+                  "entity": "binary_sensor.front_steps_motion",
+                  "name": "Movement",
+                  "icon": "mdi:motion-sensor"
+                },
+                {
+                  "entity": "camera.northwest",
+                  "name": "Camera",
+                  "icon": "mdi:cctv",
+                  "region": "camera"
+                },
+                {
+                  "entity": "calendar.garbage",
+                  "name": "Rubbish bin",
+                  "icon": "mdi:trash-can",
+                  "kind": "days",
+                  "region": "bin_garbage"
+                },
+                {
+                  "entity": "calendar.recycling",
+                  "name": "Recycling bin",
+                  "icon": "mdi:recycle",
+                  "kind": "days",
+                  "region": "bin_recycling"
+                },
+                {
+                  "entity": "calendar.green_waste",
+                  "name": "Green bin",
+                  "icon": "mdi:leaf",
+                  "kind": "days",
+                  "region": "bin_green"
+                }
+              ],
+              "variants": [
+                {
+                  "name": "frontdoor",
+                  "entity": "binary_sensor.front_door"
+                }
+              ],
+              "all_lights": [
+                "light.front_steps"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/entrance",
+                  "name": "Entrance",
+                  "region": [
+                    "front_door",
+                    "door_entrance"
+                  ],
+                  "entity": "binary_sensor.front_door",
+                  "battery": "sensor.front_door_battery"
+                },
+                {
+                  "path": "/lovelace-house-v2/living_room",
+                  "name": "Living Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Front yard",
+                  "side": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Deck",
+          "path": "deck",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/deck",
+              "turn_path": "/local/iso/house2/deck_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Deck",
+              "lights": [
+                "light.deck_light_1",
+                "light.deck_light_2",
+                "light.deck_light_3",
+                "light.deck_light_4"
+              ],
+              "info": [
+                {
+                  "entity": "media_player.deck_speaker",
+                  "region": "media_player.deck_speaker",
+                  "kind": "media",
+                  "name": "Speaker"
+                }
+              ],
+              "all_lights": [
+                "light.deck"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/kitchen",
+                  "name": "Kitchen"
+                },
+                {
+                  "path": "/lovelace-house-v2/family",
+                  "name": "Family Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/wesley",
+                  "name": "Wesley's Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Back yard",
+                  "side": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Office",
+          "path": "office",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/upstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/office",
+              "turn_path": "/local/iso/house2/office_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Office",
+              "lights": [
+                {
+                  "entity": "light.office_1",
+                  "name": "Light 1 (door end)"
+                },
+                {
+                  "entity": "light.office_2",
+                  "name": "Light 2 (window end)"
+                }
+              ],
+              "covers": [
+                {
+                  "entity": "cover.office_window",
+                  "name": "Shutter",
+                  "layer_prefix": "blind_"
+                }
+              ],
+              "power": [
+                {
+                  "name": "Office PC",
+                  "layer": "pc_on",
+                  "region": "pc",
+                  "entity": "switch.office_pc",
+                  "state_entity": "binary_sensor.office_pc_screens",
+                  "icon": "mdi:desktop-tower-monitor"
+                }
+              ],
+              "overlays": [
+                {
+                  "entity": "binary_sensor.office_pc_screens",
+                  "prefix": "person"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "media_player.office_speaker",
+                  "region": "media_player.office_speaker",
+                  "kind": "media",
+                  "name": "Speaker"
+                },
+                {
+                  "entity": "input_select.chris_work_status",
+                  "name": "Chris at work",
+                  "icon": "mdi:briefcase"
+                },
+                {
+                  "entity": "binary_sensor.office_status",
+                  "region": "velop",
+                  "kind": "status",
+                  "name": "Wi-Fi point",
+                  "icon": "mdi:access-point-network"
+                }
+              ],
+              "climate": {
+                "entity": "climate.office",
+                "main": "climate.higgins_moon",
+                "anchor": "climate.office",
+                "name": "Office air"
+              },
+              "all_lights": "light.office",
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/hallway",
+                  "name": "Hallway"
+                }
+              ]
+            }
+          ],
+          "icon": "mdi:desk"
+        },
+        {
+          "title": "Outside",
+          "path": "outside",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/outside",
+              "turn_path": "/local/iso/house2/outside_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Outside",
+              "lights": [
+                {
+                  "entity": "light.front_steps_1",
+                  "name": "Porch light"
+                },
+                {
+                  "entity": "light.front_steps_2",
+                  "name": "Steps wall lamp"
+                },
+                {
+                  "entity": "light.deck_light_1",
+                  "name": "Deck light 1"
+                },
+                {
+                  "entity": "light.deck_light_2",
+                  "name": "Deck light 2"
+                },
+                {
+                  "entity": "light.deck_light_3",
+                  "name": "Deck light 3"
+                },
+                {
+                  "entity": "light.deck_light_4",
+                  "name": "Deck light 4"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "camera.northwest",
+                  "name": "Camera",
+                  "icon": "mdi:cctv",
+                  "region": "camera"
+                },
+                {
+                  "entity": "sensor.car_charger_status",
+                  "name": "Car",
+                  "icon": "mdi:car-electric",
+                  "region": "car",
+                  "path": "/lovelace-things/car"
+                },
+                {
+                  "entity": "input_boolean.car_home",
+                  "name": "Car at home",
+                  "icon": "mdi:car-select",
+                  "tap": "toggle",
+                  "words": [
+                    "No",
+                    "Yes"
+                  ]
+                },
+                {
+                  "entity": "switch.car_charger",
+                  "name": "Car charger",
+                  "icon": "mdi:ev-station",
+                  "region": "charger"
+                },
+                {
+                  "entity": "switch.pond_lights",
+                  "name": "Pond lights",
+                  "icon": "mdi:string-lights",
+                  "tap": "toggle",
+                  "region": "pond"
+                },
+                {
+                  "entity": "switch.pump",
+                  "name": "Pump",
+                  "icon": "mdi:water-pump",
+                  "region": "pump"
+                },
+                {
+                  "entity": "switch.popups_station",
+                  "name": "Lawn sprinklers",
+                  "icon": "mdi:sprinkler",
+                  "region": "lawn"
+                },
+                {
+                  "entity": "switch.tap_station",
+                  "name": "Garden tap",
+                  "icon": "mdi:water-pump",
+                  "region": "tap"
+                },
+                {
+                  "entity": "switch.veggie_patch_station",
+                  "name": "Veggie patch water",
+                  "icon": "mdi:sprout",
+                  "region": "veggie"
+                },
+                {
+                  "entity": "sensor.solaredge_i1_ac_power",
+                  "name": "Solar power",
+                  "icon": "mdi:solar-power",
+                  "region": "solar"
+                },
+                {
+                  "entity": "calendar.garbage",
+                  "name": "Rubbish bin",
+                  "icon": "mdi:trash-can",
+                  "kind": "days",
+                  "region": "bin_garbage"
+                },
+                {
+                  "entity": "calendar.recycling",
+                  "name": "Recycling bin",
+                  "icon": "mdi:recycle",
+                  "kind": "days",
+                  "region": "bin_recycling"
+                },
+                {
+                  "entity": "calendar.green_waste",
+                  "name": "Green bin",
+                  "icon": "mdi:leaf",
+                  "kind": "days",
+                  "region": "bin_green"
+                }
+              ],
+              "variants": [
+                {
+                  "name": "ioniq",
+                  "entity": "input_boolean.car_home"
+                },
+                {
+                  "name": "frontdoor",
+                  "entity": "binary_sensor.front_door",
+                  "battery": "sensor.front_door_battery"
+                }
+              ],
+              "sprays": [
+                {
+                  "name": "lawn",
+                  "entity": "switch.popups_station"
+                },
+                {
+                  "name": "veggie",
+                  "entity": "switch.veggie_patch_station"
+                }
+              ],
+              "power": [
+                {
+                  "layer": "power_pond",
+                  "state_entity": "switch.pond_lights",
+                  "name": "Pond lights",
+                  "day_gain": 0.4
+                },
+                {
+                  "layer": "win_living_room",
+                  "state_entity": "light.living_room",
+                  "day_gain": 0.3
+                },
+                {
+                  "layer": "win_family",
+                  "state_entity": "light.family",
+                  "day_gain": 0.3
+                },
+                {
+                  "layer": "win_kitchen",
+                  "state_entity": "light.kitchen",
+                  "day_gain": 0.3
+                },
+                {
+                  "layer": "win_wesley",
+                  "state_entity": "light.wesley",
+                  "day_gain": 0.3
+                },
+                {
+                  "layer": "win_valerie",
+                  "state_entity": "light.valerie",
+                  "day_gain": 0.3
+                },
+                {
+                  "layer": "win_office",
+                  "state_entity": "light.office",
+                  "day_gain": 0.3
+                },
+                {
+                  "layer": "win_master_bedroom",
+                  "state_entity": "light.master_bedroom",
+                  "day_gain": 0.3
+                },
+                {
+                  "layer": "win_guest",
+                  "state_entity": "light.guest",
+                  "day_gain": 0.3
+                },
+                {
+                  "layer": "win_rumpus",
+                  "state_entity": "light.rumpus",
+                  "day_gain": 0.3
+                }
+              ],
+              "all_lights": [
+                "light.front_steps",
+                "light.deck"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/stairwell_up",
+                  "name": "Front Porch"
+                },
+                {
+                  "path": "/lovelace-house-v2/deck",
+                  "name": "Deck"
+                },
+                {
+                  "path": "/lovelace-house-v2/entrance",
+                  "name": "Entrance"
+                },
+                {
+                  "path": "/lovelace-house-v2/living_room",
+                  "name": "Living Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/family",
+                  "name": "Family Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/kitchen",
+                  "name": "Kitchen"
+                },
+                {
+                  "path": "/lovelace-house-v2/wesley",
+                  "name": "Wesley's Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/valerie",
+                  "name": "Valerie's Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/office",
+                  "name": "Office"
+                },
+                {
+                  "path": "/lovelace-house-v2/master_bedroom",
+                  "name": "Master Bedroom"
+                },
+                {
+                  "path": "/lovelace-house-v2/guest",
+                  "name": "Guest Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/rumpus",
+                  "name": "Rumpus"
+                },
+                {
+                  "path": "/lovelace-house-v2/down_office",
+                  "name": "Kitchenette"
+                }
+              ],
+              "sides": [
+                "Front yard",
+                "Back yard"
+              ],
+              "house": [
+                {
+                  "kind": "weather",
+                  "entity": "weather.evatt"
+                },
+                {
+                  "kind": "power",
+                  "entity": "sensor.solaredge_i1_ac_power",
+                  "grid": "sensor.solaredge_i1_m1_ac_power"
+                },
+                {
+                  "entity": "sensor.car_charger_status",
+                  "name": "Car",
+                  "icon": "mdi:car-electric",
+                  "words": {
+                    "home": "Home",
+                    "away": "Away",
+                    "connected": "Plugged in",
+                    "charging": "Charging"
+                  },
+                  "lights_up": [
+                    "charging",
+                    "connected"
+                  ],
+                  "path": "/lovelace-things/car"
+                },
+                {
+                  "kind": "bins",
+                  "bins": [
+                    {
+                      "entity": "calendar.garbage",
+                      "name": "Rubbish",
+                      "color": "#ff6b5e"
+                    },
+                    {
+                      "entity": "calendar.recycling",
+                      "name": "Recycling",
+                      "color": "#ffd54a"
+                    },
+                    {
+                      "entity": "calendar.green_waste",
+                      "name": "Green waste",
+                      "color": "#7ddb7a"
+                    }
+                  ]
+                },
+                {
+                  "entity": "switch.popups_station",
+                  "name": "Lawn sprinklers",
+                  "icon": "mdi:sprinkler",
+                  "when": {
+                    "state": "on"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": "Lawn",
+                  "path": "/lovelace-things/gardening",
+                  "color": "#7cc8ff"
+                },
+                {
+                  "entity": "switch.veggie_patch_station",
+                  "name": "Veggie patch water",
+                  "icon": "mdi:sprout",
+                  "when": {
+                    "state": "on"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": "Veggies",
+                  "path": "/lovelace-things/gardening",
+                  "color": "#7cc8ff"
+                },
+                {
+                  "entity": "switch.tap_station",
+                  "name": "Garden tap",
+                  "icon": "mdi:water-pump",
+                  "when": {
+                    "state": "on"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ],
+                  "short": "Tap",
+                  "path": "/lovelace-things/gardening",
+                  "color": "#7cc8ff"
+                },
+                {
+                  "entity": "binary_sensor.front_door",
+                  "name": "Front door open",
+                  "icon": "mdi:door-open",
+                  "when": {
+                    "state": "on"
+                  },
+                  "battery": "sensor.front_door_battery",
+                  "warn": true,
+                  "path": "/lovelace-house-v2/entrance"
+                }
+              ]
+            }
+          ],
+          "icon": "mdi:tree"
+        },
+        {
+          "title": "Master Bedroom",
+          "path": "master_bedroom",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/master_bedroom",
+              "turn_path": "/local/iso/house2/master_bedroom_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Master Bedroom",
+              "lights": [
+                "light.master_bedroom_1",
+                "light.master_bedroom_2",
+                "light.master_bedroom_3",
+                "light.master_bedroom_4",
+                "light.master_bedroom_5",
+                "light.master_bedroom_6",
+                "light.master_bedroom_7"
+              ],
+              "info": [
+                {
+                  "entity": "media_player.master_bedroom_speaker",
+                  "region": "media_player.master_bedroom_speaker",
+                  "kind": "media",
+                  "name": "Speaker"
+                },
+                {
+                  "entity": "binary_sensor.master_bedroom_status",
+                  "region": "velop",
+                  "kind": "status",
+                  "name": "Wi-Fi point",
+                  "icon": "mdi:access-point-network"
+                }
+              ],
+              "switches": [
+                {
+                  "region": "switch_bath",
+                  "name": "Bathroom light",
+                  "lights": [
+                    "light.master_bathroom"
+                  ]
+                }
+              ],
+              "all_lights": [
+                "light.master_bedroom"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/master_ensuite",
+                  "name": "Master Ensuite"
+                },
+                {
+                  "path": "/lovelace-house-v2/stairwell",
+                  "name": "Stairwell"
+                },
+                {
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Back yard",
+                  "side": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Master Ensuite",
+          "path": "master_ensuite",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/master_ensuite",
+              "turn_path": "/local/iso/house2/master_ensuite_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Master Ensuite",
+              "lights": [
+                {
+                  "entity": "light.master_bathroom",
+                  "name": "Bathroom light"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "switch.dehumidifier",
+                  "name": "Dehumidifier",
+                  "icon": "mdi:air-humidifier",
+                  "tap": "toggle",
+                  "region": "dehumidifier"
+                }
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/master_bedroom",
+                  "name": "Master Bedroom"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Guest Room",
+          "path": "guest",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/guest",
+              "turn_path": "/local/iso/house2/guest_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Guest Room",
+              "lights": [
+                {
+                  "entity": "light.guest",
+                  "name": "Guest Room light"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "media_player.guest_speaker",
+                  "region": "media_player.guest_speaker",
+                  "kind": "media",
+                  "name": "Speaker"
+                }
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/guest_ensuite",
+                  "name": "Guest Ensuite"
+                },
+                {
+                  "path": "/lovelace-house-v2/stairwell",
+                  "name": "Stairwell"
+                },
+                {
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Back yard",
+                  "side": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Laundry",
+          "path": "laundry",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/laundry",
+              "turn_path": "/local/iso/house2/laundry_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Laundry",
+              "info": [
+                {
+                  "entity": "sensor.washer",
+                  "name": "Washing machine",
+                  "icon": "mdi:washing-machine",
+                  "region": "washer"
+                }
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/guest_ensuite",
+                  "name": "Guest Ensuite"
+                },
+                {
+                  "path": "/lovelace-house-v2/stairwell",
+                  "name": "Stairwell"
+                },
+                {
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Back yard",
+                  "side": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Stairwell",
+          "path": "stairwell",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/stairwell",
+              "turn_path": "/local/iso/house2/stairwell_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Stairwell",
+              "lights": [
+                {
+                  "entity": "light.downstairs_2",
+                  "name": "Stairs wall lamp"
+                },
+                {
+                  "entity": "light.stair_bottom_1",
+                  "name": "Stair bottom light"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "binary_sensor.downstairs_motion",
+                  "name": "Movement",
+                  "icon": "mdi:motion-sensor"
+                }
+              ],
+              "all_lights": "light.stair_bottom_lights",
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/entrance",
+                  "name": "Entrance"
+                },
+                {
+                  "path": "/lovelace-house-v2/master_bedroom",
+                  "name": "Master Bedroom"
+                },
+                {
+                  "path": "/lovelace-house-v2/guest",
+                  "name": "Guest Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/laundry",
+                  "name": "Laundry"
+                },
+                {
+                  "path": "/lovelace-house-v2/pantry",
+                  "name": "Pantry"
+                },
+                {
+                  "path": "/lovelace-house-v2/down_hallway",
+                  "name": "Down Hallway"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Kitchenette",
+          "path": "down_office",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/down_office",
+              "turn_path": "/local/iso/house2/down_office_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Kitchenette",
+              "lights": [
+                "light.down_office_1",
+                "light.down_office_2",
+                "light.down_office_3",
+                "light.down_office_4"
+              ],
+              "info": [
+                {
+                  "entity": "media_player.kitchenette_speaker",
+                  "region": "media_player.kitchenette_speaker",
+                  "kind": "media",
+                  "name": "Speaker"
+                }
+              ],
+              "all_lights": [
+                "light.down_office"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/down_hallway",
+                  "name": "Down Hallway"
+                },
+                {
+                  "path": "/lovelace-house-v2/store",
+                  "name": "Store Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Outside",
+                  "side": 1
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Rumpus",
+          "path": "rumpus",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/rumpus",
+              "turn_path": "/local/iso/house2/rumpus_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Rumpus",
+              "lights": [
+                "light.rumpus_1",
+                "light.rumpus_2",
+                "light.rumpus_3",
+                "light.rumpus_4",
+                "light.rumpus_5",
+                "light.rumpus_6"
+              ],
+              "climate": {
+                "entity": "climate.rumpus",
+                "name": "Rumpus heater"
+              },
+              "info": [
+                {
+                  "entity": "media_player.rumpus_speaker",
+                  "region": "media_player.rumpus_speaker",
+                  "kind": "media",
+                  "name": "Speaker"
+                }
+              ],
+              "all_lights": [
+                "light.rumpus"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/down_hallway",
+                  "name": "Down Hallway"
+                },
+                {
+                  "path": "/lovelace-house-v2/rumpus_store",
+                  "name": "Rumpus Store"
+                },
+                {
+                  "path": "/lovelace-house-v2/server_cupboard",
+                  "name": "Server Cupboard"
+                },
+                {
+                  "path": "/lovelace-house-v2/outside",
+                  "name": "Outside",
+                  "side": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Rumpus Store",
+          "path": "rumpus_store",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/rumpus_store",
+              "turn_path": "/local/iso/house2/rumpus_store_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Rumpus Store",
+              "lights": [
+                "light.rumpus_store_1",
+                "light.rumpus_store_2"
+              ],
+              "info": [
+                {
+                  "entity": "binary_sensor.rumpus_store_motion",
+                  "name": "Movement",
+                  "icon": "mdi:motion-sensor"
+                }
+              ],
+              "all_lights": [
+                "light.rumpus_store"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/rumpus",
+                  "name": "Rumpus"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Down Hallway",
+          "path": "down_hallway",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/down_hallway",
+              "turn_path": "/local/iso/house2/down_hallway_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Down Hallway",
+              "lights": [
+                "light.down_hallway_1",
+                "light.down_hallway_2",
+                {
+                  "entity": "light.down_hallway_3",
+                  "name": "Light 3 (Rumpus end)"
+                }
+              ],
+              "all_lights": [
+                "light.down_hallway"
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/down_office",
+                  "name": "Kitchenette"
+                },
+                {
+                  "path": "/lovelace-house-v2/rumpus",
+                  "name": "Rumpus"
+                },
+                {
+                  "path": "/lovelace-house-v2/stairwell",
+                  "name": "Stairwell"
+                },
+                {
+                  "path": "/lovelace-house-v2/rumpus_store",
+                  "name": "Rumpus Store"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Store Room",
+          "path": "store",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/store",
+              "turn_path": "/local/iso/house2/store_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Store Room",
+              "lights": [
+                {
+                  "entity": "light.storage",
+                  "name": "Store Room light"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "binary_sensor.storage_motion",
+                  "name": "Movement",
+                  "icon": "mdi:motion-sensor"
+                }
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/down_office",
+                  "name": "Kitchenette"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Pantry",
+          "path": "pantry",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/pantry",
+              "turn_path": "/local/iso/house2/pantry_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Pantry",
+              "lights": [
+                {
+                  "entity": "light.pantry",
+                  "name": "Pantry light"
+                }
+              ],
+              "info": [
+                {
+                  "entity": "binary_sensor.pantry_motion",
+                  "name": "Movement",
+                  "icon": "mdi:motion-sensor"
+                }
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/stairwell",
+                  "name": "Stairwell"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Server Cupboard",
+          "path": "server_cupboard",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/rumpus",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/server_cupboard",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Server Cupboard",
+              "lights": [
+                {
+                  "entity": "light.down_hallway",
+                  "name": "Hallway lights"
+                }
+              ],
+              "max_width": 900,
+              "power": [
+                {
+                  "layer": "power_leds",
+                  "state_entity": "binary_sensor.server_cupboard_status",
+                  "name": "Status lights"
+                },
+                {
+                  "region": "dell",
+                  "name": "Dell OptiPlex"
+                },
+                {
+                  "region": "minipc",
+                  "name": "Mini PC"
+                }
+              ],
+              "info": [
+                {
+                  "region": "velop",
+                  "entity": "binary_sensor.server_cupboard_status",
+                  "name": "Wi-Fi (Velop mesh)",
+                  "kind": "status",
+                  "icon": "mdi:access-point-network"
+                },
+                {
+                  "region": "modem",
+                  "entity": "binary_sensor.mesh_wan_status",
+                  "name": "Internet (modem)",
+                  "kind": "status",
+                  "icon": "mdi:web"
+                },
+                {
+                  "region": "pi",
+                  "entity": "binary_sensor.pi_hole_status",
+                  "name": "Pi-hole",
+                  "kind": "status",
+                  "icon": "mdi:pi-hole"
+                },
+                {
+                  "region": "nas",
+                  "entity": "sensor.immich_disk_available",
+                  "name": "Synology NAS",
+                  "icon": "mdi:nas"
+                }
+              ],
+              "chips": [
+                {
+                  "entity": "sensor.linksys06653_download_speed",
+                  "name": "Download",
+                  "icon": "mdi:download",
+                  "decimals": 0
+                },
+                {
+                  "entity": "sensor.linksys06653_upload_speed",
+                  "name": "Upload",
+                  "icon": "mdi:upload",
+                  "decimals": 0
+                },
+                {
+                  "entity": "sensor.server_cupboard_connected_devices",
+                  "name": "Devices online",
+                  "icon": "mdi:devices"
+                },
+                {
+                  "entity": "sensor.pi_hole_ads_percentage_blocked",
+                  "icon": "mdi:shield-check",
+                  "decimals": 1,
+                  "name": "Adverts blocked"
+                },
+                {
+                  "entity": "sensor.server_cupboard_plex",
+                  "name": "Plex",
+                  "icon": "mdi:plex"
+                }
+              ],
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/rumpus",
+                  "name": "Rumpus"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Guest Ensuite",
+          "path": "guest_ensuite",
+          "subview": true,
+          "back_path": "/lovelace-house-v2/downstairs",
+          "type": "panel",
+          "cards": [
+            {
+              "type": "custom:iso-house-card",
+              "path": "/local/iso/house2/guest_ensuite",
+              "turn_path": "/local/iso/house2/guest_ensuite_b",
+              "manifest": "/local/iso/house2/manifest.json",
+              "notes": "todo.house_notes",
+              "title": "Guest Ensuite",
+              "doors": [
+                {
+                  "path": "/lovelace-house-v2/guest",
+                  "name": "Guest Room"
+                },
+                {
+                  "path": "/lovelace-house-v2/laundry",
+                  "name": "Laundry"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

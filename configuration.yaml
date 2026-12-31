@@ -116,16 +116,16 @@ google_assistant:
       aliases:
         - Downstairs
         - Downstairs lights
-    light.valeries:
+    light.valerie:
       name: Valerie's Light
       aliases:
         - Valerie's room
         - Valerie's bedroom
-    light.hallway_light:
+    light.hallway:
       name: Hallway Light
       aliases:
         - Hallway
-    light.master_bedroom_light:
+    light.master_bedroom:
       name: Master Bedroom Light
       aliases:
         - Bedroom light
@@ -142,7 +142,7 @@ google_assistant:
         - Deck
         - Deck lights
         - Outside lights
-    light.foyer:
+    light.front_door:
       name: Foyer Light
       aliases:
         - Foyer
@@ -279,7 +279,7 @@ google_assistant:
       expose: false
     light.tv_lights:
       expose: false
-    light.pond:
+    light.pond_lights:
       expose: false
     light.storage:
       expose: false
@@ -295,11 +295,10 @@ google_assistant:
       expose: false
 
     # COVERS / ROLLER SHUTTERS
-    # NOTE: entity IDs below are placeholders replace with your actual
-    # cover entity IDs from Developer Tools States filtered to 'cover'
-    # The family room shutter is the only one currently known.
+    # Other covers: cover.living_room_big_window, cover.living_room_small_window,
+    # cover.office_window, cover.valerie_window (exposed with their own names)
 
-    cover.family_room_roller_shutter:
+    cover.family_room_window:
       name: Family Room Shutter
       aliases:
         - Family room blind
@@ -714,7 +713,9 @@ template:
           {% set target = now() + timedelta(minutes=lead) %}
           {% set ns = namespace(t=none) %}
           {% for f in fc['weather.evatt_hourly'].forecast %}
-            {% if as_datetime(f.datetime) <= target %}
+            {# BOM hourly times carry no offset (local time): add ours so they compare with now() #}
+            {% set dts = f.datetime ~ ('' if (f.datetime[19:] | length) > 0 else now().strftime('%z')) %}
+            {% if as_datetime(dts) <= target %}
               {% set ns.t = f.temperature %}
             {% endif %}
           {% endfor %}
@@ -722,7 +723,7 @@ template:
   - switch:
     - unique_id: switch.popups_station
       turn_on:
-      - data_template:
+      - data:
           entity_id: binary_sensor.popup_station_running
           run_seconds: '{{ ((states(''input_number.station_run_time'') | float) * 60)
             | int }}'
@@ -738,7 +739,7 @@ template:
   - switch:
     - unique_id: switch.tap_station
       turn_on:
-      - data_template:
+      - data:
           entity_id: binary_sensor.tap_station_running
           run_seconds: '{{ ((states(''input_number.station_run_time'') | float) * 60)
             | int }}'
@@ -754,7 +755,7 @@ template:
   - switch:
     - unique_id: switch.veggie_patch_station
       turn_on:
-      - data_template:
+      - data:
           entity_id: binary_sensor.veggie_patch_station_running
           run_seconds: '{{ ((states(''input_number.station_run_time'') | float) * 60)
             | int }}'
@@ -770,7 +771,7 @@ template:
   - switch:
     - unique_id: switch.plugged_station
       turn_on:
-      - data_template:
+      - data:
           entity_id: binary_sensor.plugged_station_running
           run_seconds: '{{ ((states(''input_number.station_run_time'') | float) * 60)
             | int }}'
@@ -791,6 +792,7 @@ shell_command:
   system_write_stable_state_booleans:    "echo '{{ snapshot }}' > /config/.stable_state_booleans.json"
   system_write_stable_state_climate:     "echo '{{ snapshot }}' > /config/.stable_state_climate.json"
   system_write_stable_state_meta:        "echo '{{ snapshot }}' > /config/.stable_state_meta.json"
+  frigate_to_nas: sh /config/frigate_to_nas.sh
  
 command_line:
   - sensor:

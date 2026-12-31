@@ -1,26 +1,8 @@
-switch.power:
-  icon: mdi:power
-switch.speakers_vol_up:
-  icon: mdi:volume-plus
-switch.speakers_vol_down:
-  icon: mdi:volume-minus
-switch.flux:
-  icon: mdi:theme-light-dark
 sensor.washer:
   templates:
     icon_color: 'if (state == ''on'') return ''orange'';
 
       '
-sensor.aarlo_temperature_baby_monitor:
-  templates:
-    icon_color: "if (state > 25) {\n      var hue = 0;\n    } else if (state < 15\
-      \ ) {\n      var hue = 250;\n    } else {\n      var hue = Math.round((25 -\
-      \ Number(state))/10*250);\n    }\nreturn 'hsl(' + hue + ',80%,50%)';    \n"
-sensor.wesley_motion_temperature:
-  templates:
-    icon_color: "if (state > 25) {\n      var hue = 0;\n    } else if (state < 15\
-      \ ) {\n      var hue = 250;\n    } else {\n      var hue = Math.round((25 -\
-      \ Number(state))/10*250);\n    }\nreturn 'hsl(' + hue + ',80%,50%)';    \n" 
 input_select.clean_kitchen:
   number: 21
   altnames: kitchen,dining,eating,cooking,main,night
@@ -211,14 +193,6 @@ person.darcy:
   burmese_name: ဒါစီ
   immich_name: Darcy Underwood
 
-
-# Power units of measure
-sensor.solaredge_consumption_energy:
-  unit_of_measurement: Wh
-sensor.solaredge_exported_energy:
-  unit_of_measurement: Wh
-sensor.solaredge_production_energy:
-  unit_of_measurement: Wh
 
 sensor.car_charger_status:
   templates:

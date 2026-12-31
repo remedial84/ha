@@ -63,6 +63,7 @@
   triggers:
   - entity_id:
     - media_player.shield
+    - media_player.android_tv_192_168_14_239
     from: idle
     to: playing
     trigger: state
@@ -77,7 +78,8 @@
     entity_id: input_boolean.rubbishnotified
     state: 'off'
   actions:
-  - data_template:
+  - action: tts.google_cloud_say
+    data_template:
       cache: false
       message: 'Rubbish {% if is_state(''sensor.recycling'', ''1'') %} and recycling
         {% endif %} {% if is_state(''sensor.green_waste'', ''1'') %} and green waste
@@ -85,10 +87,9 @@
 
         '
     entity_id: media_player.mini_speakers
-    action: tts.google_cloud_say
-  - data: {}
+  - action: input_boolean.turn_on
+    data: {}
     entity_id: input_boolean.rubbishnotified
-    action: input_boolean.turn_on
 - id: '1592372446183'
   alias: 'Household: Reset rubbish notified — Day after collection'
   description: ''
@@ -105,15 +106,16 @@
     action: input_boolean.turn_off
 - id: '1593511006745'
   alias: 'System: Set dark theme — Sunset'
-  description: ''
-  trigger:
+  description: Home Assistant now needs a theme name as well as the mode.
+  triggers:
   - event: sunset
-    platform: sun
-  condition: []
-  action:
-  - data:
+    trigger: sun
+  conditions: []
+  actions:
+  - action: frontend.set_theme
+    data:
       mode: dark
-    service: frontend.set_theme
+      name: slate
 - id: '1593511098814'
   alias: 'System: Set light theme — Sunrise'
   description: ''
@@ -547,9 +549,9 @@
   triggers:
   - entity_id:
     - media_player.shield
-    - media_player.plex_plex_for_android_tv_shield
     - media_player.shield_2
     - media_player.living_room_plex_plex_for_android_tv_shield
+    - media_player.android_tv_192_168_14_239
     to:
     - playing
     trigger: state
@@ -557,11 +559,12 @@
   - condition: state
     entity_id: group.living_room_lights
     state: 'on'
-  - condition: time
-    after: '20:30:00'
+  - after: '20:30:00'
     before: 05:00:00
+    condition: time
   actions:
-  - data:
+  - action: light.turn_off
+    data:
       transition: 1
     target:
       entity_id:
@@ -569,15 +572,14 @@
       - light.living_room_downlight_2
       - light.living_room_downlight_3
       - light.living_room_downlight_6
-    action: light.turn_off
-  - data:
-      transition: 1
+  - action: light.turn_on
+    data:
       brightness_pct: 24
+      transition: 1
     target:
       entity_id:
       - light.living_room_downlight_4
       - light.living_room_downlight_5
-    action: light.turn_on
   mode: single
 - id: '1676429055606'
   alias: 'Media: Brighten lights — TV stopped after 8:30pm'
@@ -585,12 +587,14 @@
   triggers:
   - entity_id:
     - media_player.shield
-    - media_player.plex_plex_for_android_tv_shield
-    to: idle
+    - media_player.living_room_plex_plex_for_android_tv_shield
+    - media_player.android_tv_192_168_14_239
     from: playing
+    to: idle
     trigger: state
   - entity_id:
     - media_player.shield
+    - media_player.android_tv_192_168_14_239
     from: paused
     to: idle
     trigger: state
@@ -598,11 +602,12 @@
   - condition: state
     entity_id: group.living_room_lights
     state: 'on'
-  - condition: time
-    after: '20:30:00'
+  - after: '20:30:00'
     before: 05:00:00
+    condition: time
   actions:
-  - data:
+  - action: light.turn_on
+    data:
       transition: 1
     target:
       entity_id:
@@ -610,15 +615,14 @@
       - light.living_room_downlight_2
       - light.living_room_downlight_3
       - light.living_room_downlight_6
-    action: light.turn_on
-  - data:
-      transition: 1
+  - action: light.turn_on
+    data:
       brightness_pct: 24
+      transition: 1
     target:
       entity_id:
       - light.living_room_downlight_4
       - light.living_room_downlight_5
-    action: light.turn_on
   mode: single
 - id: '1676429151110'
   alias: 'Media: Brighten lights — TV paused after 8:30pm'
@@ -626,22 +630,23 @@
   triggers:
   - entity_id:
     - media_player.shield
-    - media_player.plex_plex_for_android_tv_shield
-    to:
-    - paused
+    - media_player.living_room_plex_plex_for_android_tv_shield
+    - media_player.android_tv_192_168_14_239
     from:
     - playing
+    to:
+    - paused
     trigger: state
   conditions:
   - condition: state
     entity_id: group.living_room_lights
     state: 'on'
-  - condition: time
-    after: '20:30:00'
+  - after: '20:30:00'
     before: 05:00:00
+    condition: time
   actions:
-  - data: {}
-    action: switch.turn_on
+  - action: switch.turn_on
+    data: {}
     target:
       entity_id: switch.adaptive_lighting_adapt_brightness_mostlights
   mode: single
@@ -926,7 +931,7 @@
   triggers:
   - entity_id:
     - media_player.shield
-    - media_player.plex_plex_for_android_tv_shield
+    - media_player.living_room_plex_plex_for_android_tv_shield
     - media_player.shield_2
     trigger: state
     to:
@@ -2783,36 +2788,91 @@
   mode: single
 - id: '1765510254438'
   alias: 'Security: Frigate alert — Person arriving detected'
-  use_blueprint:
-    path: SgtBatten/Stable.yaml
-    input:
-      camera:
-      - camera.northwest
-      notify_device: ec6a6e337d275ec4318cb37b4f8a9792
-      notify_group: allphones
+  description: 'Alerts all phones the moment someone arrives, once per person. Reads
+    each tracked person from Frigate instead of its review items, because one review
+    item can hold several walk-ups and may send no update for minutes. Arriving means
+    stepping onto the driveway without having just come from the stairs, or first
+    seen on the stairs when the front door has not been used in the last minute. The
+    TV pop-up automation uses the same rules: change both together.'
+  triggers:
+  - id: Someone on the driveway
+    payload: arrived
+    topic: frigate/events
+    trigger: mqtt
+    value_template: '{% set b = value_json.before %}{% set a = value_json.after %}{{
+      ''arrived'' if value_json.type != ''end'' and a.camera == ''northwest'' and
+      a.label == ''person'' and ''drive'' in a.current_zones and (b.false_positive
+      or ''drive'' not in b.current_zones) else ''no'' }}'
+  - id: Someone on the stairs
+    payload: arrived
+    topic: frigate/events
+    trigger: mqtt
+    value_template: '{% set b = value_json.before %}{% set a = value_json.after %}{{
+      ''arrived'' if value_json.type != ''end'' and a.camera == ''northwest'' and
+      a.label == ''person'' and ''stairs'' in a.current_zones and ''drive'' not in
+      a.entered_zones and (b.false_positive or ''stairs'' not in b.current_zones)
+      else ''no'' }}'
+  conditions:
+  - condition: or
+    conditions:
+    - alias: On the driveway, not coming from the stairs
+      condition: template
+      value_template: '{% set b = trigger.payload_json.before %}{% set a = trigger.payload_json.after
+        %}{% set from_stairs = not b.false_positive and ''stairs'' in b.entered_zones
+        %}{% set stairs_clear = is_state(''binary_sensor.stairs_person_occupancy'',
+        ''off'') and now() - states.binary_sensor.stairs_person_occupancy.last_changed
+        > timedelta(seconds=5) %}{% set door_used = is_state(''binary_sensor.front_door'',
+        ''on'') or now() - states.binary_sensor.front_door.last_changed < timedelta(minutes=1)
+        %}{{ trigger.id == ''Someone on the driveway'' and (not from_stairs or stairs_clear)
+        and not (''stairs'' in a.current_zones and door_used) }}'
+    - alias: First seen on the stairs, not coming out of the front door
+      condition: template
+      value_template: '{{ trigger.id == ''Someone on the stairs'' and is_state(''binary_sensor.drive_person_occupancy'',
+        ''off'') and now() - states.binary_sensor.drive_person_occupancy.last_changed
+        > timedelta(seconds=30) and is_state(''binary_sensor.front_door'', ''off'')
+        and now() - states.binary_sensor.front_door.last_changed > timedelta(minutes=1)
+        }}'
+  actions:
+  - variables:
       base_url: https://ha.remedial.me
-      debug: false
-      labels:
-      - person
-      zone_filter: true
-      zone_multi: true
-      zone_order_enforced: true
-      zones:
-      - drive
-      - stairs
+      event_id: '{{ trigger.payload_json.after.id }}'
+  - action: notify.allphones
+    data:
+      data:
+        actions:
+        - action: URI
+          title: View Clip
+          uri: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
+        - action: URI
+          title: View Stream
+          uri: '{{ base_url }}/api/camera_proxy_stream/camera.northwest?token={{ state_attr(''camera.northwest'',
+            ''access_token'') }}'
+        - action: URI
+          title: Who is it?
+          uri: /lovelace-things/who-is-it
+        attachment:
+          content-type: jpeg
+          url: /api/camera_proxy/camera.northwest
+        clickAction: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
+        color: '#03a9f4'
+        group: northwest-frigate-notification
+        image: /api/camera_proxy/camera.northwest
+        notification_icon: mdi:walk
+        priority: high
+        push:
+          sound:
+            critical: 0
+            name: default
+            volume: 1
+        tag: '{{ event_id }}'
+        ttl: 0
+        url: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
+      message: '{{ trigger.id }}.'
       title: "\U0001F6B6‍♂️ Person Arriving"
-      attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
-      attachment_2: '{{base_url}}/api/frigate{{client_id}}/notifications/{{review_id}}/review_preview.gif'
-      final_update: true
-      button_1: View Clip
-      url_1: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
-      button_2: View Stream
-      url_2: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
-        | lower | replace(''-'',''_'')}}?token={{state_attr(''camera.'' ~ camera,
-        ''access_token'')}}'
-      button_3: Who is it?
-      url_3: /lovelace-things/who-is-it
-      tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+  max: 10
+  mode: parallel
+  trace:
+    stored_traces: 30
 - id: away_mode_everyone_left
   alias: 'Presence: Away mode — Everyone left home'
   description: 'When the last resident leaves: turn off lights and switches, close
@@ -3007,8 +3067,8 @@
 
     '
   triggers:
-  - trigger: time
-    at: '20:30:00'
+  - at: '20:30:00'
+    trigger: time
   conditions:
   - condition: or
     conditions:
@@ -3021,7 +3081,10 @@
   actions:
   - if:
     - condition: state
-      entity_id: media_player.shield
+      entity_id:
+      - media_player.shield
+      - media_player.android_tv_192_168_14_239
+      match: any
       state: playing
     then:
     - action: media_player.turn_off
@@ -3035,10 +3098,10 @@
       state: home
     then:
     - action: media_player.volume_set
-      target:
-        entity_id: media_player.valerie_speaker
       data:
         volume_level: 0.2
+      target:
+        entity_id: media_player.valerie_speaker
     - action: tts.google_cloud_say
       data:
         entity_id: media_player.valerie_speaker
@@ -3049,11 +3112,11 @@
       state: home
     then:
     - action: media_player.volume_set
+      data:
+        volume_level: 0.36
       target:
         entity_id:
         - media_player.mons_office_speaker
-      data:
-        volume_level: 0.36
     - action: tts.google_cloud_say
       data:
         entity_id: media_player.mons_office_speaker
@@ -3269,8 +3332,7 @@
     data:
       value: '[]'
   mode: single
-- &id001
-  id: car_direction_detection
+- id: car_direction_detection
   alias: 'Car: Detect arriving or leaving'
   description: Uses Frigate zone sequence to determine car direction
   triggers:
@@ -3306,40 +3368,74 @@
         target:
           entity_id: input_boolean.car_home
   mode: single
-- *id001
 - id: '1775520095803'
   alias: 'Security: Frigate alert — Person leaving detected'
-  description: ''
-  use_blueprint:
-    path: SgtBatten/Stable.yaml
-    input:
-      camera:
-      - camera.northwest
-      notify_device: ec6a6e337d275ec4318cb37b4f8a9792
-      notify_group: allphones
+  description: 'Alerts all phones when someone steps from the stairs onto the driveway,
+    once per tracked person. Reads each tracked person from Frigate instead of its
+    review items, because one review item can mix people leaving and arriving. Its
+    rule is the opposite of the person arriving automation, so one step onto the driveway
+    never sends both: change them together.'
+  triggers:
+  - id: Someone leaving
+    payload: left
+    topic: frigate/events
+    trigger: mqtt
+    value_template: '{% set b = value_json.before %}{% set a = value_json.after %}{{
+      ''left'' if value_json.type != ''end'' and a.camera == ''northwest'' and a.label
+      == ''person'' and ''drive'' in a.current_zones and (b.false_positive or ''drive''
+      not in b.entered_zones) else ''no'' }}'
+  conditions:
+  - alias: Came from the stairs, or out of the front door
+    condition: template
+    value_template: '{% set b = trigger.payload_json.before %}{% set a = trigger.payload_json.after
+      %}{% set from_stairs = not b.false_positive and ''stairs'' in b.entered_zones
+      %}{% set stairs_clear = is_state(''binary_sensor.stairs_person_occupancy'',
+      ''off'') and now() - states.binary_sensor.stairs_person_occupancy.last_changed
+      > timedelta(seconds=5) %}{% set door_used = is_state(''binary_sensor.front_door'',
+      ''on'') or now() - states.binary_sensor.front_door.last_changed < timedelta(minutes=1)
+      %}{{ (from_stairs and not stairs_clear) or (''stairs'' in a.current_zones and
+      door_used) }}'
+  actions:
+  - variables:
       base_url: https://ha.remedial.me
-      debug: false
-      labels:
-      - person
-      zone_filter: true
-      zone_multi: true
-      zone_order_enforced: true
-      zones:
-      - stairs
-      - drive
+      event_id: '{{ trigger.payload_json.after.id }}'
+  - action: notify.allphones
+    data:
+      data:
+        actions:
+        - action: URI
+          title: View Clip
+          uri: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
+        - action: URI
+          title: View Stream
+          uri: '{{ base_url }}/api/camera_proxy_stream/camera.northwest?token={{ state_attr(''camera.northwest'',
+            ''access_token'') }}'
+        - action: URI
+          title: Who is it?
+          uri: /lovelace-things/who-is-it
+        attachment:
+          content-type: jpeg
+          url: /api/camera_proxy/camera.northwest
+        clickAction: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
+        color: '#03a9f4'
+        group: northwest-frigate-notification
+        image: /api/camera_proxy/camera.northwest
+        notification_icon: mdi:exit-run
+        priority: high
+        push:
+          sound:
+            critical: 0
+            name: default
+            volume: 1
+        tag: '{{ event_id }}-leaving'
+        ttl: 0
+        url: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
+      message: Someone is heading down the driveway.
       title: "\U0001F44B Person Leaving"
-      attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
-      attachment_2: '{{base_url}}/api/frigate{{client_id}}/notifications/{{review_id}}/review_preview.gif'
-      final_update: true
-      button_1: View Clip
-      url_1: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
-      button_2: View Stream
-      url_2: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
-        | lower | replace(''-'',''_'')}}?token={{state_attr(''camera.'' ~ camera,
-        ''access_token'')}}'
-      button_3: Who is it?
-      url_3: /lovelace-things/who-is-it
-      tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+  max: 10
+  mode: parallel
+  trace:
+    stored_traces: 30
 - id: car_charger_not_charging_alert
   alias: 'Car: Alert if not charging'
   description: Alert if car is home and charger is on but no current draw after 10
@@ -4280,3 +4376,958 @@
     data:
       reason: Windows switch changed
   mode: restart
+- id: '1797905604105'
+  alias: 'System: Refresh person pictures — Daily and on arrival or departure'
+  description: 'Shows each person''s daily Immich photo: colour when home, greyscale
+    when away. pyscript.update_profile_pics makes the photos at 3am; this sets them
+    as the real picture on each person at 3:10am and when anyone comes or goes. Replaces
+    the entity_picture template that needed custom-ui.js. Only people with an immich_name
+    are included. The date in the URL makes browsers fetch the new photo, and rolls
+    over at 3:05am so an old photo is never cached under the new date. Remove a person
+    from no_photo once Immich has a usable face for them.'
+  triggers:
+  - at: 03:10:00
+    trigger: time
+  - event: start
+    trigger: homeassistant
+  - event_type: automation_reloaded
+    trigger: event
+  - event_type: person_presence_changed
+    trigger: event
+  - entity_id:
+    - person.alanna
+    - person.amanda
+    - person.bill
+    - person.brian
+    - person.cadence
+    - person.cameron
+    - person.chris
+    - person.darcy
+    - person.frances
+    - person.james
+    - person.ken
+    - person.lauren
+    - person.lisa
+    - person.madeleine
+    - person.melody
+    - person.mon
+    - person.sadwaa
+    - person.than_htay
+    - person.valerie
+    - person.wesley
+    - person.yin_lay
+    to:
+    trigger: state
+  conditions: []
+  actions:
+  - delay:
+      seconds: 2
+  - variables:
+      no_photo:
+      - person.darcy
+      photo_day: '{{ (now() - timedelta(hours=3, minutes=5)).strftime(''%Y%m%d'')
+        }}'
+  - repeat:
+      for_each: "{% set ns = namespace(items=[]) %}\n{% for p in states.person if
+        p.attributes.immich_name is defined and p.entity_id not in no_photo %}\n  {%
+        set url = '/local/people/' ~ p.attributes.id ~ ('_home' if p.state == 'home'
+        else '_not_home') ~ '.png?v=' ~ photo_day %}\n  {% if p.attributes.get('entity_picture')
+        != url %}\n    {% set ns.items = ns.items + [{'person': p.entity_id, 'picture':
+        url}] %}\n  {% endif %}\n{% endfor %}\n{{ ns.items }}"
+      sequence:
+      - action: person.update
+        continue_on_error: true
+        data:
+          picture: '{{ repeat.item.picture }}'
+        target:
+          entity_id: '{{ repeat.item.person }}'
+  max: 10
+  max_exceeded: silent
+  mode: queued
+- id: '1797934517762'
+  alias: 'Media: Update Shield home screen artwork — Shield wakes or Plex gets something
+    new'
+  description: Idempotent. Sends the Remedial Home launcher on the Shield the newest
+    items in Plex (it shows the ones it finds pictures for). Show artwork comes from
+    Sonarr; the launcher looks up the rest itself. Weather, calendar and notices are
+    sent by the separate home screen info automation.
+  triggers:
+  - entity_id: media_player.android_tv_192_168_14_239
+    from:
+    - 'off'
+    - unavailable
+    - unknown
+    trigger: state
+  - entity_id:
+    - sensor.plex_library_tv
+    - sensor.plex_library_movies
+    trigger: state
+  conditions:
+  - condition: template
+    value_template: '{{ states(''media_player.android_tv_192_168_14_239'') not in
+      [''off'', ''unavailable'', ''unknown''] }}'
+  actions:
+  - variables:
+      server: a1c3dcf6e75c3af97b101b212835b18e50202eb1
+  - action: media_player.browse_media
+    continue_on_error: true
+    data:
+      media_content_id: plex://{{ server }}/server/home.movies.recent
+      media_content_type: hub
+    response_variable: movies
+    target:
+      entity_id: media_player.shield
+  - action: media_player.browse_media
+    continue_on_error: true
+    data:
+      media_content_id: plex://{{ server }}/server/home.television.recent
+      media_content_type: hub
+    response_variable: shows
+    target:
+      entity_id: media_player.shield
+  - action: sonarr.get_series
+    continue_on_error: true
+    data:
+      entry_id: '{{ config_entry_id(''sensor.sonarr_upcoming'') }}'
+    response_variable: sonarr
+  - variables:
+      items: '{% set ns = namespace(all=[], out=[], seen=[]) %}{% for src in [movies
+        | default({}), shows | default({})] %}{% if src.get(''media_player.shield'')
+        %}{% for c in (src[''media_player.shield''].children | default([], true))[:15]
+        %}{% set ns.all = ns.all + [{''n'': c.media_content_id.split(''/'')[-1] |
+        int(0), ''k'': c.media_content_type, ''t'': c.title}] %}{% endfor %}{% endif
+        %}{% endfor %}{% for c in ns.all | sort(attribute=''n'', reverse=true) %}{%
+        if ns.out | length < 9 %}{% if c.k == ''movie'' %}{% set name = c.t | regex_replace(''
+        \\(\\d{4}\\)$'', '''') %}{% set year = (c.t | regex_findall(''\\((\\d{4})\\)$'')
+        + [''''])[0] %}{% if name not in ns.seen %}{% set ns.seen = ns.seen + [name]
+        %}{% set ns.out = ns.out + [{''t'': name, ''s'': year, ''m'': name, ''y'':
+        year, ''k'': ''movie'', ''l'': ''plex://libraries/'' ~ server ~ ''/unmatched/%2Flibrary%2Fmetadata%2F''
+        ~ c.n}] %}{% endif %}{% else %}{% set name = c.t.split('' - '')[0] %}{% if
+        name not in ns.seen %}{% set art = namespace(url='''') %}{% for sn, s in ((sonarr
+        | default({})).shows | default({})).items() %}{% if sn | lower == name | lower
+        or (art.url == '''' and (sn | regex_replace('' \\([^)]*\\)$'', '''')) | lower
+        == (name | regex_replace('' \\([^)]*\\)$'', '''')) | lower) %}{% set art.url
+        = s.images.fanart | default('''') %}{% endif %}{% endfor %}{% set ns.seen
+        = ns.seen + [name] %}{% set ns.out = ns.out + [{''t'': name, ''s'': c.t.split(''
+        - '')[1:] | join('' · ''), ''i'': art.url, ''m'': name, ''k'': ''series'',
+        ''l'': ''plex://libraries/'' ~ server ~ ''/unmatched/tv/%2Flibrary%2Fmetadata%2F''
+        ~ c.n}] %}{% endif %}{% endif %}{% endif %}{% endfor %}{{ ns.out }}'
+  - condition: template
+    value_template: '{{ items | length > 0 }}'
+  - action: androidtv.adb_command
+    data:
+      command: '{% macro q(v) %}''{{ v | to_json | replace("''", ''’'') }}''{% endmacro
+        %}am broadcast -n com.remedial.tvhome/.Featured -a com.remedial.tvhome.FEATURE
+        --es items {{ q(items) }}'
+    target:
+      entity_id: media_player.android_tv_192_168_14_239
+  mode: restart
+- id: '1797939038003'
+  alias: 'Media: Swap Spotify for Plex — Spotify song starts on a speaker'
+  description: Google speakers can't use Plex as a music service. When a Spotify song
+    starts on a single speaker, find the same song in the Plex Music library and play
+    that instead, then carry on with the same artist. If Plex doesn't have it, the
+    lookup fails before the speaker is touched and Spotify keeps playing. Speaker
+    group playback is left alone. Turn this automation off to use Spotify normally.
+  triggers:
+  - attribute: media_title
+    entity_id:
+    - media_player.living_room_speaker
+    - media_player.deck_speaker
+    - media_player.kitchen_speaker
+    - media_player.office_speaker
+    - media_player.mons_office_speaker
+    - media_player.master_bedroom_speaker
+    - media_player.rumpus_speaker
+    - media_player.kitchenette_speaker
+    - media_player.valerie_speaker
+    - media_player.guest_speaker
+    for:
+      seconds: 1
+    trigger: state
+  conditions:
+  - condition: template
+    value_template: '{{ state_attr(trigger.entity_id, ''app_name'') == ''Spotify''
+      and state_attr(trigger.entity_id, ''media_title'') and state_attr(trigger.entity_id,
+      ''media_artist'') }}'
+  - condition: template
+    value_template: '{{ state_attr(''media_player.better_speakers'', ''app_name'')
+      != ''Spotify'' and state_attr(''media_player.mini_speakers'', ''app_name'')
+      != ''Spotify'' }}'
+  actions:
+  - event: media_play_plex_song
+    event_data:
+      artist: '{{ (state_attr(trigger.entity_id, ''media_artist'') | string).split('','')[0]
+        | trim }}'
+      speaker: '{{ trigger.entity_id }}'
+      title: '{{ state_attr(trigger.entity_id, ''media_title'') | string | regex_replace(''\s+-\s+.*$'',
+        '''') | regex_replace(''\s*[\(\[](feat|ft|with|from|remaster).*$'', '''',
+        ignorecase=true) | trim }}'
+  max: 10
+  mode: parallel
+- id: '1797939525866'
+  alias: 'Media: Play Plex song then keep going — Requested by event'
+  description: Plays one Plex song on a speaker when the event media_play_plex_song
+    is fired, with speaker, artist, title or plex_key, and offset in seconds. When
+    the song reaches its natural end it carries on with a shuffle of the same artist.
+    If someone stops it, or something else plays, it leaves the speaker alone. Used
+    by the Spotify swap and the resume after announcements automations.
+  triggers:
+  - event_type: media_play_plex_song
+    trigger: event
+  conditions: []
+  actions:
+  - variables:
+      artist: '{{ trigger.event.data.artist | string }}'
+      payload: '{% set d = trigger.event.data %}{% if d.plex_key | default(0) | int(0)
+        > 0 %}{{ ''plex://'' ~ ({''plex_key'': d.plex_key | int, ''offset'': d.offset
+        | default(0) | int(0)} | to_json) }}{% else %}{{ ''plex://'' ~ ({''library_name'':
+        ''Music'', ''artist.title'': d.artist | string, ''track.title'': d.title |
+        default('''') | string, ''maxresults'': 1, ''offset'': d.offset | default(0)
+        | int(0)} | to_json) }}{% endif %}'
+      speaker: '{{ trigger.event.data.speaker }}'
+  - action: media_player.play_media
+    continue_on_error: true
+    data:
+      media_content_id: '{{ payload }}'
+      media_content_type: music
+    target:
+      entity_id: '{{ speaker }}'
+  - continue_on_timeout: false
+    timeout:
+      seconds: 20
+    wait_template: '{{ is_state(speaker, ''playing'') and state_attr(speaker, ''app_name'')
+      == ''Plex'' and state_attr(speaker, ''media_duration'') | float(0) > 0 }}'
+  - delay:
+      seconds: 3
+  - variables:
+      remaining: 9999
+      track: '{{ state_attr(speaker, ''media_title'') | string }}'
+  - repeat:
+      sequence:
+      - variables:
+          remaining: '{% set pos = state_attr(speaker, ''media_position'') | float(0)
+            %}{% set at = state_attr(speaker, ''media_position_updated_at'') %}{%
+            set gone = (as_timestamp(now()) - as_timestamp(at, as_timestamp(now())))
+            if is_state(speaker, ''playing'') else 0 %}{{ (state_attr(speaker, ''media_duration'')
+            | float(0) - pos - gone) | round(0) | int }}'
+      - continue_on_timeout: true
+        timeout:
+          seconds: '{{ [remaining - 6, 3] | max }}'
+        wait_template: '{{ state_attr(speaker, ''media_title'') | string != track
+          or states(speaker) not in [''playing'', ''paused'', ''buffering''] }}'
+      - if:
+        - condition: template
+          value_template: '{{ wait.completed and remaining > 12 }}'
+        then:
+        - stop: Stopped or changed before the end of the song
+      until:
+      - condition: template
+        value_template: '{{ remaining <= 12 or repeat.index >= 200 }}'
+  - continue_on_timeout: false
+    timeout:
+      seconds: 30
+    wait_template: '{{ state_attr(speaker, ''media_title'') | string != track or states(speaker)
+      not in [''playing'', ''paused'', ''buffering''] }}'
+  - delay:
+      seconds: 2
+  - condition: template
+    value_template: '{{ states(speaker) in [''idle'', ''off''] }}'
+  - action: media_player.play_media
+    data:
+      media_content_id: '{{ ''plex://'' ~ ({''library_name'': ''Music'', ''libtype'':
+        ''track'', ''artist.title'': artist | string, ''allow_multiple'': true, ''shuffle'':
+        1, ''maxresults'': 50} | to_json) }}'
+      media_content_type: music
+    target:
+      entity_id: '{{ speaker }}'
+  max: 25
+  mode: parallel
+- id: '1797939527376'
+  alias: 'Media: Resume music after an announcement — Song interrupted'
+  description: 'Announcements replace the music app on Google speakers, so pausing
+    and playing again can''t bring the music back. This watches every speaker: when
+    a song is replaced by something short with no artist (speech or a sound), it waits
+    for that to finish and restarts the song where it was up to, from Plex. Works
+    for any automation or script without changing them. Does nothing when someone
+    stops the music or picks other music.'
+  triggers:
+  - attribute: media_title
+    entity_id:
+    - media_player.mini_speakers
+    - media_player.better_speakers
+    - media_player.living_room_speaker
+    - media_player.deck_speaker
+    - media_player.kitchen_speaker
+    - media_player.office_speaker
+    - media_player.mons_office_speaker
+    - media_player.master_bedroom_speaker
+    - media_player.rumpus_speaker
+    - media_player.kitchenette_speaker
+    - media_player.valerie_speaker
+    - media_player.guest_speaker
+    trigger: state
+  conditions:
+  - condition: template
+    value_template: '{% set f = trigger.from_state %}{{ f is not none and trigger.to_state
+      is not none and f.attributes.get(''app_name'') in [''Plex'', ''Spotify''] and
+      f.attributes.get(''media_title'') and f.attributes.get(''media_artist'') and
+      (f.state in [''playing'', ''buffering''] or (f.state in [''paused'', ''idle'']
+      and as_timestamp(now()) - as_timestamp(f.last_changed) < 10)) }}'
+  actions:
+  - variables:
+      app: '{{ trigger.from_state.attributes.app_name }}'
+      artist: '{% set a = trigger.from_state.attributes.media_artist | string %}{{
+        a if trigger.from_state.attributes.app_name == ''Plex'' else a.split('','')[0]
+        | trim }}'
+      offset: '{% set f = trigger.from_state %}{% set at = as_timestamp(f.attributes.get(''media_position_updated_at''),
+        as_timestamp(now())) %}{% set until = as_timestamp(now()) if f.state in [''playing'',
+        ''buffering''] else as_timestamp(f.last_changed) %}{{ [f.attributes.get(''media_position'')
+        | float(0) + ([until - at, 0] | max) - 3, 0] | max | int }}'
+      plex_key: '{{ (trigger.from_state.attributes.get(''media_content_id'') | string).split(''/'')
+        | last | int(0) if trigger.from_state.attributes.app_name == ''Plex'' else
+        0 }}'
+      speaker: '{{ trigger.entity_id }}'
+      title: '{% set t = trigger.from_state.attributes.media_title | string %}{{ t
+        if trigger.from_state.attributes.app_name == ''Plex'' else t | regex_replace(''\s+-\s+.*$'',
+        '''') | regex_replace(''\s*[\(\[](feat|ft|with|from|remaster).*$'', '''',
+        ignorecase=true) | trim }}'
+  - continue_on_timeout: false
+    timeout:
+      seconds: 8
+    wait_template: '{{ state_attr(speaker, ''media_artist'') or (states(speaker) in
+      [''playing'', ''buffering''] and state_attr(speaker, ''app_name'') not in [none,
+      app]) }}'
+  - condition: template
+    value_template: '{{ not state_attr(speaker, ''media_artist'') }}'
+  - repeat:
+      sequence:
+      - continue_on_timeout: false
+        timeout:
+          seconds: 90
+        wait_template: '{{ states(speaker) not in [''playing'', ''buffering''] or
+          state_attr(speaker, ''media_artist'') }}'
+      - delay:
+          seconds: 1
+      until:
+      - condition: template
+        value_template: '{{ states(speaker) not in [''playing'', ''buffering''] or
+          state_attr(speaker, ''media_artist'') or repeat.index >= 10 }}'
+  - condition: template
+    value_template: '{{ states(speaker) in [''idle'', ''off''] }}'
+  - event: media_play_plex_song
+    event_data:
+      artist: '{{ artist }}'
+      offset: '{{ offset }}'
+      plex_key: '{{ plex_key }}'
+      speaker: '{{ speaker }}'
+      title: '{{ title }}'
+  max: 25
+  mode: parallel
+- id: '1798673575056'
+  alias: 'Media: Update Shield home screen info — Shield wakes, every 15 minutes,
+    or something changes'
+  description: Idempotent. Sends the Remedial Home launcher the weather, the next
+    calendar events, the notices, the family photo album link and whether camera pop-ups
+    are on.
+  triggers:
+  - entity_id: media_player.android_tv_192_168_14_239
+    from:
+    - 'off'
+    - unavailable
+    - unknown
+    trigger: state
+  - minutes: /15
+    trigger: time_pattern
+  - entity_id:
+    - sensor.garbage
+    - sensor.recycling
+    - sensor.green_waste
+    - binary_sensor.washer_run_completed
+    - input_boolean.climate_windows_open
+    - input_text.tv_photo_album_link
+    to:
+    trigger: state
+  - entity_id: input_boolean.car_home
+    for:
+      minutes: 11
+    to: 'on'
+    trigger: state
+  conditions:
+  - condition: template
+    value_template: '{{ states(''media_player.android_tv_192_168_14_239'') not in
+      [''off'', ''unavailable'', ''unknown''] }}'
+  actions:
+  - action: calendar.get_events
+    continue_on_error: true
+    data:
+      end_date_time: '{{ (today_at(''00:00'') + timedelta(days=14)).isoformat() }}'
+      start_date_time: '{{ now().isoformat() }}'
+    response_variable: cal
+    target:
+      entity_id:
+      - calendar.family
+      - calendar.chris_woodbridge
+      - calendar.myat_mon
+      - calendar.valerie_woodbridge
+      - calendar.wesley_woodbridge_gmail_com
+      - calendar.birthdays
+      - calendar.holidays_in_australia
+      - calendar.collingwood_magpies_football_club
+      - calendar.server_cupboard_sonarr
+  - action: weather.get_forecasts
+    continue_on_error: true
+    data:
+      type: hourly
+    response_variable: hourly
+    target:
+      entity_id: weather.evatt_hourly
+  - variables:
+      agenda: '{% set colours = {''calendar.family'': ''#F5F5F5'', ''calendar.chris_woodbridge'':
+        ''#6FB1FF'', ''calendar.myat_mon'': ''#F48FC0'', ''calendar.valerie_woodbridge'':
+        ''#C79BFF'', ''calendar.wesley_woodbridge_gmail_com'': ''#6EDC9A'', ''calendar.birthdays'':
+        ''#FFD166'', ''calendar.holidays_in_australia'': ''#E5A00D'', ''calendar.collingwood_magpies_football_club'':
+        ''#BBBBBB''} %}{% set ns = namespace(all=[], seen=[]) %}{% for id, colour
+        in colours.items() %}{% for e in ((cal | default({})).get(id) or {}).events
+        | default([]) %}{% set key = e.start ~ e.summary %}{% if key not in ns.seen
+        %}{% set ns.seen = ns.seen + [key] %}{% set day = e.start | string | length
+        == 10 %}{% set ns.all = ns.all + [{''s'': e.start | string, ''d'': (e.start
+        | string)[:10], ''h'': '''' if day else (as_local(as_datetime(e.start)).strftime(''%-I:%M%p'')
+        | lower | replace('':00'', '''')), ''t'': e.summary, ''c'': colour, ''x'':
+        as_timestamp(e.end) | int}] %}{% endif %}{% endfor %}{% endfor %}{{ (ns.all
+        | sort(attribute=''s''))[:8] }}'
+      notices: '{% set ns = namespace(out=[], bins=[], eps=[], rain=0) %}{% for h
+        in ((hourly | default({})).get(''weather.evatt_hourly'') or {}).forecast |
+        default([]) %}{% set at = h.datetime[:19] %}{% if (now() - timedelta(hours=1)).strftime(''%Y-%m-%dT%H:%M:%S'')
+        < at < (now() + timedelta(hours=4)).strftime(''%Y-%m-%dT%H:%M:%S'') %}{% set
+        ns.rain = [ns.rain, h.precipitation_probability | default(0, true) | int]
+        | max %}{% endif %}{% endfor %}{% if is_state(''input_boolean.climate_windows_open'',
+        ''on'') and ns.rain >= 40 %}{% set ns.out = ns.out + [''Windows are open and
+        rain is likely''] %}{% endif %}{% for e, n in [(''sensor.garbage'', ''rubbish''),
+        (''sensor.recycling'', ''recycling''), (''sensor.green_waste'', ''green waste'')]
+        %}{% if is_state(e, ''1'') %}{% set ns.bins = ns.bins + [n] %}{% endif %}{%
+        endfor %}{% if ns.bins %}{% set ns.out = ns.out + [''Bins out tonight: ''
+        ~ ns.bins | join('' and '')] %}{% endif %}{% if is_state(''input_boolean.car_home'',
+        ''on'') and now() - states.input_boolean.car_home.last_changed > timedelta(minutes=10)
+        and is_state(''switch.car_charger'', ''on'') and now() - states.switch.car_charger.last_changed
+        > timedelta(minutes=10) and states(''sensor.car_charger_current_consumption'')
+        | float(9999) < 2000 %}{% set ns.out = ns.out + [''Car is home but not charging'']
+        %}{% endif %}{% if states(''sensor.evatt_fire_danger_0'') in [''High'', ''Extreme'',
+        ''Catastrophic''] %}{% set ns.out = ns.out + [''Fire danger today: '' ~ states(''sensor.evatt_fire_danger_0'')]
+        %}{% endif %}{% if is_state(''binary_sensor.washer_run_completed'', ''on'')
+        and now() - states.binary_sensor.washer_run_completed.last_changed < timedelta(hours=6)
+        %}{% set ns.out = ns.out + [''Washing is done''] %}{% endif %}{% for id, days
+        in [(''calendar.birthdays'', 7), (''calendar.collingwood_magpies_football_club'',
+        3)] %}{% for e in ((cal | default({})).get(id) or {}).events | default([])
+        %}{% set n = ((as_datetime((e.start | string)[:10] ~ ''T00:00:00'') | as_local).date()
+        - now().date()).days %}{% if 0 <= n <= days %}{% set ns.out = ns.out + [e.summary
+        ~ ('' today'' if n == 0 else '' tomorrow'' if n == 1 else '' in '' ~ n ~ ''
+        days'')] %}{% endif %}{% endfor %}{% endfor %}{% if states(''sensor.evatt_temp_max_1'')
+        | int(0) >= 35 %}{% set ns.out = ns.out + [''Hot day tomorrow: '' ~ states(''sensor.evatt_temp_max_1'')
+        ~ ''°''] %}{% endif %}{% if states(''sensor.solaredge_i1_m1_ac_power'') |
+        float(0) >= 2000 %}{% set ns.out = ns.out + [''Spare solar: '' ~ (states(''sensor.solaredge_i1_m1_ac_power'')
+        | float / 1000) | round(1) ~ '' kW, good time for washing''] %}{% endif %}{%
+        for e in ((cal | default({})).get(''calendar.server_cupboard_sonarr'') or
+        {}).events | default([]) %}{% if (as_datetime(e.start) | as_local).date()
+        == now().date() %}{% set ep = e.summary.split('' - '')[:2] | join('' '') %}{%
+        if ep not in ns.eps %}{% set ns.eps = ns.eps + [ep] %}{% endif %}{% endif
+        %}{% endfor %}{% if ns.eps %}{% set ns.out = ns.out + [''New today: '' ~ ns.eps[:3]
+        | join('', '')] %}{% endif %}{{ ns.out }}'
+      photos: '{% set l = states(''input_text.tv_photo_album_link'') | trim %}{{ l
+        if l is match(''https?://[A-Za-z0-9._:/~-]+$'') else '''' }}'
+      weather: "{% set icons = {'sunny': '☀️', 'clear-night': '\U0001F319', 'partlycloudy':
+        '⛅', 'cloudy': '☁️', 'rainy': '\U0001F327️', 'pouring': '\U0001F327️', 'lightning':
+        '⛈️', 'lightning-rainy': '⛈️', 'snowy': '\U0001F328️', 'fog': '\U0001F32B️',
+        'windy': '\U0001F4A8', 'windy-variant': '\U0001F4A8', 'hail': '\U0001F328️'}
+        %}{% set t = states('sensor.evatt_temp') %}{% if is_number(t) %}{{ icons.get(states('weather.evatt_hourly'),
+        '') }} {{ t | float | round(0) | int }}°{% if is_number(states('sensor.evatt_temp_max_0'))
+        and now().hour < 18 %}  ·  {{ states('sensor.evatt_temp_max_0') | int }}°
+        top{% endif %}{% if is_number(states('sensor.evatt_rain_chance_0')) and states('sensor.evatt_rain_chance_0')
+        | int >= 20 %}  ·  {{ states('sensor.evatt_rain_chance_0') | int }}% rain{%
+        endif %}{% endif %}"
+  - action: androidtv.adb_command
+    data:
+      command: '{% macro q(v) %}''{{ v | to_json | replace("''", ''’'') }}''{% endmacro
+        %}am broadcast -n com.remedial.tvhome/.Featured -a com.remedial.tvhome.FEATURE
+        --es agenda {{ q(agenda) }} --es weather ''{{ weather | replace("''", ''’'')
+        }}'' --es notices {{ q(notices) }} --es until ''{{ as_timestamp(today_at(''00:00'')
+        + timedelta(days=1)) | int }}'' --es photos ''{{ photos }}'' --es popups ''{{
+        states(''input_boolean.tv_camera_pop_ups'') }}'' --es hook ''http://192.168.14.77:8123/api/webhook/1ea86b64117372711b736d5ca30ddacf'''
+    target:
+      entity_id: media_player.android_tv_192_168_14_239
+  mode: restart
+- id: '1798673576809'
+  alias: 'Media: Show camera on TV — Person on the driveway or stairs'
+  description: 'Shows the Northwest camera in the corner of the TV for 20 seconds
+    each time someone arrives. Only while the TV is on and input_boolean.tv_camera_pop_ups
+    is on. Follows each tracked person from Frigate, so a second person counts while
+    the first is still there. Arriving means stepping onto the driveway without having
+    just come from the stairs, or first seen on the stairs when the front door has
+    not been used in the last minute. Someone who arrives while it is showing keeps
+    it up longer. The phone alert automation uses the same rules: change both together.'
+  triggers:
+  - id: Someone on the driveway
+    payload: arrived
+    topic: frigate/events
+    trigger: mqtt
+    value_template: '{% set b = value_json.before %}{% set a = value_json.after %}{{
+      ''arrived'' if value_json.type != ''end'' and a.camera == ''northwest'' and
+      a.label == ''person'' and ''drive'' in a.current_zones and (b.false_positive
+      or ''drive'' not in b.current_zones) else ''no'' }}'
+  - id: Someone on the stairs
+    payload: arrived
+    topic: frigate/events
+    trigger: mqtt
+    value_template: '{% set b = value_json.before %}{% set a = value_json.after %}{{
+      ''arrived'' if value_json.type != ''end'' and a.camera == ''northwest'' and
+      a.label == ''person'' and ''stairs'' in a.current_zones and ''drive'' not in
+      a.entered_zones and (b.false_positive or ''stairs'' not in b.current_zones)
+      else ''no'' }}'
+  conditions:
+  - condition: state
+    entity_id: input_boolean.tv_camera_pop_ups
+    state: 'on'
+  - condition: template
+    value_template: '{{ states(''media_player.android_tv_192_168_14_239'') not in
+      [''off'', ''unavailable'', ''unknown''] }}'
+  - condition: or
+    conditions:
+    - alias: On the driveway, not coming from the stairs
+      condition: template
+      value_template: '{% set b = trigger.payload_json.before %}{% set a = trigger.payload_json.after
+        %}{% set from_stairs = not b.false_positive and ''stairs'' in b.entered_zones
+        %}{% set stairs_clear = is_state(''binary_sensor.stairs_person_occupancy'',
+        ''off'') and now() - states.binary_sensor.stairs_person_occupancy.last_changed
+        > timedelta(seconds=5) %}{% set door_used = is_state(''binary_sensor.front_door'',
+        ''on'') or now() - states.binary_sensor.front_door.last_changed < timedelta(minutes=1)
+        %}{{ trigger.id == ''Someone on the driveway'' and (not from_stairs or stairs_clear)
+        and not (''stairs'' in a.current_zones and door_used) }}'
+    - alias: First seen on the stairs, not coming out of the front door
+      condition: template
+      value_template: '{{ trigger.id == ''Someone on the stairs'' and is_state(''binary_sensor.drive_person_occupancy'',
+        ''off'') and now() - states.binary_sensor.drive_person_occupancy.last_changed
+        > timedelta(seconds=30) and is_state(''binary_sensor.front_door'', ''off'')
+        and now() - states.binary_sensor.front_door.last_changed > timedelta(minutes=1)
+        }}'
+  actions:
+  - action: androidtv.adb_command
+    data:
+      command: am broadcast -n com.remedial.tvhome/.Featured -a com.remedial.tvhome.FEATURE
+        --es camera 'http://192.168.14.77:8123/api/camera_proxy/camera.northwest?token={{
+        state_attr('camera.northwest', 'access_token') }}' --es name '{{ trigger.id
+        }}' --es seconds 20
+    target:
+      entity_id: media_player.android_tv_192_168_14_239
+  max: 5
+  max_exceeded: silent
+  mode: queued
+  trace:
+    stored_traces: 30
+- id: '1798673579519'
+  alias: 'Media: Turn TV camera pop-ups on or off — Button on the Shield or switch
+    changed'
+  description: Keeps input_boolean.tv_camera_pop_ups and the camera button on the
+    Shield home screen the same. The button calls a local-only webhook.
+  triggers:
+  - allowed_methods:
+    - POST
+    id: button
+    local_only: true
+    trigger: webhook
+    webhook_id: 1ea86b64117372711b736d5ca30ddacf
+  - entity_id: input_boolean.tv_camera_pop_ups
+    id: switch
+    to:
+    - 'on'
+    - 'off'
+    trigger: state
+  conditions: []
+  actions:
+  - choose:
+    - conditions:
+      - condition: trigger
+        id: button
+      - condition: template
+        value_template: '{{ trigger.query.get(''popups'') in [''on'', ''off''] }}'
+      sequence:
+      - action: input_boolean.turn_{{ trigger.query.popups }}
+        target:
+          entity_id: input_boolean.tv_camera_pop_ups
+    - conditions:
+      - condition: trigger
+        id: switch
+      - condition: template
+        value_template: '{{ states(''media_player.android_tv_192_168_14_239'') not
+          in [''off'', ''unavailable'', ''unknown''] }}'
+      sequence:
+      - action: androidtv.adb_command
+        data:
+          command: am broadcast -n com.remedial.tvhome/.Featured -a com.remedial.tvhome.FEATURE
+            --es popups {{ trigger.to_state.state }}
+        target:
+          entity_id: media_player.android_tv_192_168_14_239
+  max: 5
+  mode: queued
+- id: '1798673580980'
+  alias: 'Media: Show countdown on TV — Countdown timer started, changed or cancelled'
+  description: Shows timer.tv_countdown over whatever is on the TV. Start the timer
+    with any length to use it for any outing; cancel it to take it off the screen.
+  triggers:
+  - entity_id: timer.tv_countdown
+    id: start
+    to: active
+    trigger: state
+  - event_data:
+      entity_id: timer.tv_countdown
+    event_type: timer.restarted
+    id: start
+    trigger: event
+  - event_data:
+      entity_id: timer.tv_countdown
+    event_type: timer.cancelled
+    id: stop
+    trigger: event
+  - entity_id: media_player.android_tv_192_168_14_239
+    from:
+    - 'off'
+    - unavailable
+    - unknown
+    id: start
+    trigger: state
+  conditions:
+  - condition: template
+    value_template: '{{ states(''media_player.android_tv_192_168_14_239'') not in
+      [''off'', ''unavailable'', ''unknown''] }}'
+  - condition: template
+    value_template: '{{ trigger.id == ''stop'' or is_state(''timer.tv_countdown'',
+      ''active'') }}'
+  actions:
+  - variables:
+      minutes: '{% set p = (state_attr(''timer.tv_countdown'', ''duration'') or ''0:30:00'').split('':'')
+        %}{{ [1, p[0] | int * 60 + p[1] | int] | max }}'
+      school: '{{ is_state(''input_boolean.tv_school_morning_countdown'', ''on'')
+        and state_attr(''timer.tv_countdown'', ''finishes_at'') is not none and (as_datetime(state_attr(''timer.tv_countdown'',
+        ''finishes_at'')) | as_local - today_at(states(''input_datetime.tv_leave_for_school''))).total_seconds()
+        | abs < 90 }}'
+  - action: androidtv.adb_command
+    data:
+      command: am broadcast -n com.remedial.tvhome/.Featured -a com.remedial.tvhome.FEATURE
+        --es leave {{ 0 if trigger.id == 'stop' else as_timestamp(state_attr('timer.tv_countdown',
+        'finishes_at')) | int }} --es name '{{ 'School in' if school else 'Leaving
+        in' }}' --es minutes {{ minutes }}
+    target:
+      entity_id: media_player.android_tv_192_168_14_239
+  max: 5
+  mode: queued
+- id: '1798673582433'
+  alias: 'Media: Start school countdown on TV — 30 minutes before leaving time'
+  description: On ACT public school days, starts timer.tv_countdown 30 minutes before
+    input_datetime.tv_leave_for_school. Turn it on and off with input_boolean.tv_school_morning_countdown.
+    Term dates are for 2027 and need updating for 2028.
+  triggers:
+  - at:
+      entity_id: input_datetime.tv_leave_for_school
+      offset: -00:30:00
+    trigger: time
+  conditions:
+  - condition: state
+    entity_id: input_boolean.tv_school_morning_countdown
+    state: 'on'
+  - condition: state
+    entity_id: binary_sensor.workday_sensor
+    state: 'on'
+  - condition: time
+    weekday:
+    - mon
+    - tue
+    - wed
+    - thu
+    - fri
+  - condition: template
+    value_template: '{% set d = now().strftime(''%Y-%m-%d'') %}{{ ''2027-02-01'' <=
+      d <= ''2027-04-09'' or ''2027-04-27'' <= d <= ''2027-07-02'' or ''2027-07-20''
+      <= d <= ''2027-09-24'' or ''2027-10-12'' <= d <= ''2027-12-17'' }}'
+  actions:
+  - action: timer.start
+    data:
+      duration: 00:30:00
+    target:
+      entity_id: timer.tv_countdown
+  mode: single
+- id: '1798674578771'
+  alias: 'Security: Restart Frigate when the driveway camera freezes'
+  description: 'Checks every 5 minutes whether the Northwest camera is stuck: either
+    Frigate reports no frames, or the picture itself has not changed for 5 minutes
+    (sensor.northwest_picture_check, because on 30 December 2026 the frame rates would
+    still have looked normal). When it stays stuck for 10 more minutes, restarts Frigate
+    and tells Chris whether that fixed it. If it did not, waits until the camera recovers
+    or 6 hours pass before trying again. Does nothing while detection is switched
+    off or Frigate is not running.'
+  triggers:
+  - minutes: /5
+    trigger: time_pattern
+  conditions:
+  - condition: state
+    entity_id: switch.northwest_detect
+    state: 'on'
+  - alias: Frigate has not been stopped
+    condition: template
+    value_template: '{{ not is_state(''binary_sensor.frigate_full_access_running'',
+      ''off'') }}'
+  - alias: No frames, or the picture has not changed for 5 minutes
+    condition: template
+    value_template: '{% set c = states(''sensor.northwest_camera_fps'') %}{% set p
+      = states(''sensor.northwest_process_fps'') %}{% set s = states(''sensor.northwest_skipped_fps'')
+      %}{% set pic = states.sensor.northwest_picture_check %}{{ (is_number(c) and
+      is_number(p) and is_number(s) and (c | float < 0.5 or p | float < 0.5 or s |
+      float >= 0.8 * c | float)) or (pic is not none and is_number(pic.state) and
+      now() - pic.last_changed > timedelta(minutes=5)) }}'
+  actions:
+  - alias: Give it 10 minutes to recover by itself
+    continue_on_timeout: true
+    timeout:
+      minutes: 10
+    wait_template: '{% set c = states(''sensor.northwest_camera_fps'') %}{% set p
+      = states(''sensor.northwest_process_fps'') %}{% set s = states(''sensor.northwest_skipped_fps'')
+      %}{% set pic = states.sensor.northwest_picture_check %}{{ (not (is_number(c)
+      and is_number(p) and is_number(s)) or (c | float >= 0.5 and p | float >= 0.5
+      and s | float < 0.8 * c | float)) and (pic is none or not is_number(pic.state)
+      or now() - pic.last_changed < timedelta(minutes=5)) }}'
+  - condition: template
+    value_template: '{{ not wait.completed }}'
+  - alias: Do not start Frigate if it was stopped meanwhile
+    condition: template
+    value_template: '{{ not is_state(''binary_sensor.frigate_full_access_running'',
+      ''off'') }}'
+  - variables:
+      restarted_at: '{{ now().timestamp() }}'
+  - action: hassio.addon_restart
+    continue_on_error: true
+    data:
+      addon: ccab4aaf_frigate-fa
+  - delay:
+      minutes: 2
+  - alias: Wait for the camera to come back with a changing picture
+    continue_on_timeout: true
+    timeout:
+      minutes: 5
+    wait_template: '{% set pic = states.sensor.northwest_picture_check %}{{ states(''sensor.northwest_camera_fps'')
+      | float(0) >= 0.5 and states(''sensor.northwest_process_fps'') | float(0) >=
+      0.5 and states(''sensor.northwest_skipped_fps'') | float(99) < 0.8 * states(''sensor.northwest_camera_fps'')
+      | float(0) and (pic is none or not is_number(pic.state) or pic.last_changed.timestamp()
+      > restarted_at + 60) }}'
+  - else:
+    - action: notify.mobile_app_pixel_9_pro_xl
+      data:
+        data:
+          priority: high
+          tag: driveway_camera_frozen
+          ttl: 0
+        message: It froze and restarting Frigate did not fix it. Check the camera's
+          power and network. No driveway alerts until it is back.
+        title: Driveway camera is still down
+    - continue_on_timeout: true
+      timeout:
+        hours: 6
+      wait_template: '{% set pic = states.sensor.northwest_picture_check %}{{ states(''sensor.northwest_camera_fps'')
+        | float(0) >= 0.5 and states(''sensor.northwest_process_fps'') | float(0)
+        >= 0.5 and states(''sensor.northwest_skipped_fps'') | float(99) < 0.8 * states(''sensor.northwest_camera_fps'')
+        | float(0) and (pic is none or not is_number(pic.state) or now() - pic.last_changed
+        < timedelta(minutes=5)) }}'
+    if:
+    - condition: template
+      value_template: '{{ wait.completed }}'
+    then:
+    - action: notify.mobile_app_pixel_9_pro_xl
+      data:
+        data:
+          tag: driveway_camera_frozen
+        message: It froze, so Frigate was restarted at {{ now().strftime('%-I:%M%p')
+          | lower }}. It is working again, but there may be a gap of about 25 minutes.
+        title: Driveway camera is back
+  max_exceeded: silent
+  mode: single
+- id: '1798676070493'
+  alias: 'Security: Check the driveway camera picture is changing'
+  description: Every 2 minutes, saves the current Northwest picture over the last
+    one and reads its exact size in bytes into sensor.northwest_picture_check. A live
+    picture is a different size every time, so if the size stops changing, the picture
+    is frozen. This catches the 30 December 2026 failure, where Frigate kept reporting
+    normal frame rates while the picture was stuck for 17 hours. The restart automation
+    uses it. Only one picture is kept, in /media/camera_check.
+  triggers:
+  - minutes: /2
+    trigger: time_pattern
+  conditions: []
+  actions:
+  - action: camera.snapshot
+    alias: Save the current picture
+    continue_on_error: true
+    data:
+      filename: /media/camera_check/northwest.jpg
+    target:
+      entity_id: camera.northwest
+  - action: homeassistant.update_entity
+    alias: Read its size
+    data:
+      entity_id:
+      - sensor.northwest_picture_check
+  max_exceeded: silent
+  mode: single
+- id: '1798676119628'
+  alias: 'Security: Alert when Frigate, its storage or the driveway camera goes down'
+  description: Tells Chris's phone when something that detection or recording needs
+    has stopped, and again when it is back. Covers the NAS share that older recordings
+    are copied to (10 minutes; Frigate itself records to local disk), the Frigate
+    app (5 minutes), the camera in Home Assistant (5 minutes), and detection or recording
+    being switched off (30 minutes). A frozen picture is handled by the restart automation.
+  triggers:
+  - entity_id: binary_sensor.antiquing_media_connected
+    for:
+      minutes: 10
+    id: nas
+    to: 'off'
+    trigger: state
+  - entity_id: binary_sensor.frigate_full_access_running
+    for:
+      minutes: 5
+    id: frigate
+    to: 'off'
+    trigger: state
+  - entity_id: camera.northwest
+    for:
+      minutes: 5
+    id: camera
+    to: unavailable
+    trigger: state
+  - entity_id: switch.northwest_detect
+    for:
+      minutes: 30
+    id: detect
+    to: 'off'
+    trigger: state
+  - entity_id: switch.northwest_recordings
+    for:
+      minutes: 30
+    id: recordings
+    to: 'off'
+    trigger: state
+  conditions:
+  - alias: When the Frigate app itself is down, only that alert is needed
+    condition: template
+    value_template: "{{\n  trigger.id != 'camera'\n  or not is_state('binary_sensor.frigate_full_access_running',
+      'off')\n}}"
+  actions:
+  - variables:
+      good: '{{ {''camera'': [''recording'', ''streaming'', ''idle'']}.get(trigger.id,
+        [''on'']) }}'
+      text: "{{\n  {\n    'nas': {\n      'title': 'NAS is unreachable',\n      'down':
+        'Older camera recordings cannot be copied to the NAS. Detection and new recordings
+        carry on using the local disk.',\n      'up': 'The NAS is connected again,
+        so older camera recordings can be copied.'\n    },\n    'frigate': {\n      'title':
+        'Frigate has stopped',\n      'down': 'Frigate has not been running for 5
+        minutes. No driveway detection or recording until it is started again.',\n
+        \     'up': 'Frigate is running again.'\n    },\n    'camera': {\n      'title':
+        'Driveway camera is unavailable',\n      'down': 'Home Assistant has had no
+        answer from Frigate about the driveway camera for 5 minutes. Driveway alerts
+        may not work.',\n      'up': 'The driveway camera is available again.'\n    },\n
+        \   'detect': {\n      'title': 'Driveway detection is switched off',\n      'down':
+        'Detection has been off for 30 minutes, so nobody on the driveway will be
+        reported.',\n      'up': 'Driveway detection is on again.'\n    },\n    'recordings':
+        {\n      'title': 'Driveway recording is switched off',\n      'down': 'Recording
+        has been off for 30 minutes.',\n      'up': 'Driveway recording is on again.'\n
+        \   }\n  } [trigger.id]\n}}"
+      watched: '{{ trigger.entity_id }}'
+      what: '{{ trigger.id }}'
+  - action: notify.mobile_app_pixel_9_pro_xl
+    alias: Say what is down
+    data:
+      data:
+        priority: high
+        tag: frigate_down_{{ what }}
+        ttl: 0
+      message: '{{ text.down }}'
+      title: '{{ text.title }}'
+  - alias: Wait until it is back
+    continue_on_timeout: false
+    timeout:
+      hours: 24
+    wait_template: '{{ states(watched) in good }}'
+  - action: notify.mobile_app_pixel_9_pro_xl
+    alias: Say it is back, in place of the first message
+    data:
+      data:
+        tag: frigate_down_{{ what }}
+      message: '{{ text.up }}'
+      title: 'Fixed: {{ text.title }}'
+  max: 10
+  mode: parallel
+- id: '1798677856784'
+  alias: 'Security: Move older camera recordings to the NAS'
+  description: 'Every 15 minutes, moves Frigate recordings older than about an hour
+    to the NAS and leaves a link, so they still play in Frigate. Alerts every 3 hours
+    while recordings have waited over 6 hours, or local disk is under 5 GB free. A
+    short NAS drop needs no action: the next run catches up.'
+  triggers:
+  - minutes: /15
+    trigger: time_pattern
+  conditions: []
+  actions:
+  - action: shell_command.frigate_to_nas
+    continue_on_error: true
+    response_variable: move
+  - condition: template
+    value_template: '{{ (move | default({})).returncode | default(0) in [3, 4] and
+      now().hour % 3 == 0 and now().minute < 15 }}'
+  - action: notify.mobile_app_pixel_9_pro_xl
+    data:
+      data:
+        tag: frigate_to_nas
+      message: '{% if move.returncode == 4 %}Home Assistant''s disk is nearly full
+        (under 5 GB free). Check that the NAS is reachable soon, or the oldest recordings
+        may be deleted.{% else %}Camera recordings have not been copied to the NAS
+        for over 6 hours. They are safe on Home Assistant for now. Check the NAS.{%
+        endif %}'
+      title: Camera recordings
+  mode: single
+- id: '1798686531742'
+  alias: 'Media: Pick new family photos for TV — Refresh button pressed'
+  description: Makes the Remedial Home launcher fetch a new set from the photo album
+    straight away instead of tomorrow. It picks once a day per link, so the link is
+    cleared and sent again. Only works while the TV is on.
+  triggers:
+  - entity_id: input_button.tv_refresh_photos
+    not_from:
+    - unavailable
+    - unknown
+    not_to:
+    - unavailable
+    - unknown
+    trigger: state
+  - entity_id: input_button.tv_refresh_photos
+    from: unknown
+    not_to:
+    - unavailable
+    trigger: state
+  conditions:
+  - condition: template
+    value_template: '{{ states(''media_player.android_tv_192_168_14_239'') not in
+      [''off'', ''unavailable'', ''unknown''] and states(''input_text.tv_photo_album_link'')
+      | trim is match(''https?://[A-Za-z0-9._:/~-]+$'') }}'
+  actions:
+  - action: androidtv.adb_command
+    data:
+      command: am broadcast -n com.remedial.tvhome/.Featured -a com.remedial.tvhome.FEATURE
+        --es photos ''
+    target:
+      entity_id: media_player.android_tv_192_168_14_239
+  - delay:
+      seconds: 5
+  - action: androidtv.adb_command
+    data:
+      command: am broadcast -n com.remedial.tvhome/.Featured -a com.remedial.tvhome.FEATURE
+        --es photos '{{ states('input_text.tv_photo_album_link') | trim }}'
+    target:
+      entity_id: media_player.android_tv_192_168_14_239
+  max_exceeded: silent
+  mode: single

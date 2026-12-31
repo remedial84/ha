@@ -30,6 +30,15 @@
         "require_admin": false,
         "mode": "storage",
         "show_in_sidebar": true
+      },
+      {
+        "id": "lovelace_house_v2",
+        "url_path": "lovelace-house-v2",
+        "title": "House v2",
+        "show_in_sidebar": true,
+        "require_admin": false,
+        "mode": "storage",
+        "icon": "mdi:home-heart"
       }
     ]
   }
