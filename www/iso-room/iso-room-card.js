@@ -29,9 +29,11 @@
  *   power:    [{layer, region, entity, state_entity, name, gain, day_gain}]   glow while on (TV, PC, lit windows; day_gain: how much of it shows by day). tap: controls, hold: switch
  *   overlays: [{entity, prefix}]
  *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path, words: [off, on], battery}]     path: a tap opens that page
+ *             button: true gives something small a floating button of its own beside it, with a dashed line to it (cameras have one by themselves; false: no button)
  *             battery: the sensor with this sensor's charge. Once empty it repeats what it saw last, so the list and the picture say so instead, and its variants stay away (a variant can name the battery too)
  *   variants: [{name, entity, state, minutes, months, days, today}]  when a variant shows: an entity's state (minutes: only that long, for sensors that get stuck), months (1-12), weekdays (0 = Sunday), today: a calendar's next event is today
- *   doors:    [{region, path, name, side}]  doorways that open the next room    links: [{room, path, name, entity, side}]  rooms on a floor view
+ *   doors:    [{region, path, name, side}]  doorways that open the next room    links: [{room, path, name, entity, side, icon, at}]  rooms on a floor view
+ *             at: [x, y] for a place that is not in this picture (the garden): it gets a button there, x and y as a part of the width and height
  *             side: 0 or 1 opens that page on this side of its picture (0 = path, 1 = turn_path)
  *   sides:    [name, name]            what the two sides are called: the turn button then says where it takes you
  *   climate:  {entity, anchor, main}  main: the whole-house unit this room is a zone of      chips: [{entity, name, icon, unit, decimals, attribute}]  readings
@@ -39,14 +41,14 @@
  *   signs:    [{plane, entity, state, text, color}]   visors: [{plane, slit: [[x, y]...], every}]   sparkles: [{plane, at: [[x, y]...]}]
  *   pulses:   [{layer, every, region, name, icon, words: [at rest, glowing]}]   a glow that comes by itself every so many seconds. region: a tap there sets it off, in full:
  *             the room goes quiet and light spreads from the flat spot `plane` of the picture. name: also a line in the list that says which of the two words applies
- *   sprays:   [{name, entity}]      moving water while the entity is on (the picture knows where)
+ *   sprays:   [{name, entity}]      moving water while the entity is on (the picture knows where; fan: [from, to] in degrees for a sprinkler that doesn't spray all round)
  *   notes:    a to-do list: hold a spot (or press Note) to write something down about it
  *   start_turned: true                open on the turned side (each device remembers the side used last)
  *   lamp_day / lamp_night / moon      strength of the lamps by day and night, and of the light at night without lamps
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.6.6";
+const ISO_VERSION = "0.6.7";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.46, LAMP_NIGHT = 1.6, MOON = 4;
 
@@ -366,7 +368,8 @@ const STYLE = `
   .tag { position: absolute; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); font-size: 11px; font-weight: 600; white-space: nowrap; padding: 3px 7px;
     border-radius: 9px; background: rgba(18,40,66,.88); opacity: 0; transition: opacity .2s; }
   .tag.keep { opacity: 1; background: rgba(20,24,32,.5); }
-  .hint .tag { opacity: 1; }
+  .hint .tag { opacity: 1; z-index: 1; }     /* the names lie over the lamps' buttons, which stick out above and below */
+  .tag.under { transform: translate(-50%, calc(-50% + 31px / var(--z))) scale(calc(1 / var(--z))); }
   line.tether { stroke: rgba(255,255,255,.42); stroke-width: calc(1.4px / var(--z)); stroke-dasharray: calc(3px / var(--z)) calc(4px / var(--z)); vector-effect: non-scaling-stroke; }
   .fixture { position: absolute; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255,255,255,.4); transform: scale(calc(1 / var(--z))); transition: background .3s, box-shadow .3s; }
 
@@ -377,8 +380,13 @@ const STYLE = `
   .bulb.pressed { transform: translate(-50%, -50%) scale(calc(.88 / var(--z))); }
   .bulb.wait::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid rgba(255,255,255,.75); border-top-color: transparent; animation: spin .8s linear infinite; }
   .gone { opacity: .4; }
+  .look { --at: translate(-50%, -50%) translate(calc(var(--dx) / var(--z)), calc(var(--dy) / var(--z))); transform: var(--at) scale(calc(1 / var(--z))); color: #cfe6ff; border-color: rgba(156,208,255,.6); }     /* beside a camera: the same distance on the screen at every zoom */
+  .look.pressed { transform: var(--at) scale(calc(.88 / var(--z))); }
+  .look::before { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--far) - var(--b, 32px) / 2 - 3px); border-top: 1.4px dashed rgba(255,255,255,.55); transform-origin: 0 0; transform: rotate(var(--turn)) translateX(calc(var(--b, 32px) / 2)); pointer-events: none; }
+  .way { --b: 40px; color: #d3efbd; border-color: rgba(176,222,148,.6); background: rgba(35,54,41,.82); }     /* leads out of the house: bigger than a lamp, and green */
+  @media (hover: hover) { .way:hover { background: rgba(58,88,64,.92); } }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @container iso (max-width: 759px) { .bulb { --b: 26px; } .fixture { width: 5px; height: 5px; margin: -2.5px; } }
+  @container iso (max-width: 759px) { .bulb { --b: 26px; } .way { --b: 34px; } .fixture { width: 5px; height: 5px; margin: -2.5px; } }
 
   .grip { position: absolute; width: 38px; height: 18px; box-sizing: border-box; border-radius: 9px; display: grid; place-items: center; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); background: rgba(26,30,40,.8);
     border: 1px solid rgba(255,255,255,.5); box-shadow: 0 2px 6px rgba(0,0,0,.35); color: #fff; --mdc-icon-size: 17px; pointer-events: auto; cursor: ns-resize; touch-action: none; transition: background .2s, opacity .3s; }
@@ -695,7 +703,8 @@ class IsoRoomCard extends HTMLElement {
 
   _buildSpots() {
     const c = this._config, sc = this._scene, pend = sc.pendants || {}, more = (id) => () => this._more(id);
-    this._bulbs = []; this._marks = []; this._areas = []; this._grips = [];
+    this._bulbs = []; this._eyes = []; this._marks = []; this._areas = []; this._grips = [];
+    const small = [];
     const air = c.climate && (c.climate.anchor || c.climate.entity), vent = air && sc.anchors?.[air], lamps = c.lights.map((l) => pend[l.anchor || l.entity] || sc.anchors?.[l.anchor || l.entity]).filter(Boolean);
     const region = (key, name, tap, hold, cls = "") => {
       const poly = sc.regions?.[key];
@@ -751,6 +760,7 @@ class IsoRoomCard extends HTMLElement {
       const [tap, hold] = this._does(it), r = region(it.region || it.entity, it.name || it.entity, tap, hold);
       if (r && it.kind === "media") this._mark("rings", "<i></i><i></i><i></i>", r.mid, (el) => el.classList.toggle("on", this._st(it.entity)?.state === "playing"));
       if (r && it.kind === "status") this._mark("dot", "", [r.top[0], r.top[1] - 12], (el) => { const s = this._st(it.entity)?.state; el.style.color = GONE.includes(s) ? "#999" : [...ACTIVE, "connected", "online", "ok"].includes(s) ? "#4cd964" : "#ff453a"; });
+      if (r && (it.button ?? it.entity?.startsWith("camera."))) small.push({ it, r, tap, hold });
       if (r && it.battery) this._mark("nobat", '<ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon>', free(r), (el) => el.classList.toggle("on", this._charge(it.entity) <= 5));
     }
     for (const p of c.pulses) if (p.region) region(p.region, p.name || "Glow", () => this._glow(p, true));
@@ -782,6 +792,35 @@ class IsoRoomCard extends HTMLElement {
       this._mark("airflow", "<i></i><i></i><i></i>", vent, (el) => { const f = this._airflow(); el.classList.toggle("on", !!f); el.style.setProperty("--flow", f || ""); });
       const el = this._mark("spot", "–", at, (e) => { e.textContent = this._climateText(); });
       this._hook(el, c.climate.name || "Air conditioning", more(c.climate.entity));
+    }
+
+    // The way to a place that is not in this picture (the garden, from a floor): a button on the empty ground where it lies
+    for (const lk of c.links) {
+      if (!lk.at || sc.links?.[lk.room]) continue;
+      const name = lk.name || lk.room, at = lk.at.map((v, i) => v * sc.size[i]), el = div("bulb way", this._ui, `<ha-icon icon="${esc(lk.icon || "mdi:tree")}"></ha-icon>`);
+      el.style.cssText = this._pct(at);
+      el.title = name;
+      div("tag under", this._ui, esc(name)).style.cssText = this._pct(at);
+      this._hook(el, name, () => this._go(lk.path, lk.side));
+      this._eyes.push({ el, at });
+    }
+
+    // What is too small to hit (a camera on the wall) gets a button of its own, held off to the side where it covers least, a dashed line back to the thing
+    const k = (this._stage.clientWidth || 400) / sc.size[0], far = 42;
+    for (const { it, r, tap, hold } of small) {
+      const at = r.mid, near = [...this._bulbs, ...this._eyes].map((b) => b.at.map((v, i) => v + (b.off?.[i] || 0) / k));
+      const cost = (d) => {
+        const q = at.map((v, i) => v + d[i] / k), px = (p) => Math.hypot(p[0] - q[0], p[1] - q[1]) * k;
+        return (q.some((v, i) => v * k < 18 || (sc.size[i] - v) * k < 18) ? 999 : 0) + near.reduce((n, p) => n + 9 * Math.max(0, 34 - px(p)) + 0.3 * Math.max(0, 62 - px(p)), 0) + (vent ? 9 * Math.max(0, 48 - px(pend[air] || vent)) : 0)
+          + this._areas.reduce((n, a) => n + (a.act === r.el._act ? 0 : (Math.max(0, 14 - apart(q, a.poly) * k) * 4) / (a.broad * k + 4)), 0);
+      };
+      const off = Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6 - Math.PI / 2).map((a) => [far * Math.cos(a), far * Math.sin(a)]).reduce((a, d) => (cost(d) < cost(a) - 0.01 ? d : a));
+      const el = this._mark("bulb look", `<ha-icon icon="${esc(it.icon || "mdi:cctv")}"></ha-icon>`, at, (e) => e.classList.toggle("gone", GONE.includes(this._st(it.entity)?.state)));
+      for (const [n, v] of [["dx", `${off[0].toFixed(1)}px`], ["dy", `${off[1].toFixed(1)}px`], ["far", `${far}px`], ["turn", `${Math.atan2(-off[1], -off[0]).toFixed(3)}rad`]]) el.style.setProperty(`--${n}`, v);
+      div("fixture", this._ui).style.cssText = this._pct(at);
+      el.title = it.name || it.entity;
+      this._hook(el, it.name || it.entity, tap, hold);
+      this._eyes.push({ el, at, off });
     }
   }
 
@@ -1131,18 +1170,18 @@ class IsoRoomCard extends HTMLElement {
       const g = this._plane(s.plane);
       if (g) this._twinkles.push(...s.at.map(([x, y, k = 1]) => { const e = svgEl("path", { d: "M0-1L.13-.13L1 0L.13 .13L0 1L-.13 .13L-1 0L-.13-.13Z", fill: "#fff", opacity: 0 }, g); e._at = `translate(${x}px, ${y}px) scale(${(s.size || 4) * k})`; return e; }));
     }
-    for (const s of list(this._scene.fx?.sprays)) {   // sprinklers: a round fan of water per nozzle while they run (its two flat spots give the directions on the ground)
+    for (const s of list(this._scene.fx?.sprays)) {   // sprinklers: a fan of water per nozzle while they run (its two flat spots give the directions on the ground), all round or from one angle to another
       const who = this._config.sprays.find((x) => x.name === s.name)?.entity, pl = who ? list(s.planes).map((n) => this._scene.planes?.[n]).filter(Boolean) : [];
       if (pl.length < 2) continue;
-      const g = svgEl("g", {}, this._fx), id = "wet" + Math.random().toString(36).slice(2, 8), R = Math.max(...s.r);
-      g.innerHTML = `<defs><radialGradient id="${id}"><stop offset=".05" stop-color="#e4f3ff" stop-opacity=".34"/><stop offset="1" stop-color="#e4f3ff" stop-opacity="0"/></radialGradient></defs>`;
+      const g = svgEl("g", {}, this._fx), id = "wet" + Math.random().toString(36).slice(2, 8), R = Math.max(...s.r) * 1.1, [from, to] = (s.fan || [0, 360]).map((d) => (d * Math.PI) / 180), rim = (a) => `${(R * Math.cos(a)).toFixed(2)} ${(R * Math.sin(a)).toFixed(2)}`;
+      g.innerHTML = `<defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}"><stop offset=".05" stop-color="#e4f3ff" stop-opacity=".34"/><stop offset="1" stop-color="#e4f3ff" stop-opacity="0"/></radialGradient></defs>`;
       for (let i = 0; i + 1 < pl.length; i += 2) {
         const { c, u, v } = pl[i], w = pl[i + 1].u;
-        svgEl("circle", { r: R * 1.1, fill: `url(#${id})`, transform: `matrix(${u[0]} ${u[1]} ${w[0]} ${w[1]} ${c[0]} ${c[1]})` }, g);
+        svgEl(s.fan ? "path" : "circle", { ...(s.fan ? { d: `M0 0L${rim(from)}A${R} ${R} 0 ${to - from > Math.PI ? 1 : 0} 1 ${rim(to)}Z` } : { r: R }), fill: `url(#${id})`, transform: `matrix(${u[0]} ${u[1]} ${w[0]} ${w[1]} ${c[0]} ${c[1]})` }, g);
         s.r.forEach((r, j) => {
           const n = j ? 14 : 9, arcs = Array.from({ length: n }, (_, k) => {
-            const a = ((k + i * 0.17) / n) * 2 * Math.PI, dx = Math.cos(a) * u[0] + Math.sin(a) * w[0], dy = Math.cos(a) * u[1] + Math.sin(a) * w[1], at = (t, h) => `${(c[0] + dx * t + v[0] * h).toFixed(1)} ${(c[1] + dy * t + v[1] * h).toFixed(1)}`;
-            return `M${at(0, 0)}Q${at(r * 0.5, r * 0.75)} ${at(r, 0)}`;
+            const a = from + ((k + (s.fan ? 0.3 + j * 0.4 : i * 0.17)) / n) * (to - from), dx = Math.cos(a) * u[0] + Math.sin(a) * w[0], dy = Math.cos(a) * u[1] + Math.sin(a) * w[1], at = (t, h) => `${(c[0] + dx * t + v[0] * h).toFixed(1)} ${(c[1] + dy * t + v[1] * h).toFixed(1)}`;
+            return `M${at(0, 0)}Q${at(r * 0.5, Math.min(r * 0.75, 90 + r * 0.25))} ${at(r, 0)}`;
           });
           svgEl("path", { class: "spray", d: arcs.join(""), style: `animation-delay:-${(i * 0.17 + j * 0.3).toFixed(2)}s` }, g);
         });
@@ -1301,8 +1340,8 @@ class IsoRoomCard extends HTMLElement {
     const under = e.composedPath().find((n) => n._act)?._act || null, top = this._areas.find((a) => a.act === under), own = (a) => Math.min(1, (a.broad * k) / 34);
     let best = under, low = top && !mouse ? own(top) : 1;
     const offer = (act, s) => { if (s < low) { low = s; best = act; } };
-    for (const b of this._bulbs) {
-      const d = Math.hypot(b.at[0] - q[0], b.at[1] - q[1]) * k, r = b.el.offsetWidth / 2;
+    for (const b of [...this._bulbs, ...this._eyes]) {
+      const d = Math.hypot((b.at[0] - q[0]) * k + (b.off?.[0] || 0), (b.at[1] - q[1]) * k + (b.off?.[1] || 0)), r = b.el.offsetWidth / 2;
       offer(b.el._act, mouse ? d / 17 : d < r ? d / r - 1 : (d - r) / (23 - r));
     }
     for (const { el } of this._grips) {   // the handle of a shutter: before what lies around it, after a light button right under the finger
