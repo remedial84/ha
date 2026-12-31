@@ -26,13 +26,15 @@
  *             lights of another room: a word says what the tap did, and a small lamp shows at the switch while they are on
  *   covers:   [{entity, name, region, layer_prefix}]      cover: {entity, region, layer_prefix}  (single blind, older pictures)
  *             tap: controls. A shutter has a handle on its lower edge: drag it up or down (or hold the window, then drag); a tap on the handle stops it while it moves
- *   power:    [{layer, region, entity, state_entity, name, gain, day_gain}]   glow while on (TV, PC, lit windows; day_gain: how much of it shows by day). tap: controls, hold: switch
+ *   power:    [{layer, region, entity, state_entity, name, gain, day_gain}]   glow while on (TV, PC, lit windows; day_gain: how much of it shows by day). tap: controls, hold: asks what to do (switch, controls, note)
  *   overlays: [{entity, prefix}]
  *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path, words: [off, on], battery}]     path: a tap opens that page
+ *             hold: "toggle": holding asks first, then switches
  *             button: true gives something small a floating button of its own beside it, with a dashed line to it (cameras have one by themselves; false: no button)
  *             battery: the sensor with this sensor's charge. Once empty it repeats what it saw last, so the list and the picture say so instead, and its variants stay away (a variant can name the battery too)
  *   variants: [{name, entity, state, minutes, months, days, today}]  when a variant shows: an entity's state (minutes: only that long, for sensors that get stuck), months (1-12), weekdays (0 = Sunday), today: a calendar's next event is today
- *   doors:    [{region, path, name, side}]  doorways that open the next room    links: [{room, path, name, entity, side, icon, at}]  rooms on a floor view
+ *   doors:    [{region, path, name, side, entity}]  doorways that open the next room; region can be a list: the first one this picture has. entity: the sensor on that door, a double tap (or holding) shows it
+ *   links:    [{room, path, name, entity, side, icon, at}]  rooms on a floor view
  *             at: [x, y] for a place that is not in this picture (the garden): it gets a button there, x and y as a part of the width and height
  *             side: 0 or 1 opens that page on this side of its picture (0 = path, 1 = turn_path)
  *   sides:    [name, name]            what the two sides are called: the turn button then says where it takes you
@@ -42,15 +44,23 @@
  *   pulses:   [{layer, every, region, name, icon, words: [at rest, glowing]}]   a glow that comes by itself every so many seconds. region: a tap there sets it off, in full:
  *             the room goes quiet and light spreads from the flat spot `plane` of the picture. name: also a line in the list that says which of the two words applies
  *   sprays:   [{name, entity}]      moving water while the entity is on (the picture knows where; fan: [from, to] in degrees for a sprinkler that doesn't spray all round)
+ *   house:    [chip, ...]           the whole house at a glance, on the picture itself: on a phone above it, on a PC in its emptiest corner
+ *             {entity, name, icon, words: [off, on] or {state: word}, path | tap: "toggle" | "run", when: {entity, state | not}, lights_up: [states], left, warn, battery, said}     a chip. when: only shows then
+ *                 tap: more about it unless path (opens that page), "toggle" (entity can be a list) or "run" (a script). left: the attribute with the time it still takes. said: what a tap answers
+ *             {kind: "people", entity: a group, busy: {person: entity}}        round pictures, those who are out in grey; visitors at home as well; a red dot while `busy` says "Busy"
+ *             {kind: "lights", groups: [{name, lights: [...]}]}                how many are on; tap: which, and switch them off
+ *             {kind: "weather", entity}    {kind: "climate", entity, zones: [...], path}    {kind: "power", entity: solar, grid: meter (below 0: from the grid)}
+ *             {kind: "bins", bins: [{entity, color, name}]}  who is next to go out     {kind: "playing", entity: [...], path}  what plays where, only while something does
  *   notes:    a to-do list: hold a spot (or press Note) to write something down about it
  *   start_turned: true                open on the turned side (each device remembers the side used last)
  *   lamp_day / lamp_night / moon      strength of the lamps by day and night, and of the light at night without lamps
+ *   tint                              how much a lamp in a real colour takes daylight's place where it shines (0: only adds its light)
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.6.7";
+const ISO_VERSION = "0.7.0";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
-const LAMP_DAY = 0.46, LAMP_NIGHT = 1.6, MOON = 4;
+const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -72,6 +82,13 @@ const div = (cls, parent, html = "") => {
 };
 // f after so many milliseconds; what it returns calls it off. In two steps: a finger that was lifted while the browser was busy is heard in between, so a quick tap never counts as holding
 const after = (ms, f) => { let id = setTimeout(() => { id = setTimeout(f, 30); }, ms - 30); return () => clearTimeout(id); };
+// A window opened under the finger. The click a browser sends once that finger has lifted would land on whatever lies there now, so that one doesn't count; the next press does. held: the finger is still on the screen
+const liftQuietly = (held) => {
+  const off = new AbortController(), on = (n, f) => window.addEventListener(n, f, { capture: true, signal: off.signal }), over = () => off.abort();
+  const lifted = () => { on("pointerdown", over); setTimeout(over, 400); };
+  on("click", (e) => { if (e.detail) { e.stopImmediatePropagation(); e.preventDefault(); } });
+  if (held) for (const n of ["pointerup", "pointercancel"]) on(n, lifted); else lifted();
+};
 const memory = {
   get(k) { try { return localStorage.getItem(`iso-room ${k}`); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(`iso-room ${k}`, v); } catch { /* private window */ } },
@@ -94,14 +111,35 @@ const breadth = (poly) => {
   });
   return Math.abs(area) / long;
 };
+// Where there is something in a picture and where only empty ground: a small map of it, and the part of the width and height it takes up: [left, top, right, bottom]
+const outline = (pic) => {
+  const w = 160, h = Math.round((w * pic.height) / pic.width), cv = document.createElement("canvas"), box = [w, h, 0, 0];
+  cv.width = w; cv.height = h;
+  const x = cv.getContext("2d", { willReadFrequently: true });
+  x.drawImage(pic, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, on = Array.from({ length: w * h }, (_, i) => d[i * 4 + 3] > 100);
+  on.forEach((v, i) => { if (v) { const a = i % w, b = (i - a) / w; box[0] = Math.min(box[0], a); box[1] = Math.min(box[1], b); box[2] = Math.max(box[2], a + 1); box[3] = Math.max(box[3], b + 1); } });
+  return { w, h, on, box: box[2] ? box.map((v, i) => v / (i % 2 ? h : w)) : [0, 0, 1, 1] };
+};
+const watts = (v) => (Math.abs(v) >= 950 ? `${(Math.abs(v) / 1000).toFixed(1)} kW` : `${Math.round(Math.abs(v) / 10) * 10} W`);
+const SKY = Object.fromEntries("cloudy fog hail lightning lightning-rainy pouring rainy snowy snowy-rainy sunny windy windy-variant".split(" ").map((w) => [w, `mdi:weather-${w}`]));
+Object.assign(SKY, { "clear-night": "mdi:weather-night", partlycloudy: "mdi:weather-partly-cloudy", exceptional: "mdi:weather-cloudy-alert" });
+let large = memory.get("big") === "1";   // "Bigger" on a phone: for every page, also those that are already open
 let wanted = null;   // {path, side}: the last link asked for this side of the page it opened
 const ACTIVE = ["on", "home", "playing", "paused", "idle", "buffering"];
 const GONE = [undefined, "unavailable", "unknown"];
 const WARM = [255, 214, 170];
+// How much of a real colour a lamp shows, 0 to 1. Any white counts as none, from candle light to daylight, also from lamps that report their white as a colour
+const colorful = (s) => {
+  const a = s?.attributes || {}, top = Math.max(1, ...(a.rgb_color || []));
+  if (!a.rgb_color || !["hs", "rgb", "rgbw", "rgbww", "xy"].includes(a.color_mode)) return 0;
+  const [r, g, b] = a.rgb_color.map((v) => v / top), off = r === 1 && g > 0.53 ? Math.abs(b - (g - 0.51) * 2.04) : 1;   // off: how far from the whites, which lie almost on a line
+  return clamp((off - 0.06) / 0.14, 0, 1) * clamp((1 - Math.min(r, g, b)) / 0.3, 0, 1);
+};
 // The colour a lamp gives the room. The eye gets used to most of the yellow in white light; real colours stay as they are
 const lampColor = (s) => {
-  const a = s?.attributes || {}, c = a.rgb_color || WARM;
-  return ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(a.color_mode) ? c : c.map((v, i) => Math.round(lerp(v, [255, 236, 214][i], 0.5)));
+  const c = s?.attributes?.rgb_color || WARM, k = colorful(s), top = Math.max(1, ...c);
+  return c.map((v, i) => Math.round(lerp(lerp((v / top) * 255, [255, 236, 214][i], 0.5), (v / top) * 255, k)));
 };
 
 // ------------------------------------------------------------------ putting the picture together
@@ -143,6 +181,14 @@ const PROGRAMS = {
       vec3 l = c.rgb * (c.rgb * (c.rgb * .305306011 + .682171111) + .012522878); float a = c.a * clamp(d / length(inv) + .5, 0., 1.);
       o = vec4(l * a * gain.rgb, a * gain.a);
     }`),
+  // a lamp in a real colour: next to it white light hardly shows. What is lit already (the pictures d1 and d2) takes on its colour, as far as the lamp outshines it there. What the things
+  // themselves look like cancels out in the comparison, so wood stays wood. level: strength of the lamp and of the two pictures
+  tint: FRAGMENT(`uniform sampler2D d1, d2; uniform vec4 box, b1, b2; uniform vec3 level;
+    vec3 lit(sampler2D s, vec2 p) { vec4 c = texture(s, p); return c.rgb * (c.rgb * (c.rgb * .305306011 + .682171111) + .012522878) * c.a; }
+    void main() {
+      vec2 q = box.xy + uv * box.zw; float l = dot(lit(t, uv), vec3(level.x)), b = dot(lit(d1, (q - b1.xy) / b1.zw), vec3(level.y)) + dot(lit(d2, (q - b2.xy) / b2.zw), vec3(level.z));
+      o = vec4(mix(vec3(1.), gain.rgb, gain.a * pow(l / (l + b + .004), .6)), 1.);   // the power: coloured light also comes back from the walls, more than the picture of one lamp shows
+    }`),
   over: FRAGMENT("void main() { o = texelFetch(t, ivec2(gl_FragCoord.xy), 0) * gain.a; }"),
   // bright spots roll off instead of burning out, measured on the strongest channel so wood stays wood
   tone: FRAGMENT(`const float T = .5;
@@ -169,8 +215,10 @@ class Painter {
       gl.bindAttribLocation(p, 0, "p");
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`shader ${name}: ${gl.getProgramInfoLog(p)}`);
-      this.prog[name] = { p, ...Object.fromEntries(["box", "gain", "size", "mid", "inv", "up", "at"].map((u) => [u, gl.getUniformLocation(p, u)])) };
+      this.prog[name] = { p, ...Object.fromEntries(["box", "gain", "size", "mid", "inv", "up", "at", "d1", "d2", "b1", "b2", "level"].map((u) => [u, gl.getUniformLocation(p, u)])) };
     }
+    gl.useProgram(this.prog.tint.p);
+    gl.uniform1i(this.prog.tint.d1, 1); gl.uniform1i(this.prog.tint.d2, 2);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
@@ -221,9 +269,21 @@ class Painter {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  // groups: [{k, draws: [[layer, [r, g, b], alpha], ...], shutter}]. The first is the room, the others lie on top of it
+  // What was drawn so far takes on the colour of a lamp. tint: {k: how much, level: strength of the lamp, base: the pictures under it, as they were drawn}
+  _tint(layer, rgb, { k, level, base }, part) {
+    const gl = this.gl, p = this.prog.tint, [a, b = [a[0], [0, 0, 0]]] = base, mean = ([l, g]) => (l.gain * (g[0] + g[1] + g[2])) / 3;
+    gl.useProgram(p.p);
+    [a, b].forEach(([l], i) => { gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, this.tex.get(l)); gl.uniform4fv(p[`b${i + 1}`], part(l)); });
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform3f(p.level, level * layer.gain, mean(a), mean(b));
+    gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
+    this._draw("tint", this.tex.get(layer), part(layer), [...rgb, k]);
+    gl.blendFunc(gl.ONE, gl.ONE);
+  }
+
+  // groups: [{k, draws: [[layer, [r, g, b], alpha, tint], ...], shutter}]. The first is the room, the others lie on top of it
   paint(ctx, W, H, groups) {
-    const gl = this.gl, all = [0, 0, 1, 1];
+    const gl = this.gl, all = [0, 0, 1, 1], part = ({ box: b }) => (b ? [b[0] / W, b[1] / H, b[2] / W, b[3] / H] : all);
     this._size(W, H);
     gl.viewport(0, 0, W, H);
     gl.enable(gl.BLEND);
@@ -239,9 +299,8 @@ class Painter {
         gl.uniform2f(p.size, W, H); gl.uniform2f(p.mid, ...s.c); gl.uniform2f(p.inv, -b / e, a / e); gl.uniform2f(p.up, c, d);
         gl.uniform4f(p.at, s.h / 2 - s.down, s.h / 2, s.slat, s.rail);
       }
-      for (const [layer, rgb, a] of g.draws) {
-        const b = layer.box;
-        this._draw(s ? "shutter" : "layer", this.tex.get(layer), b ? [b[0] / W, b[1] / H, b[2] / W, b[3] / H] : all, [...rgb.map((v) => v * layer.gain), a]);
+      for (const [layer, rgb, a, tint] of g.draws) {
+        if (tint) this._tint(layer, rgb, tint, part); else this._draw(s ? "shutter" : "layer", this.tex.get(layer), part(layer), [...rgb.map((v) => v * layer.gain), a]);
       }
       if (!i) return;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.room.f);
@@ -262,6 +321,20 @@ class PlainPainter {
     this.tex = new Map();
     this.part = document.createElement("canvas");
     this.part.addEventListener("contextrestored", redraw);
+    this.mix = document.createElement("canvas");
+  }
+
+  // a lamp's picture in the lamp's colour
+  _colored(pic, rgb) {
+    const m = this.mix, x = m.getContext("2d"), top = Math.max(...rgb);
+    m.width = pic.width; m.height = pic.height;
+    x.drawImage(pic, 0, 0);
+    x.globalCompositeOperation = "multiply";
+    x.fillStyle = `rgb(${rgb.map((v) => Math.round(255 * (v / top) ** (1 / 2.2))).join(",")})`;
+    x.fillRect(0, 0, m.width, m.height);
+    x.globalCompositeOperation = "destination-in";
+    x.drawImage(pic, 0, 0);
+    return m;
   }
 
   has(layer) { return this.tex.has(layer); }
@@ -286,12 +359,13 @@ class PlainPainter {
         for (const [a, b] of [[-999, 0], [999, 0], [999, 999], [-999, 999]]) o.lineTo(x + s.u[0] * a + s.v[0] * b, y + s.u[1] * a + s.v[1] * b);
         o.clip();
       }
-      for (const [layer, rgb, a] of g.draws) {
-        const light = (Math.max(...rgb) * layer.gain) / (a || 1);
+      for (const [layer, rgb, a, tint] of g.draws) {
+        if (tint) continue;
+        const light = (Math.max(...rgb) * layer.gain) / (a || 1), pic = this.tex.get(layer);
         o.globalCompositeOperation = a ? "lighter" : "screen";
         o.globalAlpha = clamp(a || light ** (1 / 2.2), 0, 1);
         o.filter = a && Math.abs(light - 1) > 0.01 ? `brightness(${(light ** (1 / 2.2)).toFixed(3)})` : "none";
-        o.drawImage(this.tex.get(layer), layer.box?.[0] || 0, layer.box?.[1] || 0);
+        o.drawImage(!a && Math.min(...rgb) < 0.8 * Math.max(...rgb) ? this._colored(pic, rgb) : pic, layer.box?.[0] || 0, layer.box?.[1] || 0);
       }
       if (s) o.restore();
       o.globalAlpha = 1;
@@ -346,11 +420,12 @@ const STYLE = `
     background: radial-gradient(120% 90% at 50% 30%, #3a4152 0%, #232733 70%); font: 500 14px/1.25 var(--ha-font-family-body, Roboto, sans-serif);
     -webkit-tap-highlight-color: transparent; }
   .page { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .stage { position: relative; overflow: hidden; margin: 0 auto; scroll-margin-top: calc(var(--header-height, 56px) + 4px); width: min(100%, var(--iso-max-width, 1500px), calc((100dvh - var(--header-height, 56px) - 14px) * var(--ar, 1.25)));
+  .view { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; min-width: 0; }
+  .stage { position: relative; overflow: hidden; margin: 0 auto; scroll-margin-top: calc(var(--header-height, 56px) + 4px); width: min(100%, var(--iso-max-width, 1500px), calc((100dvh - var(--header-height, 56px) - 14px - var(--strip, 0px)) * var(--ar, 1.25)));
     aspect-ratio: var(--ar, 1.25); touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .stage.zoomed { touch-action: none; cursor: grab; }
+  .stage.zoomed { cursor: grab; } .stage.free { touch-action: none; }     /* free: higher than the screen, so a finger moves it up and down too */
   .world { position: absolute; inset: 0; transform-origin: 0 0; isolation: isolate; --z: 1; }
-  .world.glide { transition: transform .28s ease-out; }
+  .world.glide { transition: transform .32s ease-out; }
   .world.fade > * { opacity: 0; }
   .world > * { transition: opacity .18s; }
   .world > :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -362,6 +437,7 @@ const STYLE = `
   @media (hover: hover) { svg.hot polygon:hover { stroke: rgba(255,255,255,.8); fill: rgba(255,255,255,.07); } }
   svg.hot polygon.pressed { stroke: #fff; fill: rgba(255,255,255,.14); }
   .hint svg.hot polygon { stroke: rgba(150,205,255,.95); fill: rgba(120,180,255,.16); }
+  .lead { stroke: rgba(170,215,255,.9); stroke-width: calc(1.3px / var(--z)); vector-effect: non-scaling-stroke; pointer-events: none; opacity: 0; } .hint .lead { opacity: 1; }
   svg.hello { opacity: 0; pointer-events: none; will-change: opacity; animation: hello 1.7s ease-out; }
   svg.hello polygon { stroke: rgba(150,205,255,.75); fill: rgba(120,180,255,.12); stroke-width: 2px; vector-effect: non-scaling-stroke; }
   @keyframes hello { 25% { opacity: 1; } }
@@ -441,6 +517,22 @@ const STYLE = `
   @media (max-width: 700px) { .spray { stroke-width: .9; stroke-dasharray: 1 4; } }
   @keyframes scan { from { transform: translate(var(--from)); } to { transform: translate(var(--to)); } }
 
+  /* The whole house at a glance */
+  .house { position: absolute; display: flex; gap: 6px; pointer-events: none; z-index: 1; } .house:empty { display: none; }
+  .chip { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 11px 0 8px; border-radius: 16px; background: rgba(22,26,36,.72); border: 1px solid rgba(255,255,255,.16); color: rgba(255,255,255,.92); font-size: 12.5px; font-weight: 600; white-space: nowrap;
+    pointer-events: auto; touch-action: manipulation; transition: background .2s, color .2s, transform .12s; --mdc-icon-size: 18px; }
+  .chip:active { transform: scale(.95); } :is(.chip, .btn).none { display: none; } .chip ha-icon { color: rgba(255,255,255,.62); flex: none; } .chip ha-icon + ha-icon { margin-left: -4px; }
+  .chip.on ha-icon { color: var(--c, #ffd9ae); } .chip.on.lit { background: rgba(92,70,42,.82); border-color: rgba(255,217,174,.5); } .chip.warn { background: rgba(112,66,16,.9); border-color: rgba(255,183,77,.7); } .chip.warn ha-icon { color: #ffb74d; }
+  @media (hover: hover) { .chip:hover { background: rgba(58,64,80,.92); } .chip.on.lit:hover { background: rgba(116,90,56,.92); } }
+  .who { display: flex; gap: 5px; pointer-events: auto; } .who.none { display: none; }
+  .who button { position: relative; width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); background: #3b4355; display: grid; place-items: center; font-weight: 600; font-size: 13px; touch-action: manipulation; transition: opacity .3s, border-color .3s; }
+  .who img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; pointer-events: none; }
+  .who button.home { border-color: #6fd08c; } .who button:not(.home) { filter: grayscale(1); opacity: .5; }
+  .who button.busy::after { content: ""; position: absolute; right: -3px; top: -3px; width: 10px; height: 10px; border-radius: 50%; background: #ff5247; border: 2px solid #262c3a; }
+  .chip .s, .short .chip .l { display: none; } .short .chip .s { display: inline; } .short .chip:not(:has(.s:not(:empty))) { padding: 0 6px; }     /* .l: in full, .s: only what matters */
+
+  @media (max-height: 500px) { .house { gap: 4px; } .chip { min-height: 27px; font-size: 12px; } .who button { width: 27px; height: 27px; } }     /* a phone held sideways */
+
   .hud { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; pointer-events: none; }
   .toast { padding: 8px 14px; border-radius: 16px; background: rgba(16,18,24,.92); opacity: 0; transition: opacity .25s; max-width: 80%; text-align: center; }
   .toast.show { opacity: 1; }
@@ -457,7 +549,7 @@ const STYLE = `
   .btn.busy ha-icon { animation: spin 1s linear infinite; }
   .bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px 8px 8px; }
   .bar .btn { padding: 0 11px 0 9px; } .bar .long { display: none; }
-  @container iso (max-width: 400px) { .bar { gap: 5px; padding: 6px 4px 8px; } .bar .btn { padding: 0 8px 0 7px; gap: 4px; } }
+  .more { display: none; }
   .panel { padding: 0 10px 18px; min-width: 0; }
   h2 { margin: 0 14px 6px; font-size: 21px; font-weight: 500; display: none; }
   .panel h3 { margin: 12px 4px 6px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: rgba(255,255,255,.62); }
@@ -480,14 +572,30 @@ const STYLE = `
   .tile .mini:active { background: rgba(255,255,255,.3); }
   :is(.tile, .btn, .mini):focus-visible { outline: 2px solid #9cd0ff; outline-offset: 2px; }
 
+  /* On a phone the picture has the screen to itself, as large as it goes; one line of buttons under it, everything else further down */
+  @container iso (max-width: 759px) {
+    .stage { width: 100%; aspect-ratio: auto; scroll-margin-top: var(--top, 56px); height: calc(100dvh - var(--top, calc(var(--header-height, 56px) + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)))) - 70px - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); min-height: 240px; }
+    .stage .fit { display: none !important; }
+    .house { left: 0; right: 0; top: 0; padding: 8px 6px 0; flex-wrap: wrap; justify-content: center; }
+    .chip { min-height: 30px; padding: 0 9px 0 7px; gap: 5px; font-size: 12.5px; }
+    .who button { width: 30px; height: 30px; } .who { gap: 4px; }
+    .bar { flex-wrap: nowrap; justify-content: space-evenly; align-items: stretch; gap: 0; height: 52px; box-sizing: border-box; padding: 0 4px; }
+    .bar .btn { flex: 1 1 0; min-width: 0; max-width: 96px; flex-direction: column; gap: 3px; min-height: 0; padding: 0; border: 0; border-radius: 14px; background: none; color: rgba(255,255,255,.86); font-size: 11px; font-weight: 500; --mdc-icon-size: 22px; }
+    .bar .btn.on { color: #ffd9ae; } .bar .btn:active { background: rgba(255,255,255,.12); }
+    .more { display: grid; place-items: center; width: 100%; height: 18px; padding: 0; border: 0; background: none; } .more::before { content: ""; width: 38px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.32); }     /* there is more to pull up */
+    .panel { scroll-margin-top: var(--top, 56px); padding-bottom: calc(18px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); }
+  }
+
   @container iso (min-width: 760px) {
+    .big { display: none !important; }
+    .view.col .house { flex-direction: column; align-items: flex-start; } .view.up .house { flex-direction: column-reverse; }     /* up: from a lower corner upwards, who is home at the bottom */
+    .view.row .house { position: relative; flex-wrap: wrap; justify-content: center; padding: 10px 8px 2px; } .view.line .house { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; pointer-events: auto; } .view.line .house > * { flex: none; }
     .page { grid-template-columns: minmax(0, 1fr) clamp(236px, 27cqw, 310px); column-gap: 6px; }
     .side { max-height: calc(100dvh - var(--header-height, 56px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; }
     h2 { display: block; }
-    .stage { align-self: center; }
     .bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px 10px; gap: 7px; }
     .bar .btn { padding: 0 8px; }
-    .bar .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+    .bar.odd .btn:last-child { grid-column: 1 / -1; }
     .side { padding-top: 12px; box-sizing: border-box; }
     .grid { grid-template-columns: minmax(0, 1fr); gap: 7px; }
     .grid.rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -495,12 +603,13 @@ const STYLE = `
   }
   @container iso (min-width: 1080px) { .bar .long { display: inline; } .bar .short { display: none; } }
 
-  dialog { border: 0; border-radius: 18px; padding: 18px; width: min(420px, calc(100vw - 28px)); box-sizing: border-box; background: #2b3140; color: #fff; font: 500 14px/1.35 var(--ha-font-family-body, Roboto, sans-serif); }
+  dialog { outline: none; border: 0; border-radius: 18px; padding: 18px; width: min(420px, calc(100vw - 28px)); box-sizing: border-box; background: #2b3140; color: #fff; font: 500 14px/1.35 var(--ha-font-family-body, Roboto, sans-serif); }
   dialog::backdrop { background: rgba(0,0,0,.5); }
   dialog p { margin: 0 0 10px; } dialog p.where { font-size: 12.5px; color: rgba(255,255,255,.7); }
   dialog textarea { width: 100%; box-sizing: border-box; min-height: 88px; resize: vertical; border-radius: 12px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.25); color: #fff; font: inherit; font-size: 16px; padding: 10px; }
   dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
   dialog .btn.main { background: #9cd0ff; color: #10202e; }
+  dialog .pick { display: grid; gap: 8px; } dialog .pick .btn { display: grid; grid-template-columns: auto 1fr; justify-items: start; align-content: center; min-height: 48px; border-radius: 14px; padding: 7px 14px; gap: 2px 12px; font-size: 14px; white-space: normal; text-align: left; } dialog .pick small { grid-column: 2; font-size: 12.5px; font-weight: 400; color: rgba(255,255,255,.7); }
   @media (prefers-reduced-motion: reduce) { .aura *, .scan, .spray, .rings i, .airflow i, .grip ha-icon, svg.hello { animation: none !important; } .world, .world > * { transition: none; } }
 `;
 
@@ -509,7 +618,7 @@ class IsoRoomCard extends HTMLElement {
   setConfig(config) {
     if (!config || !config.path) throw new Error("iso-room-card: 'path' is required, e.g. /local/iso/office");
     this._config = { sun: "sun.sun", asset_version: ISO_VERSION, image_ext: "webp", ...config };
-    for (const k of ["lights", "power", "overlays", "info", "chips", "covers", "links", "doors", "switches", "variants", "clocks", "screens", "signs", "visors", "sparkles", "pulses", "sprays"]) this._config[k] = list(config[k]);
+    for (const k of ["lights", "power", "overlays", "info", "chips", "covers", "links", "doors", "switches", "variants", "clocks", "screens", "signs", "visors", "sparkles", "pulses", "sprays", "house"]) this._config[k] = list(config[k]);
     const c = this._config, last = (v, by) => String(v).split(by).pop();
     // what goes without saying: a light's layer and name, the spot of a doorway
     c.lights = c.lights.map((l) => (typeof l === "string" ? { entity: l } : l)).map((l) => {
@@ -517,8 +626,9 @@ class IsoRoomCard extends HTMLElement {
       return { layer: `light_${id}`, name: no ? `Light ${no}` : id[0].toUpperCase() + id.slice(1).replace(/_/g, " "), ...l };
     });
     c.doors = c.doors.map((d) => ({ region: `door_${last(d.path, "/")}`, ...d }));
-    this._ids = [...new Set([c.sun, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
-      ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.clocks, c.screens, c.signs, c.sprays].flat().map((x) => x.entity), ...[...c.info, ...c.variants].map((x) => x.battery)].filter(Boolean))];
+    const at = c.house.flatMap((h) => [h.entity, h.grid, h.when?.entity, h.zones, Object.values(h.busy || {}), list(h.bins).map((b) => b.entity), list(h.groups).map((g) => g.lights)]).flat(2);
+    this._ids = [...new Set([c.sun, ...at, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
+      ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.doors, c.clocks, c.screens, c.signs, c.sprays].flat().map((x) => x.entity), ...[...c.info, ...c.variants, ...c.doors, ...c.house].map((x) => x.battery)].flat().filter(Boolean))];
     this._stop();
     this._built = this._ready = false;
   }
@@ -567,24 +677,30 @@ class IsoRoomCard extends HTMLElement {
   _build() {
     this._built = true;
     for (const it of this._config.info) for (const id of list(this._hass.states[it.entity]?.attributes.entity_id)) if (id.startsWith("person.")) this._ids.push(id);   // a group of people: watch each of them
+    if (this._config.house.some((h) => h.kind === "people")) this._ids.push(...Object.keys(this._hass.states).filter((id) => id.startsWith("person.")));   // visitors
     this._sides = {};
     this._wish = {};
     this._lit = {};
     this._timers = [];
     this._zoom = { z: 1, x: 0, y: 0 };
+    this._fit = null;
     const c = this._config, root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${STYLE}</style><ha-card><div class="page">
-      <div class="stage"><div class="world"><canvas></canvas><svg class="fx"></svg><svg class="hot"></svg><div class="ui"></div></div>
-        <div class="loading">Loading…</div><button class="btn fit"><ha-icon icon="mdi:fit-to-page-outline"></ha-icon>Whole room</button><div class="hud"><div class="toast"></div></div></div>
-      <div class="side"><h2></h2><div class="bar"></div><div class="panel"></div></div></div><dialog></dialog></ha-card>`;
+      <div class="view col"><div class="house"></div><div class="stage"><div class="world"><canvas></canvas><svg class="fx"></svg><svg class="hot"></svg><div class="ui"></div></div>
+        <div class="loading">Loading…</div><button class="btn fit"><ha-icon icon="mdi:fit-to-page-outline"></ha-icon>Whole room</button><div class="hud"><div class="toast"></div></div></div></div>
+      <div class="side"><h2></h2><div class="bar"></div><button class="more" type="button" title="All controls" aria-label="All controls"></button><div class="panel"></div></div></div><dialog tabindex="-1" autofocus></dialog></ha-card>`;
     const q = (s) => root.querySelector(s);
     this._stage = q(".stage"); this._world = q(".world"); this._canvas = q("canvas"); this._fx = q("svg.fx"); this._hot = q("svg.hot"); this._ui = q(".ui");
-    this._bar = q(".bar"); this._panel = q(".panel"); this._toastEl = q(".toast"); this._dialog = q("dialog");
+    this._bar = q(".bar"); this._panel = q(".panel"); this._toastEl = q(".toast"); this._dialog = q("dialog"); this._card = q("ha-card"); this._view = q(".view"); this._house = q(".house");
     if (c.max_width != null) this._stage.style.setProperty("--iso-max-width", `${c.max_width}px`);
     this._bindStage();
     this._canvas.addEventListener("contextrestored", () => this._changed());   // the browser had to drop the picture (graphics driver restarted, app long in the background): draw it again
-    q(".fit").addEventListener("click", () => this._setZoom(1, 0, 0, true));
+    q(".fit").addEventListener("click", () => this._frame(true));
+    q(".more").addEventListener("click", () => this._panel.scrollIntoView({ behavior: "smooth", block: "start" }));
     this._buildPanel();
+    this._sizes?.disconnect();
+    this._sizes = new ResizeObserver(() => requestAnimationFrame(() => this._layout()));
+    for (const el of [this._view, this._stage, this._house]) this._sizes.observe(el);
     if (this.isConnected) cards.add(this);
     const key = c.title || c.path, ask = this._asked();
     if (ask != null) memory.set(`side ${key}`, ask);
@@ -636,20 +752,18 @@ class IsoRoomCard extends HTMLElement {
     if (canvas !== this._canvas) return;
     const bmp = painter().has(s.layers[first]) ? null : await s.layers[first].decode();
     if (canvas !== this._canvas) return bmp?.close();
-    if (bmp) painter().add(s.layers[first], bmp);
+    if (bmp) { s.seen ||= outline(bmp); painter().add(s.layers[first], bmp); }
     if (this._layers && this._layers !== s.layers) painter().free(Object.values(this._layers));
     this._sideNow = side; this._scene = s.scene; this._layers = s.layers;
     if (this._turnEl) this._turnEl.querySelector("span").textContent = this._turnName();
     const [W, H] = s.scene.size;
     this._stage.style.setProperty("--ar", W / H);
     canvas.width = W; canvas.height = H;
-    for (const svg of [this._fx, this._hot]) { svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren(); }
-    this._ui.replaceChildren();
-    this._world.querySelector("svg.hello")?.remove();
-    this._setZoom(1, 0, 0);
-    this._buildSpots();
-    this._buildFx();
-    this._drawPins();
+    this._seen = s.seen || { box: [0, 0, 1, 1] };
+    this._bulbs = []; this._eyes = []; this._own = false; this._fit = null;
+    this._layout(false);
+    this._dress();
+    this._layout(false);
     this.shadowRoot.querySelector(".loading")?.remove();
     this._cur = null;
     this._ready = true;
@@ -659,6 +773,84 @@ class IsoRoomCard extends HTMLElement {
       for (const l of Object.values(s.layers)) await l.load().catch(() => {});
       if (this._config.turn_path && canvas === this._canvas) { const o = await this._side(side ? 0 : 1).catch(() => null); if (o) await o.layers[first]?.load().catch(() => {}); }
     });
+  }
+
+  // Everything that lies on the picture: what can be tapped, the live things, the notes
+  _dress() {
+    const [W, H] = this._scene.size;
+    this._dressed = this._fit.w;
+    for (const svg of [this._fx, this._hot]) { svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren(); }
+    this._ui.replaceChildren();
+    this._world.querySelector("svg.hello")?.remove();
+    this._buildSpots();
+    this._buildFx();
+    this._drawPins();
+  }
+
+  // Where the picture lies. On a PC the stage has the picture's shape. On a phone the stage is the screen: the picture goes into it as large as it can, its empty margins cut off (but not a button that floats there)
+  _layout(again = true) {
+    const st = this._stage, sc = this._scene, width = this._card?.clientWidth;
+    if (!sc) return;
+    const phone = width > 0 && width < 760, [w0, h0] = sc.size, was = this._fit;
+    if (phone) { const top = Math.round(this.getBoundingClientRect().top + window.scrollY); if (top >= 0 && top < 260) this._card.style.setProperty("--top", `${top}px`); this._view.className = "view short"; this._house.style.left = this._house.style.top = ""; } else if (width) this._corner();
+    const W = st.clientWidth, H = st.clientHeight;
+    if (!W || !H) { this._fit ||= { phone: false, area: [0, 0, 400, (400 * h0) / w0], box: [0, 0, 1, 1], w: 400, h: (400 * h0) / w0 }; return; }   // not on screen
+    const area = phone ? [4, this._house.offsetHeight + 4, W - 4, H - 4] : [0, 0, W, H];
+    let box = [0, 0, 1, 1], w = W;
+    if (phone) {
+      const into = (b) => Math.min((area[2] - area[0]) / (b[2] - b[0]), ((area[3] - area[1]) / (b[3] - b[1])) * (w0 / h0)), seen = this._seen.box;
+      w = into(seen);
+      for (let i = 0; i < 4; i++) {
+        box = [...seen];
+        for (const { at, off = [0, 0], el } of [...this._bulbs, ...this._eyes]) at.forEach((v, j) => {
+          const full = j ? (w * h0) / w0 : w, r = el.offsetWidth / 2 + 2, p = (v / sc.size[j]) * full + off[j];
+          box[j] = Math.min(box[j], (p - r) / full); box[j + 2] = Math.max(box[j + 2], (p + r) / full);
+        });
+        w = into(box);
+      }
+    }
+    const h = (w * h0) / w0;
+    this._fit = { phone, area, box, w, h };
+    this._world.style.width = phone ? `${w}px` : ""; this._world.style.height = phone ? `${h}px` : "";
+    if (again && this._ready && Math.abs(w / this._dressed - 1) > 0.12) { this._dress(); this._changed(); }   // another size: buttons held off to the side keep their distance on the screen
+    if (was && this._own && was.phone === phone) this._setZoom(this._zoom.z, (this._zoom.x * w) / was.w, (this._zoom.y * w) / was.w); else this._frame();
+  }
+
+  // So near that the picture fills the height of a phone; the rest of its width is a sideways drag away
+  _near() { const { phone, area, box, h } = this._fit; return phone ? clamp((area[3] - area[1]) / ((box[3] - box[1]) * h), 1, 3) : 1; }
+
+  // The whole picture, or as large as the phone is high (each device remembers which). x: what should be in the middle, as a part of the width
+  _frame(glide = false, big = large, x) {
+    const { area, box, w } = this._fit, z = big ? this._near() : 1;
+    this._own = false;
+    this._setZoom(z, (area[0] + area[2]) / 2 - (x ?? (box[0] + box[2]) / 2) * w * z, 0, glide);
+  }
+
+  // On a PC the whole-house strip stands in the emptiest corner of the picture. Where it would lie on the house it says less; if that isn't enough either it becomes a line above it, which takes no more than a small part of the height
+  _corner() {
+    const el = this._house, v = this._view, high = window.innerHeight;
+    if (!el.childElementCount || !this._seen?.on) return;
+    const how = (c) => { v.className = `view ${c}`; el.style.left = el.style.top = ""; const row = c.startsWith("row"); this._card.style.setProperty("--strip", row ? `${el.offsetHeight}px` : "0px"); return row ? el.offsetHeight : 0; };
+    for (const c of ["col up", "col up short"]) { how(c); if (this._stand()) return; }
+    if (how("row") > high * 0.13 && how("row short") > high * 0.13) how("row short line");
+  }
+
+  // Looks for a corner where the chips cover (almost) nothing of the house, and puts them there
+  _stand() {
+    const v = this._view, el = this._house, a = v.getBoundingClientRect(), b = this._stage.getBoundingClientRect(), me = el.getBoundingClientRect(), { w, h, on } = this._seen, [w0, h0] = this._scene.size;
+    const chips = [...el.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width).map((r) => ({ x: r.x - me.x, y: r.y - me.y, w: r.width, h: r.height })), things = [...this._bulbs, ...this._eyes];
+    const covers = (x, y, up) => chips.reduce((sum, c) => {   // how much of the house (in squares of the small map), and how many buttons, lie under the chips there
+      const top = up ? y + c.y : y + me.height - c.y - c.h, x0 = (x + c.x - 6 - b.x + a.x) / b.width, y0 = (top - 4 - b.y + a.y) / b.height, x1 = x0 + (c.w + 12) / b.width, y1 = y0 + (c.h + 8) / b.height;
+      for (let j = Math.max(0, Math.floor(y0 * h)); j < Math.min(h, y1 * h); j++) for (let i = Math.max(0, Math.floor(x0 * w)); i < Math.min(w, x1 * w); i++) sum += on[j * w + i];
+      return sum + 40 * things.filter(({ at }) => at[0] / w0 > x0 - 0.02 && at[0] / w0 < x1 + 0.02 && at[1] / h0 > y0 - 0.02 && at[1] / h0 < y1 + 0.02).length;
+    }, 0);
+    const right = a.width - me.width - 14, low = a.height - me.height - 14;
+    if (low < 14) return false;
+    const [least, x, y, up] = [[14, low, true], [14, 14, false], [right, 14, false], [right, low, true]].map((p) => [covers(...p), ...p]).reduce((m, p) => (p[0] < m[0] ? p : m));
+    if (least > 12) return false;
+    v.classList.toggle("up", up);
+    el.style.left = `${x}px`; el.style.top = `${y}px`;
+    return true;
   }
 
   _later(fn) { (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(() => fn(), { timeout: 1500 }); }
@@ -698,22 +890,22 @@ class IsoRoomCard extends HTMLElement {
 
   _pct([x, y]) { const [W, H] = this._scene.size; return `left:${(x / W) * 100}%;top:${(y / H) * 100}%;`; }
 
-  // What a tap (and holding) does on an element of the picture
-  _hook(el, name, tap, hold) { el._act = { el, name, tap, hold }; return el; }
+  // What a tap (and holding, and a double tap) does on an element of the picture
+  _hook(el, name, tap, hold, twice) { el._act = { el, name, tap, hold, twice }; return el; }
 
   _buildSpots() {
     const c = this._config, sc = this._scene, pend = sc.pendants || {}, more = (id) => () => this._more(id);
     this._bulbs = []; this._eyes = []; this._marks = []; this._areas = []; this._grips = [];
     const small = [];
     const air = c.climate && (c.climate.anchor || c.climate.entity), vent = air && sc.anchors?.[air], lamps = c.lights.map((l) => pend[l.anchor || l.entity] || sc.anchors?.[l.anchor || l.entity]).filter(Boolean);
-    const region = (key, name, tap, hold, cls = "") => {
-      const poly = sc.regions?.[key];
+    const region = (key, name, tap, hold, twice) => {
+      const poly = list(key).map((k) => sc.regions?.[k]).find(Boolean);
       if (!poly) return null;   // not visible from this side: it is still in the list
-      const el = svgEl("polygon", { points: poly.map((p) => p.join(",")).join(" "), class: cls }, this._hot), xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+      const el = svgEl("polygon", { points: poly.map((p) => p.join(",")).join(" ") }, this._hot), xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
       const mid = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
       svgEl("title", {}, el).textContent = name;
       div("tag", this._ui, esc(name)).style.cssText = this._pct(mid);
-      this._areas.push({ act: this._hook(el, name, tap, hold)._act, poly, broad: breadth(poly) });
+      this._areas.push({ act: this._hook(el, name, tap, hold, twice)._act, poly, broad: breadth(poly) });
       return { el, mid, poly, top: poly.reduce((a, p) => (p[1] < a[1] ? p : a)) };
     };
     // a spot in a tap area that no light button covers
@@ -737,10 +929,14 @@ class IsoRoomCard extends HTMLElement {
       this._areas.push({ act: this._hook(el, lk.name || lk.room, () => this._go(lk.path, lk.side))._act, poly: r.poly, broad: breadth(r.poly) });
       if (lk.name) div(`tag ${c.room_labels === false ? "" : "keep"}`, this._ui, esc(lk.name)).style.cssText = this._pct(r.label);
     }
-    for (const d of c.doors) region(d.region, d.name, () => this._go(d.path, d.side));
+    const empty = (r, id) => this._mark("nobat", '<ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon>', free(r), (el) => el.classList.toggle("on", this._charge(id) <= 5));
+    for (const d of c.doors) {
+      const r = region(d.region, d.name, () => this._go(d.path, d.side), d.entity && more(d.entity), d.entity && more(d.entity));
+      if (r && d.battery) empty(r, d.entity);
+    }
     if (c.turn_path) region("turn", this._turnName(), () => this._turn());
     for (const cv of [...list(c.cover), ...c.covers]) {
-      const name = cv.name || "Blind", s = this._placeable(cv.entity) && this._shutter(cv.layer_prefix), r = region(cv.region || cv.entity, name, more(cv.entity), s ? null : () => this._call("cover", "toggle", cv.entity));
+      const name = cv.name || "Blind", s = this._placeable(cv.entity) && this._shutter(cv.layer_prefix), r = region(cv.region || cv.entity, name, more(cv.entity), s ? null : (p) => this._askCover(cv, p));
       if (!s) continue;
       const el = div("grip", this._ui, '<ha-icon icon="mdi:unfold-more-horizontal"></ha-icon><b></b>'), grip = { el, s, off: aside(s), id: cv.entity, prefix: cv.layer_prefix };
       el.title = `${name}: drag up or down`;
@@ -755,13 +951,13 @@ class IsoRoomCard extends HTMLElement {
         el.querySelector("b").textContent = this._openness(cv.entity);
       });
     }
-    for (const p of c.power) if (p.region) region(p.region, p.name || p.entity, () => (p.entity ? this._more(p.entity) : this._toast(`${p.name || "This"} isn't in Home Assistant yet`)), p.entity && (() => this._call("homeassistant", "toggle", p.entity)));
+    for (const p of c.power) if (p.region) region(p.region, p.name || p.entity, () => (p.entity ? this._more(p.entity) : this._toast(`${p.name || "This"} isn't in Home Assistant yet`)), p.entity && ((at) => this._askSwitch(p, at)));
     for (const it of c.info) {
       const [tap, hold] = this._does(it), r = region(it.region || it.entity, it.name || it.entity, tap, hold);
       if (r && it.kind === "media") this._mark("rings", "<i></i><i></i><i></i>", r.mid, (el) => el.classList.toggle("on", this._st(it.entity)?.state === "playing"));
       if (r && it.kind === "status") this._mark("dot", "", [r.top[0], r.top[1] - 12], (el) => { const s = this._st(it.entity)?.state; el.style.color = GONE.includes(s) ? "#999" : [...ACTIVE, "connected", "online", "ok"].includes(s) ? "#4cd964" : "#ff453a"; });
       if (r && (it.button ?? it.entity?.startsWith("camera."))) small.push({ it, r, tap, hold });
-      if (r && it.battery) this._mark("nobat", '<ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon>', free(r), (el) => el.classList.toggle("on", this._charge(it.entity) <= 5));
+      if (r && it.battery) empty(r, it.entity);
     }
     for (const p of c.pulses) if (p.region) region(p.region, p.name || "Glow", () => this._glow(p, true));
     const walls = c.switches.length || !c.lights.length ? c.switches : Object.keys(sc.regions || {}).filter((k) => k.startsWith("switch")).map((k) => ({ region: k }));   // light switches on the wall: this room's lights
@@ -806,7 +1002,7 @@ class IsoRoomCard extends HTMLElement {
     }
 
     // What is too small to hit (a camera on the wall) gets a button of its own, held off to the side where it covers least, a dashed line back to the thing
-    const k = (this._stage.clientWidth || 400) / sc.size[0], far = 42;
+    const k = this._fit.w / sc.size[0], far = 42;
     for (const { it, r, tap, hold } of small) {
       const at = r.mid, near = [...this._bulbs, ...this._eyes].map((b) => b.at.map((v, i) => v + (b.off?.[i] || 0) / k));
       const cost = (d) => {
@@ -877,8 +1073,10 @@ class IsoRoomCard extends HTMLElement {
       const b = button("", "mdi:lightbulb-group", "All lights", "Every light in this room", () => this._switch(this._roomLights()));
       this._tiles.push(() => b.classList.toggle("on", this._anyOn(this._roomLights())));
     }
+    this._bigEl = button("big", "mdi:magnify-plus-outline", "Bigger", "Fill the height of the screen", () => { large = !(this._zoom.z > 1.01); memory.set("big", large ? 1 : 0); this._frame(true); });
     if (c.notes) this._noteEl = button("", "mdi:note-plus-outline", "Note", "Write a note about a spot in the room", () => this._noteMode(!this._noting));
     this._hintEl = button("", "mdi:gesture-tap", '<span class="long">What can I tap?</span><span class="short">Help</span>', "Show everything that can be tapped", () => this._hint());
+    bar.classList.toggle("odd", bar.childElementCount % 2 === 0);   // "Bigger" is for phones only
     this.shadowRoot.querySelector("h2").textContent = c.title || "";
     const section = (title, cls = "") => {
       if (title) { const h = document.createElement("h3"); h.textContent = title; panel.appendChild(h); }
@@ -909,10 +1107,10 @@ class IsoRoomCard extends HTMLElement {
     const rest = [];
     if (c.climate) rest.push([{ icon: "mdi:thermometer", name: c.climate.name || "Air conditioning", tap: () => this._more(c.climate.entity) }, (t) => this._fill(t, !!this._airflow(), 0, null, this._climateText())]);
     for (const it of c.info) if (it.list !== false) rest.push(this._infoTile(it));
-    for (const p of c.power) if (p.entity) rest.push([{ icon: p.icon || "mdi:power", name: p.name || p.entity, tap: () => this._more(p.entity), hold: () => this._call("homeassistant", "toggle", p.entity) },
+    for (const p of c.power) if (p.entity) rest.push([{ icon: p.icon || "mdi:power", name: p.name || p.entity, tap: () => this._more(p.entity), hold: () => this._askSwitch(p) },
       (t) => { const s = this._st(p.state_entity || p.entity)?.state; this._fill(t, ACTIVE.includes(s), 0, null, GONE.includes(s) ? "offline" : ACTIVE.includes(s) ? "On" : "Off"); }]);
     for (const ch of c.chips) rest.push([{ icon: ch.icon || "mdi:information-outline", name: ch.name || ch.entity, tap: () => this._more(ch.entity) }, (t) => this._fill(t, false, 0, null, this._reading(ch))]);
-    for (const p of c.pulses) if (p.name) rest.push([{ icon: p.icon || "mdi:creation", name: p.name, tap: () => { this._stage.scrollIntoView({ block: "nearest", behavior: "smooth" }); this._glow(p, true); } },
+    for (const p of c.pulses) if (p.name) rest.push([{ icon: p.icon || "mdi:creation", name: p.name, tap: () => { this._stage.scrollIntoView({ block: this._fit?.phone ? "start" : "nearest", behavior: "smooth" }); this._glow(p, true); } },
       (t) => { const on = !!this._glowing(p); this._fill(t, on, 0, [255, 212, 116], list(p.words)[on ? 1 : 0] || ""); }]);
     if (rest.length) {
       const g = section("Also here");
@@ -927,13 +1125,108 @@ class IsoRoomCard extends HTMLElement {
       }
     }
     panel.querySelectorAll(".grid:empty").forEach((g) => g.remove());
+    this._buildHouse();
+  }
+
+  // ---------------------------------------------------------------- the whole house at a glance
+  _buildHouse() {
+    this._house.replaceChildren();
+    for (const it of this._config.house) {
+      if (it.kind === "people") { this._people(it); continue; }
+      const el = document.createElement("button");
+      el.type = "button"; el.className = "chip";
+      this._house.appendChild(el);
+      let was, stop, held;
+      this._tiles.push(() => {
+        const r = this._chip(it);
+        if (was === (was = JSON.stringify(r))) return;
+        el.classList.toggle("none", !r);
+        if (!r) return;
+        for (const k of ["on", "lit", "warn"]) el.classList.toggle(k, !!r[k]);
+        el.innerHTML = `${list(r.icon).map((i) => `<ha-icon icon="${esc(i.icon || i)}"${i.color ? ` style="color:${esc(i.color)}"` : ""}></ha-icon>`).join("")}<span class="s">${esc(r.short)}</span><span class="l">${esc(r.long)}</span>`;
+        el.style.setProperty("--c", r.color || "");
+        el.title = r.long;
+        el.setAttribute("aria-label", r.long);
+      });
+      const more = () => this._more(it.kind === "power" && !(parseFloat(this._st(it.entity)?.state) >= 30) ? it.grid : list(it.entity || it.bins?.[0].entity)[0]);
+      el.addEventListener("pointerdown", (e) => { held = false; if (!e.button) stop = after(550, () => { held = true; liftQuietly(true); this._haptic("medium"); more(); }); });
+      for (const n of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(n, () => stop?.());
+      el.addEventListener("contextmenu", (e) => e.preventDefault());
+      el.addEventListener("click", () => {
+        if (held) { held = false; return; }
+        this._haptic();
+        if (it.path) return this._go(it.path, it.side);
+        if (it.kind === "lights") return this._askLights(it);
+        if (it.kind === "bins") return this._toast(this._chip(it).say);
+        if (it.tap === "run") { this._call("script", "turn_on", it.entity); return this._toast(it.said || it.name); }
+        if (it.tap !== "toggle") return more();
+        const on = list(it.entity).some((id) => this._st(id)?.state === "on");
+        this._does(it)[0]();
+        this._toast(`${it.said || it.name}: ${on ? "off" : "on"}`);
+      });
+    }
+  }
+
+  // Who is home: the people of the house, and visitors while they are here
+  _people(it) {
+    const row = div("who", this._house);
+    let was;
+    this._tiles.push(() => {
+      const person = (id) => id.startsWith("person."), own = list(this._st(it.entity)?.attributes.entity_id).filter(person), here = (id) => this._st(id)?.state === "home";
+      const all = [...own, ...Object.keys(this._hass.states).filter((id) => person(id) && !own.includes(id) && here(id))].map((id) => ({ id, name: this._st(id)?.attributes.friendly_name || id.slice(7), pic: this._st(id)?.attributes.entity_picture, home: here(id), busy: this._st(it.busy?.[id])?.state === "Busy" }));
+      if (was === (was = JSON.stringify(all))) return;
+      row.classList.toggle("none", !all.length);
+      row.replaceChildren(...all.sort((a, b) => b.home - a.home).map((p) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = `${p.home ? "home" : ""} ${p.busy ? "busy" : ""}`; b.title = `${p.name}: ${p.home ? "home" : "out"}${p.busy ? ", busy" : ""}`;
+        b.setAttribute("aria-label", b.title);
+        b.textContent = p.name[0].toUpperCase();
+        if (p.pic) { const img = new Image(); img.alt = ""; img.draggable = false; img.onerror = () => img.remove(); img.src = p.pic; b.appendChild(img); }
+        b.addEventListener("click", () => { this._haptic(); this._more(p.id); });
+        return b;
+      }));
+    });
+  }
+
+  // What a chip says now: {icon, short (phone), long (PC), on, lit, warn, color}. Nothing: it stays away
+  _chip(it) {
+    const ids = list(it.entity), s = this._st(ids.find((id) => this._st(id)?.state === "on") || ids[0]), v = s?.state, a = s?.attributes || {}, w = it.when, on = ACTIVE.includes(v);
+    if (w) { const x = this._st(w.entity || it.entity)?.state; if (GONE.includes(x) || (w.not != null ? list(w.not).includes(x) : !list(w.state ?? "on").includes(x))) return null; }
+    if (it.battery && this._charge(it.entity) <= 5) return null;
+    if (it.kind === "lights") {
+      const lit = it.groups.flatMap((g) => g.lights).filter((id) => this._st(id)?.state === "on").length, empty = it.home && this._st(it.home)?.state === "not_home";
+      return { icon: lit ? "mdi:lightbulb-on" : "mdi:lightbulb-outline", short: lit ? `${lit} on` : "Off", long: lit ? `${lit} light${lit > 1 ? "s" : ""} on` : "All lights off", on: !!lit, warn: !!lit && empty };
+    }
+    if (it.kind === "weather") { const t = a.temperature == null ? "" : `${Math.round(a.temperature)}°`; return GONE.includes(v) ? null : { icon: SKY[v] || "mdi:thermometer", short: t, long: `${t} outside · ${this._words({ state: v.replace("partlycloudy", "partly cloudy").replace("clear-night", "clear"), attributes: {} }).toLowerCase()}` }; }
+    if (it.kind === "climate") {
+      const t = list(it.zones).map((z) => this._st(z)?.attributes.current_temperature).filter((x) => x != null), inside = t.length ? `${Math.round(t.reduce((n, x) => n + x, 0) / t.length)}°` : "", run = !GONE.includes(v) && v !== "off", act = run ? a.hvac_action || v : "", to = a.temperature != null ? `${a.temperature}°` : "";
+      const how = /cool/.test(act) && !/heat/.test(act) ? ["mdi:snowflake", "cooling", "#5ac8fa"] : /heat/.test(act) && !/cool/.test(act) ? ["mdi:fire", "heating", "#ff9a3c"] : ["mdi:fan", "air on", "#d0d6e0"];
+      return { icon: run ? how[0] : "mdi:home-thermometer-outline", short: run && to ? `${inside} → ${to}` : inside || "Off", long: [inside && `${inside} inside`, run ? (to ? `${how[1]}${how[1] === "air on" ? "," : ""} to ${to}` : how[1]) : "air off"].filter(Boolean).join(" · "), on: run, color: how[2] };
+    }
+    if (it.kind === "power") {
+      const sun = parseFloat(v), net = parseFloat(this._st(it.grid)?.state), day = sun >= 30, flow = isNaN(net) || Math.abs(net) < 30 ? "" : `${watts(net)} ${net > 0 ? "to" : "from"} the grid`;
+      return isNaN(sun) && !flow ? null : { icon: day ? "mdi:solar-power-variant" : "mdi:transmission-tower", short: watts(day ? sun : net || 0), long: [day && `${watts(sun)} from the sun`, flow].filter(Boolean).join(" · ") || "No solar power", on: day, color: "#ffd54a" };
+    }
+    if (it.kind === "bins") {
+      const day = (b) => { const t = this._st(b.entity)?.attributes.start_time; return t ? new Date(String(t).replace(" ", "T")).setHours(0, 0, 0, 0) : NaN; }, all = it.bins.filter((b) => day(b)), first = Math.min(...all.map(day)), due = all.filter((b) => day(b) === first);
+      if (!due.length) return null;
+      const say = this._day(this._st(due[0].entity)), soon = ["Today", "Tomorrow"].includes(say), all3 = it.bins.map((b) => `${b.name}: ${this._day(this._st(b.entity))}`).join(" · ");
+      return { icon: due.map((b) => ({ icon: b.icon || "mdi:trash-can", color: b.color })), short: soon || first - Date.now() > 6048e5 ? say : new Date(first).toLocaleDateString(this._hass.locale?.language, { weekday: "short" }), long: `${due.map((b) => b.name).join(" + ")}: ${say}`, lit: soon, on: soon, say: all3 };
+    }
+    if (it.kind === "playing") {
+      const on = list(it.entity).filter((id) => this._st(id)?.state === "playing"), name = (id) => it.names?.[id] || this._st(id).attributes.friendly_name;
+      return on.length ? { icon: "mdi:music", short: on.length > 1 ? `${on.length} rooms` : name(on[0]), long: on.length > 1 ? `Playing in ${on.length} rooms` : [name(on[0]), this._st(on[0]).attributes.media_title].filter(Boolean).join(": "), on: true, color: "#8fd3ff" } : null;
+    }
+    if (GONE.includes(v) && !w) return null;
+    const [hours, mins] = String((it.left && a[it.left]) || "0:0").split(":").map(Number), left = hours + mins > 0 && [hours && `${hours} h`, mins && `${mins} min`].filter(Boolean).join(" "), word = left || (Array.isArray(it.words) ? it.words[on ? 1 : 0] : it.words?.[v]);
+    return { icon: it.icon || "mdi:information-outline", short: it.short ?? word ?? (w ? it.name : ""), long: word ? `${it.name}: ${left ? `${left} left` : word.toLowerCase()}` : it.name, on: on || list(it.lights_up).includes(v), lit: on && it.tap === "toggle", warn: it.warn };
   }
 
   // What a tap and holding do for an entry of `info`
   _does(it) {
-    const more = () => this._more(it.entity), flip = () => { const on = this._st(it.entity)?.state === "on"; this._wishFor(it.entity, { state: on ? "off" : "on" }); this._call("homeassistant", on ? "turn_off" : "turn_on", it.entity); };
+    const more = () => this._more(it.entity), flip = () => { const ids = list(it.entity), on = ids.some((id) => this._st(id)?.state === "on"); for (const id of ids) this._wishFor(id, { state: on ? "off" : "on" }); this._call("homeassistant", on ? "turn_off" : "turn_on", it.entity); };
     if (it.path) return [() => this._go(it.path), it.entity ? more : null];
-    return it.tap === "toggle" ? [flip, more] : [more, it.hold === "toggle" ? () => this._call("homeassistant", "toggle", it.entity) : null];
+    return it.tap === "toggle" ? [flip, more] : [more, it.hold === "toggle" ? (p) => this._askSwitch(it, p) : null];
   }
 
   _infoTile(it) {
@@ -958,7 +1251,7 @@ class IsoRoomCard extends HTMLElement {
 
   // How full the battery of a sensor is, in percent (100 when nobody says)
   _charge(id) {
-    const c = this._config, b = [...c.info, ...c.variants].find((it) => it.battery && it.entity === id)?.battery, v = b ? parseFloat(this._st(b)?.state) : NaN;
+    const c = this._config, b = [...c.info, ...c.variants, ...c.doors, ...c.house].find((it) => it.battery && it.entity === id)?.battery, v = b ? parseFloat(this._st(b)?.state) : NaN;
     return isNaN(v) ? 100 : v;
   }
 
@@ -1019,7 +1312,7 @@ class IsoRoomCard extends HTMLElement {
       if (e.button > 0 || e.composedPath().some((x) => x.classList?.contains("mini"))) return;
       p = { x: e.clientX, y: e.clientY, from: get?.() || 0, w: t.getBoundingClientRect().width, id: e.pointerId };
       t.classList.add("pressed");
-      if (hold) p.stop = after(550, () => { p.held = true; t.classList.remove("pressed"); hold(); });
+      if (hold) p.stop = after(550, () => { p.held = true; liftQuietly(true); t.classList.remove("pressed"); hold(); });
     });
     t.addEventListener("pointermove", (e) => {
       if (!p || p.held || e.pointerId !== p.id) return;
@@ -1245,7 +1538,7 @@ class IsoRoomCard extends HTMLElement {
   // ---------------------------------------------------------------- fingers and mouse
   _bindStage() {
     const st = this._stage, down = new Map();
-    let press = null, pinch = null, pan = null, blank = 0;
+    let press = null, pinch = null, pan = null, blank = 0, once = null;
     const at = (e) => { const r = st.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
     const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const drop = () => {
@@ -1257,7 +1550,7 @@ class IsoRoomCard extends HTMLElement {
     const hold = (el, y) => { clearTimeout(el._rest); el.classList.add("held"); el.classList.toggle("low", y < 74); };   // low: no room for the words above it
     // A shutter in hand: its lower edge goes along with the finger. On a phone 1 % is less than a pixel, so there it stops at every 5 %
     const slide = ({ el, s, id }, from) => {
-      const was = this._position(id), per = ((s.v[0] ** 2 + s.v[1] ** 2) * (s.h - s.rest) * this._stage.clientWidth * this._zoom.z) / this._scene.size[0] / 100, fine = Math.abs(per / (s.v[1] || 1)) < 1 ? 5 : 1;
+      const was = this._position(id), per = ((s.v[0] ** 2 + s.v[1] ** 2) * (s.h - s.rest) * this._fit.w * this._zoom.z) / this._scene.size[0] / 100, fine = Math.abs(per / (s.v[1] || 1)) < 1 ? 5 : 1;
       let pos = was;
       return {
         to: (p) => { hold(el, p[1]); pos = clamp(was + ((p[0] - from[0]) * s.v[0] + (p[1] - from[1]) * s.v[1]) / per, 0, 100); this._place(id, pos, false); },
@@ -1285,10 +1578,11 @@ class IsoRoomCard extends HTMLElement {
       press.stop = after(550, () => {
         if (hit?.grip) { if (!press.ready) this._haptic("medium"); press.ready = true; hold(hit.grip.el, p[1]); return; }
         press.held = true;
+        liftQuietly(true);
         hit?.el.classList.remove("pressed");
-        if (hit?.hold) { this._haptic("medium"); hit.hold(); } else if (this._config.notes) { this._haptic("medium"); this._askNote(p, hit?.name); }
+        if (hit?.hold) { this._haptic("medium"); hit.hold(p); } else if (this._config.notes) { this._haptic("medium"); this._askNote(p, hit?.name); }
       });
-      pan = { p, ...this._zoom };
+      pan = { p, ...this._zoom, trail: [] };
     });
     st.addEventListener("pointermove", (e) => {
       if (!down.has(e.pointerId)) return;
@@ -1296,6 +1590,7 @@ class IsoRoomCard extends HTMLElement {
       down.set(e.pointerId, p);
       if (pinch && down.size > 1) {
         const [a, b] = [...down.values()], z = clamp((pinch.z * dist(a, b)) / pinch.d, 1, 4), m = mid(a, b), k = z / pinch.z;
+        this._own = true;
         return this._setZoom(z, m[0] - (pinch.m[0] - pinch.x) * k, m[1] - (pinch.m[1] - pinch.y) * k);
       }
       if (press?.slide) return press.slide.to(p);
@@ -1307,28 +1602,46 @@ class IsoRoomCard extends HTMLElement {
         return press.slide.to(p);
       }
       if (press && !press.held && dist(press.p, p) > 9) { drop(); if (this._zoom.z > 1) st.setPointerCapture?.(e.pointerId); }
-      if (!press && pan && this._zoom.z > 1) this._setZoom(this._zoom.z, pan.x + p[0] - pan.p[0], pan.y + p[1] - pan.p[1]);
+      if (!press && pan && this._zoom.z > 1) {
+        this._own = true;
+        pan.trail = [...pan.trail.filter((q) => e.timeStamp - q.t < 90), { t: e.timeStamp, p }];
+        this._setZoom(this._zoom.z, pan.x + p[0] - pan.p[0], pan.y + p[1] - pan.p[1]);
+      }
     });
     const up = (e) => {
       if (!down.delete(e.pointerId)) return;
-      if (pinch) { pinch = null; const p = [...down.values()][0]; pan = p ? { p, ...this._zoom } : null; if (this._zoom.z < 1.06) this._setZoom(1, 0, 0, true); return; }
-      const q = press;
+      if (pinch) { pinch = null; const p = [...down.values()][0]; pan = p ? { p, ...this._zoom } : null; if (this._zoom.z < 1.06) this._frame(true, false); return; }
+      const q = press, last = pan?.trail?.[0], dt = last ? e.timeStamp - last.t : 0;
+      if (!q && dt > 12 && dt < 140 && e.type === "pointerup") {   // let go while moving: it runs on a little
+        const [vx, vy] = at(e).map((v, i) => (v - last.p[i]) / dt);
+        if (Math.hypot(vx, vy) > 0.25) this._setZoom(this._zoom.z, this._zoom.x + vx * 170, this._zoom.y + vy * 170, true);
+      }
       if (q?.slide && e.type === "pointerup") { q.slide.end(true); q.slide = null; q.ready = false; q.held = true; }
       drop(); pan = null;
       if (!q || q.held || e.type !== "pointerup") return;
-      if (this._noting) { this._noteMode(false); this._askNote(q.p, this._hit(e, q.p)?.name); } else if (q.hit) { this._haptic(); q.hit.tap?.(); } else if (Date.now() - blank < 320) {   // double tap on an empty spot: closer, or back to the whole room
+      if (this._noting) { this._noteMode(false); this._askNote(q.p, this._hit(e, q.p)?.name); } else if (q.hit) {
+        const { hit } = q, second = once?.hit === hit;
+        this._haptic();
+        once?.stop(); once = null;
+        if (second) { hit.el.classList.remove("pressed"); return hit.twice(); }
+        if (!hit.twice) return hit.tap?.();
+        hit.el.classList.add("pressed");   // something else for a double tap: wait a moment whether there is another one
+        once = { hit, stop: after(270, () => { once = null; hit.el.classList.remove("pressed"); hit.tap(); }) };
+      } else if (Date.now() - blank < 320) {   // double tap on an empty spot: closer, or back to the whole room
+        const { x, y, z } = this._zoom, near = this._near();
         blank = 0;
-        if (this._zoom.z > 1) this._setZoom(1, 0, 0, true); else this._setZoom(2.2, -q.p[0] * 1.2, -q.p[1] * 1.2, true);
+        if (z > 1.01) this._frame(true, false); else if (near > 1.15) this._frame(true, true, (q.p[0] - x) / this._fit.w); else { this._own = true; this._setZoom(2.2, q.p[0] - (q.p[0] - x) * 2.2, q.p[1] - (q.p[1] - y) * 2.2, true); }
       } else blank = Date.now();
     };
     for (const n of ["pointerup", "pointercancel"]) st.addEventListener(n, up);
-    st.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && this._zoom.z === 1) { down.delete(e.pointerId); drop(); pan = null; } });
+    st.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && this._zoom.z <= 1.001) { down.delete(e.pointerId); drop(); pan = null; } });
     st.addEventListener("contextmenu", (e) => e.preventDefault());
-    st.addEventListener("touchmove", (e) => { if (e.cancelable && (e.touches.length > 1 || this._zoom.z > 1 || press?.ready)) e.preventDefault(); }, { passive: false });   // or the page would scroll along
+    st.addEventListener("touchmove", (e) => { if (e.cancelable && (e.touches.length > 1 || this._tall || press?.ready)) e.preventDefault(); }, { passive: false });   // or the page would scroll along
     st.addEventListener("wheel", (e) => {
       if (!e.ctrlKey) return;
       e.preventDefault();
       const p = at(e), o = this._zoom, z = clamp(o.z * Math.exp(-e.deltaY * 0.008), 1, 4);
+      this._own = z > 1;
       this._setZoom(z, p[0] - ((p[0] - o.x) * z) / o.z, p[1] - ((p[1] - o.y) * z) / o.z);
     }, { passive: false });
   }
@@ -1336,7 +1649,7 @@ class IsoRoomCard extends HTMLElement {
   // What a finger means. On a phone most things are smaller than a fingertip (a wall switch is 3 px wide), so they reach further than they are drawn:
   // the closest for its size wins, a light button always when the finger is on it. A mouse points exactly: the light button near it, then whatever lies under it
   _hit(e, p) {
-    const { z, x, y } = this._zoom, k = (this._stage.clientWidth * z) / this._scene.size[0], q = [(p[0] - x) / k, (p[1] - y) / k], mouse = e.pointerType === "mouse";
+    const { z, x, y } = this._zoom, k = (this._fit.w * z) / this._scene.size[0], q = [(p[0] - x) / k, (p[1] - y) / k], mouse = e.pointerType === "mouse";
     const under = e.composedPath().find((n) => n._act)?._act || null, top = this._areas.find((a) => a.act === under), own = (a) => Math.min(1, (a.broad * k) / 34);
     let best = under, low = top && !mouse ? own(top) : 1;
     const offer = (act, s) => { if (s < low) { low = s; best = act; } };
@@ -1356,19 +1669,55 @@ class IsoRoomCard extends HTMLElement {
     return best;
   }
 
+  // z: how much closer than the whole picture; x, y: where its upper left corner lies on the stage. What fits is centred, what doesn't can be moved as far as its edge
   _setZoom(z, x, y, glide = false) {
-    const w = this._stage.clientWidth, h = this._stage.clientHeight;
-    this._zoom = { z, x: clamp(x, w * (1 - z), 0), y: clamp(y, h * (1 - z), 0) };
+    const { w, h, box, area } = this._fit, put = (p, i, size) => { const a = box[i] * size * z, b = box[i + 2] * size * z, lo = area[i], hi = area[i + 2]; return b - a <= hi - lo + 0.5 ? (lo + hi - a - b) / 2 : clamp(p, hi - b, lo - a); };
+    this._zoom = { z, x: put(x, 0, w), y: put(y, 1, h) };
+    this._tall = (box[3] - box[1]) * h * z > area[3] - area[1] + 0.5;
     this._world.classList.toggle("glide", glide);
-    this._world.style.transform = z === 1 ? "" : `translate(${this._zoom.x}px, ${this._zoom.y}px) scale(${z})`;
+    this._world.style.transform = Math.hypot(z - 1, this._zoom.x, this._zoom.y) < 0.001 ? "" : `translate(${this._zoom.x}px, ${this._zoom.y}px) scale(${z})`;
     this._world.style.setProperty("--z", z);
-    this._stage.classList.toggle("zoomed", z > 1);
+    this._stage.classList.toggle("zoomed", z > 1.001);
+    this._stage.classList.toggle("free", this._tall);
+    const near = this._near(), out = z > 1.01, el = this._bigEl;
+    if (!el) return;
+    el.classList.toggle("none", near < 1.12 && !out);
+    if (el._out === (el._out = out)) return;
+    el.querySelector("ha-icon").setAttribute("icon", out ? "mdi:magnify-minus-outline" : "mdi:magnify-plus-outline");
+    el.querySelector("span").textContent = out ? "Smaller" : "Bigger";
+    el.title = out ? "See the whole picture" : "Fill the height of the screen";
   }
 
+  // What can be tapped, with names
   _hint() {
-    this._world.classList.toggle("hint");
+    const on = this._world.classList.toggle("hint");
     clearTimeout(this._hintTimer);
-    if (this._world.classList.contains("hint")) this._hintTimer = setTimeout(() => this._world.classList.remove("hint"), 6000);
+    if (!on) return;
+    this._spread();
+    this._hintTimer = setTimeout(() => this._world.classList.remove("hint"), this._fit.phone ? 8000 : 6000);
+  }
+
+  // Names that would lie on each other or stick out of the picture move apart; one that had to go far keeps a line to its spot
+  _spread() {
+    const s = this._stage.getBoundingClientRect(), W = this._world.getBoundingClientRect(), k = this._scene.size[0] / W.width, top = this._fit.phone ? this._house.offsetHeight : 0, tags = [...this._ui.querySelectorAll(".tag")];
+    this._hot.querySelectorAll(".lead").forEach((l) => l.remove());
+    for (const el of tags) el.style.translate = "";
+    const all = tags.map((el) => { const b = el.getBoundingClientRect(), x = b.x + b.width / 2 - s.x, y = b.y + b.height / 2 - s.y; return { el, x, y, x0: x, y0: y, w: b.width / 2 + 2, h: b.height / 2 + 1.5 }; }).filter((t) => t.x > -t.w && t.x < s.width + t.w && t.y > top - 10 && t.y < s.height + 10);
+    for (let n = 0, busy = true; n < 120 && busy; n++) {
+      busy = false;
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => {
+        const dx = b.x - a.x, dy = b.y - a.y, ox = a.w + b.w - Math.abs(dx), oy = a.h + b.h - Math.abs(dy);
+        if (ox <= 0.5 || oy <= 0.5) return;
+        busy = true;
+        if (oy < ox) { const m = (oy / 2) * (dy < 0 ? -1 : 1); a.y -= m; b.y += m; } else { const m = (ox / 2) * (dx < 0 ? -1 : 1); a.x -= m; b.x += m; }
+      }));
+      for (const t of all) { t.x = clamp(t.x, t.w + 1, s.width - t.w - 1); t.y = clamp(t.y, top + t.h + 1, s.height - t.h - 1); }
+    }
+    for (const { el, x, y, x0, y0 } of all) {
+      if (Math.hypot(x - x0, y - y0) < 0.5) continue;
+      el.style.translate = `${(x - x0) / this._zoom.z}px ${(y - y0) / this._zoom.z}px`;
+      if (Math.abs(y - y0) > 13) svgEl("line", { x1: (x0 + s.x - W.x) * k, y1: (y0 + s.y - W.y) * k, x2: (x + s.x - W.x) * k, y2: (y + s.y - W.y) * k, class: "lead" }, this._hot);
+    }
   }
 
   // The first few times a room opens, what can be tapped lights up for a moment
@@ -1392,8 +1741,9 @@ class IsoRoomCard extends HTMLElement {
   _slug() { return (this._config.title || this._config.path).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
 
   _askNote(p, near) {
-    const { z, x, y } = this._zoom, at = [(p[0] - x) / z / this._stage.clientWidth, (p[1] - y) / z / this._stage.clientHeight].map((v) => clamp(v, 0, 1).toFixed(3)), d = this._dialog;
+    const { z, x, y } = this._zoom, at = [(p[0] - x) / z / this._fit.w, (p[1] - y) / z / this._fit.h].map((v) => clamp(v, 0, 1).toFixed(3)), d = this._dialog;
     const where = `${this._config.title || "Room"}${this._sideNow ? ", turned side" : ""}${near ? `, near ${near}` : ""}`;
+    d.onclick = null;     // a tap beside it doesn't close this one: what was typed would be gone
     d.innerHTML = `<p>What should be noted here?</p><textarea maxlength="400"></textarea><p class="where">${esc(where)}. Goes to the ${esc(this._st(this._config.notes)?.attributes.friendly_name || "notes")} list.</p>
       <div class="row"><button class="btn no" type="button">Cancel</button><button class="btn main" type="button">Save</button></div>`;
     const text = d.querySelector("textarea");
@@ -1436,6 +1786,7 @@ class IsoRoomCard extends HTMLElement {
 
   _openNote(n) {
     const d = this._dialog;
+    d.onclick = null;
     d.innerHTML = `<p>${esc(n.summary)}</p><div class="row"><button class="btn no" type="button">Close</button><button class="btn main" type="button">Done, remove it</button></div>`;
     d.querySelector(".no").addEventListener("click", () => d.close());
     d.querySelector(".main").addEventListener("click", async () => {
@@ -1443,7 +1794,40 @@ class IsoRoomCard extends HTMLElement {
       await this._call("todo", "update_item", this._config.notes, { item: n.uid, status: "completed" });
       this._readNotes();
     });
+    liftQuietly();
     d.showModal();
+  }
+
+  // ---------------------------------------------------------------- questions
+  // options: [[icon, what it does, function, small print]]
+  _menu(title, options) {
+    const d = this._dialog;
+    d.innerHTML = `<p>${esc(title)}</p><div class="pick">${options.map(([icon, label, , small]) => `<button class="btn" type="button"><ha-icon icon="${esc(icon)}"></ha-icon><span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ""}</button>`).join("")}</div><div class="row"><button class="btn no" type="button">Cancel</button></div>`;
+    d.querySelectorAll(".pick .btn").forEach((b, i) => b.addEventListener("click", () => { d.close(); this._haptic(); options[i][2](); }));
+    d.querySelector(".no").addEventListener("click", () => d.close());
+    d.onclick = (e) => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close(); };   // beside the window
+    if (!d.open) d.showModal();
+  }
+
+  _noteHere(p, name) { return p && this._config.notes ? [["mdi:note-plus-outline", "Write a note here", () => this._askNote(p, name)]] : []; }
+
+  // Holding never switches a PC or TV by itself: that is easily done by mistake (to write a note, say), and it takes with it what somebody is working on
+  _askSwitch(it, p) {
+    const name = it.name || it.entity, on = ACTIVE.includes(this._st(it.entity)?.state);
+    this._menu(name, [["mdi:power", on ? "Switch it off" : "Switch it on", () => this._call("homeassistant", on ? "turn_off" : "turn_on", it.entity)], ["mdi:tune", "Controls", () => this._more(it.entity)], ...this._noteHere(p, name)]);
+  }
+
+  _askCover(cv, p) {
+    const name = cv.name || "Blind", go = (what) => () => this._call("cover", `${what}_cover`, cv.entity);
+    this._menu(name, [["mdi:arrow-up", "Open", go("open")], ["mdi:stop", "Stop", go("stop")], ["mdi:arrow-down", "Close", go("close")], ...this._noteHere(p, name)]);
+  }
+
+  // Which lights are on in the house, and off with them
+  _askLights(it) {
+    const lit = it.groups.map((g) => ({ ...g, on: g.lights.filter((id) => this._st(id)?.state === "on") })).filter((g) => g.on.length), all = lit.flatMap((g) => g.on), names = (ids) => ids.map((id) => it.names?.[id] || this._st(id).attributes.friendly_name || id).join(", ");
+    if (!all.length) return this._toast("No lights are on");
+    const off = (ids) => () => { for (const id of ids) this._wishFor(id, { state: "off" }); this._call("light", "turn_off", ids); };
+    this._menu(`${all.length} light${all.length > 1 ? "s" : ""} on`, [...lit.map((g) => ["mdi:lightbulb-off-outline", `Switch off ${g.name.toLowerCase()}`, off(g.on), names(g.on)]), ...(lit.length > 1 ? [["mdi:home-lightbulb-outline", "Switch off everything", off(all)]] : [])]);
   }
 
   // ---------------------------------------------------------------- doing things
@@ -1581,8 +1965,9 @@ class IsoRoomCard extends HTMLElement {
       if (!l.layer || !this._layers[l.layer]) continue;
       const s = this._st(l.entity), on = s?.state === "on", ready = !on || this._has([l.layer]), k = on ? (0.18 + 0.82 * ((s.attributes.brightness ?? 255) / 255)) ** 2.2 : 0;
       t[`k ${l.layer}`] = ready ? k : cur[`k ${l.layer}`] || 0;
-      const rgb = on ? lampColor(s).map((v) => toLinear(v / 255)) : [0, 1, 2].map((i) => cur[`${i} ${l.layer}`] ?? toLinear(WARM[i] / 255));
+      const rgb = on ? lampColor(s).map((v) => Math.max(0.035, toLinear(v / 255))) : [0, 1, 2].map((i) => cur[`${i} ${l.layer}`] ?? toLinear(WARM[i] / 255));
       rgb.forEach((v, i) => { t[`${i} ${l.layer}`] = v; });
+      t[`s ${l.layer}`] = on ? colorful(s) : cur[`s ${l.layer}`] ?? 0;
     }
     for (const p of c.power) {
       if (!p.layer || !this._layers[p.layer]) continue;
@@ -1632,15 +2017,16 @@ class IsoRoomCard extends HTMLElement {
     this._raf = requestAnimationFrame(step);
   }
 
-  // Lamps that share one picture on the blinds: each adds an equal part, in its own colour. -> [[layer, strength, rgb]]
+  // Lamps that share one picture on the blinds: each adds an equal part, in its own colour. -> [[layer, strength, rgb, how much of a real colour that is]]
   _shades() {
     const cur = this._cur || {}, sum = {};
     for (const l of this._config.lights) if (l.layer) {
-      const g = (sum[l.cover_layer || l.layer] ||= { n: 0, rgb: [0, 0, 0] }), on = this._st(l.entity)?.state === "on";
+      const g = (sum[l.cover_layer || l.layer] ||= { n: 0, rgb: [0, 0, 0], k: 0, s: 0 }), on = this._st(l.entity)?.state === "on", k = cur[`k ${l.layer}`] || 0;
       g.n += 1; g.on = g.on || on || cur[`k ${l.layer}`] > 0.004;
-      for (let i = 0; i < 3; i++) g.rgb[i] += (cur[`k ${l.layer}`] || 0) * (cur[`${i} ${l.layer}`] || 0);
+      g.k += k; g.s += k * (cur[`s ${l.layer}`] || 0);
+      for (let i = 0; i < 3; i++) g.rgb[i] += k * (cur[`${i} ${l.layer}`] || 0);
     }
-    return Object.entries(sum).map(([n, g]) => [n, g.on ? 1 : 0, g.rgb.map((v) => v / g.n)]);
+    return Object.entries(sum).map(([n, g]) => [n, g.on ? 1 : 0, g.rgb.map((v) => v / g.n), g.k ? g.s / g.k : 0]);
   }
 
   _paint() {
@@ -1648,7 +2034,7 @@ class IsoRoomCard extends HTMLElement {
     if (!cur || !cards.has(this)) return;
     // hush: all other light steps back for the glow somebody asked for (less so in a room that is dark already)
     const n = cur.night, dark0 = n * (1 - clamp(c.lights.reduce((a, l) => a + (cur[`k ${l.layer}`] || 0), 0), 0, 1)), quiet = lerp(1, lerp(0.2, 0.5, dark0), cur.hush || 0);
-    const sc = this._scene, lamp = quiet * lerp(c.lamp_day ?? sc.lamp_day ?? LAMP_DAY, c.lamp_night ?? sc.lamp_night ?? LAMP_NIGHT, n) * (sc.lamp_gain || 1), moon = c.moon ?? sc.moon ?? MOON, ok = (name) => L[name] && p.has(L[name]);
+    const sc = this._scene, lamp = quiet * lerp(c.lamp_day ?? sc.lamp_day ?? LAMP_DAY, c.lamp_night ?? sc.lamp_night ?? LAMP_NIGHT, n) * (sc.lamp_gain || 1), moon = c.moon ?? sc.moon ?? MOON, tint = (c.tint ?? sc.tint ?? TINT) * lerp(1, 0.4, n), ok = (name) => L[name] && p.has(L[name]);
     // a picture in the light of the moment: day, night, then each lamp. dark = how much of a day picture is left at night when it has no night version
     const lit = (day, night, lampLayers, w = 1, dark = 0.06) => {
       const d = ok(day), nn = night && ok(night), out = [];
@@ -1656,10 +2042,12 @@ class IsoRoomCard extends HTMLElement {
       const kn = nn ? (d ? n : 1) : 0, kd = 1 - kn;
       if (d && kd > 0.002) out.push([L[day], [1, 1, 1].map((v, i) => quiet * w * kd * cur.dim * (nn ? 1 : lerp(1, dark * [0.7, 0.9, 1.25][i], n))), w * kd]);
       if (nn && kn > 0.002) out.push([L[night], [0.92, 1, 1.16].map((v) => v * quiet * moon * w * kn), w * kn]);
-      for (const [name, rgb] of lampLayers) if (ok(name) && Math.max(...rgb) > 0.0005) out.push([L[name], rgb.map((v) => v * lamp * w), 0]);
+      const on = lampLayers.filter(([name, rgb]) => ok(name) && Math.max(...rgb) > 0.0005), base = [...out];
+      for (const [name, rgb, s] of on) if (s > 0.01 && tint) { const top = Math.max(...rgb); out.push([L[name], rgb.map((v) => Math.max(0.06, v / top)), 0, { k: s, level: top * lamp * w * tint, base }]); }
+      for (const [name, rgb] of on) out.push([L[name], rgb.map((v) => v * lamp * w), 0]);
       return out;
     };
-    const lamps = (prefix) => c.lights.filter((l) => l.layer && cur[`k ${l.layer}`] > 0.0005).map((l) => [prefix + l.layer, [0, 1, 2].map((i) => cur[`k ${l.layer}`] * cur[`${i} ${l.layer}`])]);
+    const lamps = (prefix) => c.lights.filter((l) => l.layer && cur[`k ${l.layer}`] > 0.0005).map((l) => [prefix + l.layer, [0, 1, 2].map((i) => cur[`k ${l.layer}`] * cur[`${i} ${l.layer}`]), cur[`s ${l.layer}`] || 0]);
     const room = lit("base_day", "base_night", lamps(""));
     if (!room.length) return this._has([n > 0.5 ? "base_night" : "base_day"]);
     const shine = (prefix) => c.power.filter((pw) => cur[`p ${pw.layer}`] > 0.004 && ok(prefix + pw.layer)).map((pw) => [L[prefix + pw.layer], [1, 1, 1].map(() => quiet * cur[`p ${pw.layer}`] * (pw.gain ?? 1) * lerp(pw.day_gain ?? 1, 1, n)), 0]);
@@ -1668,10 +2056,10 @@ class IsoRoomCard extends HTMLElement {
     const groups = [{ k: 1, draws: room }];
     for (const v of this._extras("variants")) if (cur[`v ${v.name}`] > 0.004) groups.push({ k: cur[`v ${v.name}`], draws: [...lit(`v_${v.name}_base_day`, `v_${v.name}_base_night`, lamps(`v_${v.name}_`)), ...shine(`v_${v.name}_`)] });
     for (const cv of this._covers()) {
-      const sh = this._shutter(cv.layer_prefix), shade = this._shades().map(([name, , rgb]) => [`${cv.layer_prefix}0_${name}`, rgb]);
+      const sh = this._shutter(cv.layer_prefix), shade = this._shades().map(([name, , ...how]) => [`${cv.layer_prefix}0_${name}`, ...how]);
       if (sh) { groups.push({ k: 1, shutter: { ...sh, down: this._down(sh, cur[`c ${cv.layer_prefix}`]) }, draws: lit(`${cv.layer_prefix}0`, null, shade) }); continue; }
       const pre = cv.layer_prefix, pos = cur[`c ${pre}`], ps = this._steps(pre), lo = ps.filter((x) => x <= pos).pop() ?? ps[0], hi = ps.find((x) => x >= pos) ?? ps[ps.length - 1], f = hi === lo ? 0 : (pos - lo) / (hi - lo), draws = [];
-      for (const [x, w] of [[lo, 1 - f], [hi, f]]) if (w > 0.01) draws.push(...lit(`${pre}${x}`, null, this._shades().map(([name, , rgb]) => [`${pre}${x}_${name}`, rgb]), w));
+      for (const [x, w] of [[lo, 1 - f], [hi, f]]) if (w > 0.01) draws.push(...lit(`${pre}${x}`, null, this._shades().map(([name, , ...how]) => [`${pre}${x}_${name}`, ...how]), w));
       if (draws.length) groups.push({ k: 1, draws });
     }
     for (const o of c.overlays) if (cur[`o ${o.prefix}`] > 0.004) groups.push({ k: cur[`o ${o.prefix}`], draws: lit(`${o.prefix}_day`, `${o.prefix}_night`, lamps(`${o.prefix}_`)) });
