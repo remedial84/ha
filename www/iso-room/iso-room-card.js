@@ -82,7 +82,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.8.5";
+const ISO_VERSION = "0.8.6";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -1616,7 +1616,7 @@ class IsoRoomCard extends HTMLElement {
     for (const l of c.lights) {
       const key = l.anchor || l.entity, base = sc.anchors?.[key];
       if (!base) continue;
-      const at = pend[key] || base, dots = (sc.fixtures?.[key] || (pend[key] ? [base] : [])).map((f) => {
+      const at = this._clear(pend[key] || base, key, pend), dots = (sc.fixtures?.[key] || (pend[key] ? [base] : [])).map((f) => {
         svgEl("line", { class: "tether", x1: at[0], y1: at[1], x2: f[0], y2: f[1] }, this._fx);
         const d = div("fixture", this._ui); d.style.cssText = this._pct(f); return d;
       });
@@ -1673,6 +1673,18 @@ class IsoRoomCard extends HTMLElement {
   // ---------------------------------------------------------------- blinds and shutters
   // 100 = open, 0 = closed
   _position(id) { const s = this._st(id); return s?.attributes.current_position ?? (s?.state === "closed" ? 0 : 100); }
+
+  // A light button that would lie on a picture which is a button itself moves over, just far enough; its dashed line still leads to the lamp
+  _clear(at, key, pend) {
+    const k = this._fit.w / this._scene.size[0], shapes = this._acts().filter((a) => a.how === "cheer").map((a) => this._scene.regions?.[a.region]).filter(Boolean), free = (q) => shapes.every((p) => apart(q, p) * k >= 17);
+    if (free(at)) return at;
+    const others = this._config.lights.map((l) => l.anchor || l.entity).filter((n) => n !== key).map((n) => pend[n] || this._scene.anchors?.[n]).filter(Boolean);
+    for (let far = 6; far < 80; far += 3) for (let i = 0; i < 12; i++) {
+      const w = (Math.ceil(i / 2) * (i % 2 ? 1 : -1) * Math.PI) / 6 - Math.PI / 2, q = [at[0] + (Math.cos(w) * far) / k, at[1] + (Math.sin(w) * far) / k];
+      if (free(q) && q[1] * k > 16 && others.every((p) => Math.hypot(p[0] - q[0], p[1] - q[1]) * k > 32)) return q;
+    }
+    return at;
+  }
 
   _openness(id) { const p = Math.round(this._position(id)); return p >= 100 ? "Open" : p <= 0 ? "Closed" : `${p}% open`; }
 
@@ -3139,7 +3151,7 @@ class IsoRoomCard extends HTMLElement {
 
   // "Go Pies!": black and white streamers and confetti over the whole room, a few footballs, and the words for a moment. On the day of a game once by itself
   _cheer(a) {
-    const [W, H] = this._scene.size, swarm = new Swarm(), P = this._scene.planes?.[a.region]?.c || [W / 2, H / 3], ribbons = [], balls = [];
+    const [W, H] = this._scene.size, swarm = new Swarm(), pl = this._scene.planes?.[a.region], P = pl?.c || [W / 2, H / 3], ribbons = [], balls = [], frame = (m) => [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([u, v]) => this._on(pl, u * (27.5 + m), v * (30.5 + m)));
     let begun = 0, thrown = 0;
     this._film([0, 0, W, H], (x, t, dt, px) => {
       const p = this._acting(a.name), [on] = p ? this._course(a.name) : [0], big = clamp(px, 1, 3.4);
@@ -3149,6 +3161,21 @@ class IsoRoomCard extends HTMLElement {
         for (let i = 0; i < 4; i++) balls.push({ at: 0.5 + i * 2.1, from: i % 2 ? W * 1.04 : -W * 0.04, to: i % 2 ? -W * 0.05 : W * 1.05, high: rnd(0.3, 0.52) * H, base: rnd(0.62, 0.78) * H });
       }
       if (p && on < 9) for (thrown += dt * 34; thrown > 1; thrown--) swarm.add({ x: rnd(0, W), y: rnd(-30, 20), vy: rnd(130, 230), vx: rnd(-20, 20), sway: rnd(8, 26), spin: rnd(-6, 6), turn: rnd(0, 6), size: rnd(4, 7.5) * big, life: rnd(4, 6), color: pick(["#15161a", "#f7f6f1", "#15161a", "#f7f6f1", "#c9ccd2"]), shape: "dot" });
+      if (p && pl) {      // the picture itself: rays behind it, a bright frame that beats with the words, a flash of light across it
+        const up = smooth(on / 0.4) * smooth(((a.secs || 14) - on) / 1.2), beat = Math.abs(Math.sin(on * 4.2)), path = (q) => { x.beginPath(); q.forEach((c, i) => (i ? x.lineTo(...c) : x.moveTo(...c))); x.closePath(); }, reach = Math.min((150 + 40 * beat) * Math.sqrt(big), (P[1] - 4) / 1.5);      // faded out before the picture ends
+        x.save();
+        path(frame(0)); x.rect(W, 0, -W, H); x.clip("evenodd");
+        for (let i = 0; i < 12; i++) { const w = (i / 12) * TAU + on * 0.35, g = x.createRadialGradient(...P, 30, ...P, reach * 1.5); g.addColorStop(0, `rgba(255,248,226,${0.5 * up})`); g.addColorStop(1, "rgba(255,248,226,0)"); x.fillStyle = g; x.beginPath(); x.moveTo(...P); x.arc(...P, reach * 1.5, w, w + 0.24); x.closePath(); x.fill(); }
+        shine(x, "255,244,214", ...P, reach * 1.25, (0.6 + 0.4 * beat) * up);
+        x.restore();
+        x.save();
+        path(frame(0)); x.clip(); x.fillStyle = `rgba(255,252,240,${(0.05 + 0.2 * beat) * up})`; x.fillRect(0, 0, W, H);
+        const sweep = ((on % 1.9) / 0.9) * 2 - 1; if (sweep < 1.4) { const q = [[-9, 1], [9, 1], [1, -1], [-17, -1]].map(([d, v]) => this._on(pl, sweep * 42 + d, v * 32)); path(q); x.fillStyle = `rgba(255,255,255,${0.5 * up})`; x.fill(); }
+        x.restore();
+        path(frame(1.5)); x.lineJoin = "round"; x.strokeStyle = `rgba(255,250,232,${(0.55 + 0.45 * beat) * up})`; x.lineWidth = (2 + 2 * beat) * big; x.stroke();
+        if (on < 1.4) for (let n = dt * 90; n > Math.random(); n--) { const w = rnd(0, TAU), s = rnd(120, 420); swarm.add({ x: P[0], y: P[1], vx: Math.cos(w) * s, vy: Math.sin(w) * s - 90, g: 260, spin: rnd(-6, 6), turn: rnd(0, 6), size: rnd(4, 7.5) * big, life: rnd(1.2, 2.4), color: pick(["#15161a", "#f7f6f1", "#c9ccd2"]), shape: "dot" }); }
+        if (Math.random() < dt * 7) { const q = pick(frame(2)); swarm.add({ x: q[0], y: q[1], size: rnd(5, 9) * big, life: 0.7, spin: 1, color: "#fff", halo: "255,246,214" }); }
+      }
       let live = swarm.draw(x, dt);
       x.lineCap = "round"; x.lineJoin = "round";
       for (const r of ribbons) {
@@ -3167,7 +3194,7 @@ class IsoRoomCard extends HTMLElement {
       }
       if (p && on < 6.5) {
         live = true;
-        const size = clamp(W * 0.085, 60, 64 * big), k = smooth(on / 0.35) * smooth((6.5 - on) / 0.6), word = "GO PIES!", cx = clamp(P[0], size * 2.6, W - size * 2.6), cy = P[1] + size * 0.3;
+        const size = clamp(W * 0.085, 60, 64 * big), k = smooth(on / 0.35) * smooth((6.5 - on) / 0.6), word = "GO PIES!", cx = clamp(P[0], size * 2.6, W - size * 2.6), cy = pl ? P[1] + 31 * Math.hypot(...pl.v) + size * 1.15 : P[1] + size * 0.3;      // under the picture
         x.save(); x.globalAlpha = k; x.font = `900 ${size}px Roboto, Arial, sans-serif`; x.textAlign = "left"; x.textBaseline = "middle"; x.lineJoin = "round";
         let u = cx - x.measureText(word).width / 2;
         [...word].forEach((c, i) => { const v = cy - Math.abs(Math.sin(on * 4.2 - i * 0.45)) * size * 0.34; x.lineWidth = size * 0.2; x.strokeStyle = i % 2 ? "#faf9f4" : "#131418"; x.strokeText(c, u, v); x.fillStyle = i % 2 ? "#131418" : "#faf9f4"; x.fillText(c, u, v); u += x.measureText(c).width; });
