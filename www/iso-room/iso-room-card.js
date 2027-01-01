@@ -62,10 +62,13 @@
  *   sprays:   [{name, entity}]      moving water while the entity is on (the picture knows where; fan: [from, to] in degrees for a sprinkler that turns to and fro with a single jet)
  *   flows:    [{name, sun, grid}]   what the panels give (W) and what goes to the grid (below 0: comes from it): dots run along the way it takes, green while there is enough, amber while the house buys power
  *   acts:     [{name, icon, title}] the small surprises of the picture that also get a line in the list
- *             {name, title, icon, region, how: "feed", button: true, at, day}     food for the fish: a button of its own beside the pond (at: [x, y], parts of the picture). day: lights up while that entity is on
+ *             {name, title, icon, region, how: "feed", day}     food for the fish, by tapping the region (the bridge they are fed from). day: its outline glows while that entity is on
  *             how: "cheer": streamers and confetti over the room. button: true: a button of its own. today: a calendar; on the day of its next event it happens once by itself
  *             an easel (how: "paint" in the picture) needs art: a file {paints, pots, pictures: [{name, strokes: [[paint, width, [x, y, ...]]]}]} on a sheet of 440 x 660; each tap paints the next one
  *   in info:  choose: [{option, name, icon, color, small}]   an input_select as big buttons side by side.  remote.volume: [players, or {entity: a remote, VOLUME_UP, VOLUME_DOWN, VOLUME_MUTE: its names for these keys}] that turn the sound up and down themselves, before the remote is asked to
+ *             sound: a window of its own for a speaker: what is in the file `sound.from`, without what `sound.without` names.  {also: [{entity, name}] other places it can play, music: [{name, icon, title: a Plex playlist, shuffle} or {name, icon, station}], library: "Music",
+ *             panel: {from, name}  a window of its own, described in a settings file (see _about): a film or picture on top, then switches, numbers, readings and what happened lately.  Also for an entry of `house`
+ *             say: {script, phrases: [...], languages: [{name, code}]}, sounds: [{name, icon, url}], books: [{entity, reader, name}], book: {domain, service}}
  *             wash: {turn, pause, start, course, power}      a washing machine: clothes tumble on the flat spot with the region's name while it runs, a tap opens its buttons. turn: an input_text with the person who
  *             hangs it out ("" nobody): their picture flashes above the machine until it is tapped
  *   house:    [chip, ...]           the whole house at a glance, on the picture itself: on a phone above it, on a PC in its emptiest corner
@@ -82,7 +85,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.8.7";
+const ISO_VERSION = "0.9.0";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -155,6 +158,8 @@ const SKY = Object.fromEntries("cloudy fog hail lightning lightning-rainy pourin
 Object.assign(SKY, { "clear-night": "mdi:weather-night", partlycloudy: "mdi:weather-partly-cloudy", exceptional: "mdi:weather-cloudy-alert" });
 let large = memory.get("big") === "1";   // "Bigger" on a phone: for every page, also those that are already open
 let wanted = null;   // {path, side}: the last link asked for this side of the page it opened
+let booth = null, shelf = null;      // what the Plex music library offers
+let panels = null;      // the settings of the windows of _about, the same for all pages
 const ACTIVE = ["on", "home", "playing", "paused", "idle", "buffering"];
 const GONE = [undefined, "unavailable", "unknown"];
 const WARM = [255, 214, 170];
@@ -1155,6 +1160,44 @@ const STYLE = `
   dialog .btn.main { background: #9cd0ff; color: #10202e; }
   dialog .pick { display: grid; gap: 8px; } dialog .pick .btn { display: grid; grid-template-columns: auto 1fr; justify-items: start; align-content: center; min-height: 48px; border-radius: 14px; padding: 7px 14px; gap: 2px 12px; font-size: 14px; white-space: normal; text-align: left; } dialog .pick small { grid-column: 2; font-size: 12.5px; font-weight: 400; color: rgba(255,255,255,.7); }
 
+  /* a speaker's window */
+  dialog.sp { width: min(430px, calc(100vw - 16px)); max-height: min(780px, calc(100dvh - 24px)); padding: 0; border-radius: 26px; overflow: hidden; background: linear-gradient(#262b38, #1b1f29); box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.09); }
+  dialog.sp[open] { display: flex; flex-direction: column; animation: come .26s ease-out; }
+  @media (max-width: 700px) { dialog.sp { margin: auto auto calc(8px + env(safe-area-inset-bottom, 0px)); } }
+  .sp .top { position: relative; flex: none; display: flex; align-items: center; gap: 13px; padding: 14px 62px 12px 14px; overflow: hidden; }
+  .sp .top > .blur { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(26px) brightness(.5); opacity: 0; transition: opacity .4s; } .sp.plays .top > .blur { opacity: 1; }
+  .sp .top > *:not(.blur) { position: relative; } .sp .art { flex: none; width: 62px; height: 62px; border-radius: 14px; background: rgba(255,255,255,.1) center / cover; display: grid; place-items: center; --mdc-icon-size: 30px; }
+  .sp .what { min-width: 0; } .sp .what b, .sp .what small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sp .what b { font-size: 17px; font-weight: 600; } .sp .what small { margin-top: 2px; font-size: 13px; color: rgba(255,255,255,.75); }
+  .sp .x { position: absolute !important; right: 10px; top: 10px; width: 42px; height: 42px; border: 0; border-radius: 50%; padding: 0; display: grid; place-items: center; background: rgba(10,13,20,.5); }
+  .sp .body { overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 16px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.25) transparent; }
+  .sp h4 { margin: 15px 2px 7px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: rgba(255,255,255,.62); }
+  .sp .line { display: flex; gap: 8px; align-items: center; } .sp .chips { display: flex; flex-wrap: wrap; gap: 7px; } .sp .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sp .k { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 6px 13px; border: 0; border-radius: 16px; background: rgba(255,255,255,.09); color: #eef2f8; font-size: 13.5px; font-weight: 600; text-align: left; touch-action: manipulation; transition: background .15s, transform .1s; --mdc-icon-size: 21px; }
+  @media (hover: hover) { .sp .k:hover { background: rgba(255,255,255,.16); } } .sp .k:active { transform: scale(.96); background: rgba(255,255,255,.24); } .sp .k:focus-visible { outline: 2px solid #9cd0ff; outline-offset: 2px; } .sp .k[hidden], .sp [hidden] { display: none !important; }
+  .sp .k.on { background: #ffd9ae; color: #2a2118; } .sp .k.go { background: #9cd0ff; color: #10202e; } .sp .two .k { justify-content: flex-start; min-height: 56px; min-width: 0; } .sp .two .k.all { grid-column: 1 / -1; } .sp .k > span { min-width: 0; } .sp .two .k b, .sp .two .k small { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sp .two .k small { font-size: 11.5px; font-weight: 400; color: rgba(255,255,255,.7); }
+  .sp .music .k ha-icon { color: #e5a00d; } .sp .book .k ha-icon { color: #8ce8a6; } .sp .keys { justify-content: center; margin-top: 4px; } .sp .keys .k { flex: 1; } .sp .k ha-icon { flex: none; }
+  .sp .where .k { min-height: 38px; padding: 4px 13px; border-radius: 19px; } .sp .where { margin-top: 2px; } .sp .loud { margin-top: 10px; } .sp .loud .k { padding: 0; width: 46px; flex: none; }
+  .sp input[type=range] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: #ffd9ae; touch-action: none; } .sp .loud output { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+  .sp input[type=text] { flex: 1; min-width: 0; height: 46px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(255,255,255,.22); background: rgba(0,0,0,.25); color: #fff; font: inherit; font-size: 16px; padding: 0 13px; outline: none; } .sp input[type=text]:focus { border-color: #9cd0ff; }
+  .sp .say .line { margin-top: 8px; } .sp .lang { margin-top: 8px; } .sp .lang .k { min-height: 36px; padding: 4px 12px; border-radius: 18px; font-size: 12.5px; }
+  .sp .more-list { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: #1f2430; animation: come .2s ease-out; } .sp .more-list header { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-size: 16px; font-weight: 600; } .sp .more-list header .k { width: 44px; padding: 0; } .sp .more-list > div { overflow-y: auto; padding: 0 14px 16px; display: grid; gap: 7px; align-content: start; }
+  .sp .more-list > div .k { justify-content: flex-start; min-height: 50px; } .sp .more-list i { flex: none; width: 38px; height: 38px; border-radius: 9px; background: rgba(255,255,255,.1) center / cover; display: grid; place-items: center; } .sp .more-list p { padding: 20px 4px; color: rgba(255,255,255,.7); }
+  .sp .said { position: absolute; z-index: 4; left: 50%; bottom: 14px; transform: translate(-50%, 10px); width: max-content; max-width: calc(100% - 30px); box-sizing: border-box; padding: 10px 16px; border-radius: 16px; background: #0c0f16; font-size: 13.5px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; } .sp .said.show { opacity: 1; transform: translate(-50%, 0); }
+  .pn .hero { position: relative; flex: none; overflow: hidden; } .pn .head { position: absolute; left: 18px; top: 15px; right: 66px; pointer-events: none; text-shadow: 0 1px 8px rgba(10,13,20,.8); } .pn .what b { font-size: 19px; } .pn .what small { white-space: normal; }
+  .pn .film { aspect-ratio: 2; cursor: grab; touch-action: pan-y; padding-top: 26px; } .pn .film:active { cursor: grabbing; } .pn video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; transition: filter .6s, opacity .6s; -webkit-mask-image: linear-gradient(transparent, #000 14%, #000 88%, transparent); mask-image: linear-gradient(transparent, #000 14%, #000 88%, transparent); }
+  .pn .film.away video { filter: grayscale(1) brightness(.75); opacity: .35; } .pn .glow { position: absolute; left: 14%; right: 14%; bottom: 5%; height: 34%; border-radius: 50%; background: radial-gradient(closest-side, #4be38a, transparent); mix-blend-mode: screen; opacity: 0; pointer-events: none; transition: opacity .6s; } .pn .charge .glow { opacity: .55; animation: glow 2.6s ease-in-out infinite; } @keyframes glow { 50% { opacity: .2; } }
+  .pn .map { aspect-ratio: var(--r, 1.5); margin-top: 52px; } .pn .map > img { display: block; width: 100%; height: 100%; object-fit: cover; -webkit-mask-image: linear-gradient(transparent, #000 17%, #000 94%, transparent); mask-image: linear-gradient(transparent, #000 17%, #000 94%, transparent); }
+  .pn .spot { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; min-width: 62px; min-height: 44px; padding: 4px 10px; border: 0; border-radius: 15px; background: rgba(18,22,32,.84); color: #fff; line-height: 1.15; box-shadow: 0 3px 12px rgba(0,0,0,.45), inset 0 0 0 2px var(--t, #888); touch-action: manipulation; } .pn .spot b { font-size: 16px; font-variant-numeric: tabular-nums; } .pn .spot small { font-size: 11px; color: rgba(255,255,255,.8); } .pn .spot.on small::after { content: " · air"; color: #8fd6ff; } .pn .spot:focus-visible { outline: 2px solid #9cd0ff; outline-offset: 2px; }
+  .pn .tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .pn .tiles > div { flex: 1 1 100px; box-sizing: border-box; min-width: 0; padding: 9px 12px; border-radius: 15px; background: rgba(255,255,255,.07); } .pn .tiles small { display: flex; gap: 5px; align-items: center; font-size: 11.5px; color: rgba(255,255,255,.7); --mdc-icon-size: 15px; } .pn .tiles b { display: block; margin-top: 2px; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pn .rows { display: grid; gap: 7px; } .pn .row { display: flex; align-items: center; gap: 11px; width: 100%; box-sizing: border-box; min-height: 52px; margin: 0; padding: 7px 12px; border: 0; border-radius: 16px; background: rgba(255,255,255,.07); color: #eef2f8; font: inherit; text-align: left; touch-action: manipulation; --mdc-icon-size: 22px; } .pn button.row:active { background: rgba(255,255,255,.2); } .pn button.row:focus-visible { outline: 2px solid #9cd0ff; outline-offset: 2px; } .pn .row > ha-icon { flex: none; color: rgba(255,255,255,.75); } .pn .row > span { flex: 1; min-width: 0; font-weight: 600; } .pn .row > span small { display: block; font-size: 12px; font-weight: 400; color: rgba(255,255,255,.7); }
+  .pn .row > i { flex: none; position: relative; width: 46px; height: 27px; border-radius: 14px; background: rgba(255,255,255,.2); transition: background .2s; } .pn .row > i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: #fff; transition: transform .2s; } .pn .row[aria-checked=true] > i { background: #57c785; } .pn .row[aria-checked=true] > i::after { transform: translateX(19px); } .pn .row.gone { opacity: .5; }
+  .pn .num .k { flex: none; width: 44px; padding: 0; } .pn .num output { flex: none; min-width: 58px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; } .pn .num .k:disabled { opacity: .35; } .pn .air { margin-top: 8px; } .pn .chips .k { flex: 1; min-width: 74px; }
+  .pn details { margin-top: 12px; } .pn summary { display: flex; align-items: center; min-height: 44px; padding: 0 4px; font-weight: 600; color: rgba(255,255,255,.85); cursor: pointer; list-style: none; } .pn summary::-webkit-details-marker { display: none; } .pn summary::after { content: ""; width: 7px; height: 7px; margin: -4px 5px 0 auto; border: solid rgba(255,255,255,.7); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; } .pn details[open] summary::after { transform: rotate(-135deg); margin-top: 4px; }
+  .pn .past { display: grid; grid-template-columns: auto 1fr auto; gap: 7px 12px; font-size: 13.5px; } .pn .past > * { color: rgba(255,255,255,.72); } .pn .past b { color: #fff; font-weight: 500; } .pn .past time { font-variant-numeric: tabular-nums; } .pn .past p { grid-column: 1 / -1; margin: 0; }
+  @media (prefers-reduced-motion: reduce) { .pn .charge .glow { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { dialog.sp, .sp .more-list { animation: none !important; } }
+  .hot polygon.due { fill: rgba(255,210,122,.1); stroke: #ffd27a; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; animation: due 2.8s ease-in-out infinite; } @keyframes due { 50% { stroke-opacity: .25; fill-opacity: .2; } }
+
   /* the remote control: from the bottom on a phone, in the middle of a PC */
   dialog .pick.big { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
   dialog .pick.big .btn { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 7px; min-height: 118px; padding: 12px 4px; border-radius: 20px; font-size: 17px; font-weight: 600; text-align: center; border: 2px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 13%, #2b3140); color: #fff; }
@@ -1597,6 +1640,7 @@ class IsoRoomCard extends HTMLElement {
       if (a.button && made[a.region]) { small.push({ it: a, r: made[a.region], tap: () => this._perform(a.name) }); continue; }      // something else already happens where it is tapped
       const r = region(a.region, a.say?.[0] || a.title || a.name, () => this._perform(a.name));
       if (a.button && r) small.push({ it: a, r, tap: () => this._perform(a.name) });
+      if (r && a.day) this._marks.push(() => r.el.classList.toggle("due", this._st(a.day)?.state === "on"));
       if (r && a.say?.[1]) this._marks.push(() => r.call(a.say[this._acting(a.name) ? 1 : 0]));
       const r2 = a.shut && region(a.shut, a.say?.[1] || a.title || a.name, () => this._perform(a.name));      // a curtain drawn across a door is in front of it
       if (r2) this._marks.push(() => { const on = !!this._acting(a.name); r2.hide(!on); for (const w of [r, ...ways.filter((w) => w.key === a.blocks)]) w?.hide(on); });
@@ -1820,6 +1864,7 @@ class IsoRoomCard extends HTMLElement {
       el.addEventListener("click", () => {
         if (held) { held = false; return; }
         this._haptic();
+        if (it.panel) return this._about(it);
         if (it.path) return this._go(it.path, it.side);
         if (it.kind === "lights") return this._askLights(it);
         if (it.kind === "bins") return this._toast(this._chip(it).say);
@@ -1891,22 +1936,24 @@ class IsoRoomCard extends HTMLElement {
 
   // What a tap and holding do for an entry of `info`
   _does(it) {
+    if (it.sound) return [() => this._speaker(it), () => this._more(it.entity)];
     if (it.remote) return [() => this._remote(it), (p) => this._askSwitch(it, p)];
     if (it.choose) return [() => this._choose(it), () => this._more(it.entity)];
     if (it.wash) return [() => this._washer(it), () => this._more(it.entity)];
     const more = () => this._more(it.entity), flip = () => { const ids = list(it.entity), on = ids.some((id) => this._st(id)?.state === "on"); for (const id of ids) this._wishFor(id, { state: on ? "off" : "on" }); this._call("homeassistant", on ? "turn_off" : "turn_on", it.entity); };
+    if (it.panel) return [() => this._about(it), more];
     if (it.path) return [() => this._go(it.path), it.entity ? more : null];
     return it.tap === "toggle" ? [flip, more] : [more, it.hold === "toggle" ? (p) => this._askSwitch(it, p) : null];
   }
 
   _infoTile(it) {
-    const media = it.entity?.startsWith("media_player."), icon = it.icon || (media ? (it.region === "tv" ? "mdi:television" : "mdi:speaker") : it.path ? "mdi:thermostat" : "mdi:information-outline");
+    const media = it.entity?.startsWith("media_player."), icon = it.icon || (media ? (it.region === "tv" ? "mdi:television" : "mdi:speaker") : it.path || it.panel ? "mdi:thermostat" : "mdi:information-outline");
     return [{ icon, name: it.name || it.entity, tap: this._does(it)[0], hold: this._does(it)[1] }, (t) => {
       const s = this._st(it.entity), a = s?.attributes || {}, show = it.remote && this._watching(this._tvOf(it)), on = it.remote ? !!show : ACTIVE.includes(s?.state);
       let text = GONE.includes(s?.state) ? "offline" : media ? (["playing", "paused"].includes(s.state) ? [a.media_title, a.media_artist].filter(Boolean).join(" · ") || a.app_name || "Playing" : on ? a.app_name || "On" : "Off") : this._words(s);
       if (it.remote) text = show ? [show.title || show.app || "On", show.title && show.sub].filter(Boolean).join(" · ") : GONE.includes(s?.state) ? "offline" : "Off";
       if (it.kind === "days") text = this._day(s);
-      if (it.path && !media) text = a.current_temperature != null ? `${a.current_temperature}°` : text;
+      if ((it.path || it.panel) && !media) text = a.current_temperature != null ? `${a.current_temperature}°` : text;
       if (it.words && !GONE.includes(s?.state)) text = it.words[on ? 1 : 0];
       if (it.wash) text = this._washing(it);
       const full = this._full(it);
@@ -3334,6 +3381,206 @@ class IsoRoomCard extends HTMLElement {
     d.onclick = (e) => { const b = d.getBoundingClientRect(); if (e.target === d && e.detail && performance.now() - born > 450 && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); };
     d.showModal();
     pad.focus({ preventScroll: true });
+  }
+
+  // ---------------------------------------------------------------- a speaker: what plays, and with one tap music, a book, a few words or a sound
+  // The stations and playlists of the Plex music library, as Home Assistant's own media browser knows them. Kept for ten minutes
+  async _plexMusic(id, library = "Music") {
+    if (shelf && Date.now() - shelf.at < 6e5) return shelf.list;
+    const look = (o) => this._hass.callWS({ type: "media_player/browse_media", entity_id: id, media_content_type: o.media_content_type, media_content_id: o.media_content_id }).then((r) => list(r.children)), kind = (a, t) => a.filter((c) => c.media_content_type === t);
+    let top = await look({ media_content_type: "plex", media_content_id: "" });
+    if (!kind(top, "library").length) top = (await Promise.all(kind(top, "server").map(look))).flat();
+    const music = kind(top, "library").find((c) => c.title === library), lists = kind(top, "playlists")[0], item = (what) => (c) => ({ what, title: c.title, type: c.media_content_type, id: c.media_content_id, pic: c.thumbnail });
+    const stations = async () => { if (!music) return []; const hubs = await look({ ...music, media_content_id: `${music.media_content_id}/Recommended` }), found = await Promise.all(hubs.filter((h) => /station/i.test(h.title + h.media_content_id)).map(look)); return found.flat().filter((c) => c.media_content_type === "station").map(item("station")); };
+    const [a, b] = await Promise.allSettled([stations(), lists ? look(lists) : []]);
+    if (a.status === "rejected" && b.status === "rejected") throw a.reason;
+    const all = [...(a.value || []), ...(b.value || []).filter((c) => c.can_play).map(item("playlist"))];
+    if (a.value && b.value) shelf = { at: Date.now(), list: all };
+    return all;
+  }
+
+  async _speaker(it) {
+    let all_;
+    try { all_ = await (booth ||= fetch(it.sound.from, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })); } catch { booth = null; return this._more(it.entity); }      // without its settings: Home Assistant's own window
+    if (!cards.has(this) || this._dialog.open) return;
+    const o = Object.fromEntries(Object.entries(all_).filter(([n]) => !list(it.sound.without).includes(n))), d = this._dialog, name = it.name && it.name !== "Speaker" ? it.name : this._config.title || this._st(it.entity)?.attributes.friendly_name || "Speaker", places = [{ entity: it.entity, name: "Here" }, ...list(o.also)], say = o.say, tongue = () => list(say?.languages).find((l) => l.code === memory.get("say language")) || list(say?.languages)[0];
+    for (const x of [...places, ...list(o.books)]) if (!this._ids.includes(x.entity)) this._ids.push(x.entity);      // from now on their news counts as well
+    let to = places[0], drags = 0, was;
+    const k = (attrs, icon, text, small, cls = "") => `<button class="k ${cls}" type="button" ${attrs}>${icon ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : ""}${text ? `<span>${small == null ? esc(text) : `<b>${esc(text)}</b><small>${esc(small)}</small>`}</span>` : ""}</button>`;
+    const own = () => { try { return JSON.parse(memory.get("said") || "[]").filter((t) => typeof t === "string").slice(0, 3); } catch { return []; } };
+    d.className = "sp";
+    d.innerHTML = `<div class="top"><div class="blur"></div><div class="art"><ha-icon icon="mdi:speaker"></ha-icon></div><div class="what"><b></b><small></small></div><button class="x" type="button" title="Close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <div class="body"><div class="line keys" hidden>${k('data-do="media_previous_track" title="Back" aria-label="Back"', "mdi:skip-previous")}${k('data-do="media_play_pause" title="Play or pause" aria-label="Play or pause"', "mdi:pause")}${k('data-do="media_next_track" title="Next" aria-label="Next"', "mdi:skip-next")}${k('data-do="turn_off" title="Stop" aria-label="Stop"', "mdi:stop")}</div>
+        <div class="line loud">${k('data-vol="-1" title="Quieter" aria-label="Quieter"', "mdi:volume-minus")}<input type="range" min="0" max="100" step="1" aria-label="Volume">${k('data-vol="1" title="Louder" aria-label="Louder"', "mdi:volume-plus")}<output></output></div>
+        ${places.length > 1 ? `<h4>Play it</h4><div class="chips where">${places.map((p, i) => k(`data-to="${i}"`, "", p.name)).join("")}</div>` : ""}
+        ${list(o.books).length ? `<div class="book"><h4>Audiobook</h4><div class="two">${o.books.map((b, i) => k(`data-book="${i}"`, "mdi:book-play", `Continue ${b.name}'s`, "")).join("")}${k('data-books=""', "mdi:bookshelf", "Another book", null, "all")}</div></div>` : ""}
+        ${list(o.music).length ? `<h4>Music</h4><div class="two music">${o.music.map((m, i) => k(`data-music="${i}"`, m.icon || "mdi:music", m.name)).join("")}${k('data-more=""', "mdi:playlist-music", "More from Plex", null, "all")}</div>` : ""}
+        ${say ? `<div class="say"><h4>Say something</h4><div class="chips phrases"></div><form class="line"><input type="text" maxlength="250" placeholder="Type what it should say" aria-label="What it should say" enterkeyhint="send" autocomplete="off">${k('data-say="" title="Say it" aria-label="Say it"', "mdi:bullhorn", "", null, "go")}</form>${list(say.languages).length > 1 ? `<div class="chips lang">${say.languages.map((l, i) => k(`data-lang="${i}"`, "", l.name)).join("")}</div>` : ""}</div>` : ""}
+        ${list(o.sounds).length ? `<h4>Sounds</h4><div class="chips">${o.sounds.map((s, i) => k(`data-sound="${i}"`, s.icon, s.name)).join("")}</div>` : ""}</div><div class="said" role="status"></div>`;
+    const q = (s) => d.querySelector(s), all = (s, f) => d.querySelectorAll(s).forEach(f), st = () => this._st(to.entity), here = () => (to === places[0] ? name : to.name), range = q("input[type=range]"), input = q("input[type=text]");
+    const gone = () => { if (!GONE.includes(st()?.state)) return false; this._toast(`${here()} is offline`); return true; };
+    const play = (id, type, words) => { if (gone()) return; this._haptic("medium"); this._toast(words, 4000); return this._call("media_player", "play_media", to.entity, { media_content_id: id, media_content_type: type }); };
+    const speak = (text) => {
+      if (!text || gone()) return false;
+      this._haptic("medium"); this._toast(`${here()} says: ${text}`, 4000);
+      this._call("script", say.script, to.entity, { message: text, ...(tongue() ? { language: tongue().code } : {}) });
+      return true;
+    };
+    const phrases = () => { const box = q(".phrases"); if (!box) return; const t = [...own(), ...list(say.phrases)]; box.innerHTML = [...new Set(t)].map((x) => k("", "", x)).join(""); box.querySelectorAll(".k").forEach((b) => b.addEventListener("click", () => speak(b.textContent))); };
+    const book = (b, x) => { if (gone()) return; this._haptic("medium"); this._toast(`Fetching ${x.title}…`, 6000); this._call(o.book.domain, o.book.service, to.entity, { reader: b.reader, item: x.id }); };
+    // everything else, over the window: [{title, small, pic, icon, tap}]
+    const more = (title, get) => {
+      const box = div("more-list", d, `<header>${k('title="Back" aria-label="Back"', "mdi:arrow-left")}<span>${esc(title)}</span></header><div><p>Loading…</p></div>`), into = box.lastChild;
+      box.querySelector(".k").addEventListener("click", () => box.remove());
+      Promise.resolve().then(get).then((rows) => {
+        into.innerHTML = rows.length ? rows.map((r) => `<button class="k" type="button"><i>${r.pic ? "" : `<ha-icon icon="${esc(r.icon)}"></ha-icon>`}</i><span>${esc(r.title)}</span></button>`).join("") : "<p>Nothing found</p>";
+        into.querySelectorAll(".k").forEach((b, i) => { if (rows[i].pic) b.firstChild.style.backgroundImage = `url(${JSON.stringify(rows[i].pic)})`; b.addEventListener("click", () => { box.remove(); rows[i].tap(); }); });
+      }).catch((e) => { into.innerHTML = `<p>Plex doesn't answer: ${esc(e?.message || e)}</p>`; });
+    };
+    const show = () => {
+      const s = st(), a = s?.attributes || {}, plays = ["playing", "paused", "buffering"].includes(s?.state);
+      if (!drags) { const v = a.volume_level; range.value = v == null ? 0 : Math.round(v * 100); q("output").textContent = v == null ? "–" : `${range.value}%`; range.style.opacity = v == null ? 0.45 : ""; }
+      list(o.books).forEach((b, i) => { const e = q(`[data-book="${i}"]`), x = list(this._st(b.entity)?.attributes.books); e.hidden = !x.length; if (x.length) e.querySelector("small").textContent = [x[0].title, x[0].left].filter(Boolean).join(" · "); });
+      const box = q(".book"); if (box) { box.hidden = !box.querySelector("[data-book]:not([hidden])"); const seen = box.querySelectorAll("[data-book]:not([hidden])"); seen.forEach((e) => e.classList.toggle("all", seen.length === 1)); q("[data-books]").hidden = !o.books.some((b) => list(this._st(b.entity)?.attributes.books).length > 1); }
+      if (was === (was = JSON.stringify([to.entity, s?.state, a.media_title, a.media_artist, a.media_album_name, a.app_name, a.entity_picture]))) return;
+      const pic = plays && a.entity_picture ? `url(${JSON.stringify(a.entity_picture)})` : "";
+      d.classList.toggle("plays", !!pic); q(".blur").style.backgroundImage = pic; q(".art").style.backgroundImage = pic; q(".art ha-icon").style.display = pic ? "none" : "";
+      q(".what b").textContent = plays ? a.media_title || a.app_name || "Playing" : here();
+      q(".what small").textContent = plays ? [a.media_artist || a.media_album_name, here()].filter(Boolean).join(" · ") : GONE.includes(s?.state) ? "Offline" : "Nothing playing";
+      q(".keys").hidden = !plays; q('[data-do="media_play_pause"] ha-icon').setAttribute("icon", s?.state === "paused" ? "mdi:play" : "mdi:pause");
+      all("[data-to]", (b, i) => { const on = places[i] === to; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    };
+    const langs = () => all("[data-lang]", (b, i) => { const on = say.languages[i] === tongue(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    show(); phrases(); langs();
+    this._tiles.push(show);      // brought up to date like the list, as long as it is open
+    const typed = (e) => { e.stopPropagation(); if (e.key === "Escape" && q(".more-list")) { e.preventDefault(); q(".more-list").remove(); } };      // letters are no shortcuts of Home Assistant here
+    d.addEventListener("keydown", typed);
+    d.addEventListener("close", () => { clearTimeout(drags); this._tiles = this._tiles.filter((f) => f !== show); d.removeEventListener("keydown", typed); d.className = ""; }, { once: true });
+    q(".x").addEventListener("click", () => d.close());
+    all("[data-do]", (b) => b.addEventListener("click", () => { this._haptic(); this._call("media_player", b.dataset.do, to.entity); }));
+    const loud = (v) => { v = clamp(Math.round(v), 0, 100); range.value = v; q("output").textContent = `${v}%`; clearTimeout(drags); drags = setTimeout(() => { drags = 0; show(); }, 2500); return v; }, set = (v) => { if (!gone()) this._call("media_player", "volume_set", to.entity, { volume_level: loud(v) / 100 }); };
+    range.addEventListener("input", () => loud(+range.value)); range.addEventListener("change", () => set(+range.value));
+    all("[data-vol]", (b) => b.addEventListener("click", () => { this._haptic(); if (!drags && st()?.attributes.volume_level == null) { if (!gone()) this._call("media_player", b.dataset.vol > 0 ? "volume_up" : "volume_down", to.entity); } else set(+range.value + b.dataset.vol * 5); }));
+    all("[data-to]", (b, i) => b.addEventListener("click", () => { to = places[i]; clearTimeout(drags); drags = 0; this._haptic(); show(); }));
+    all("[data-music]", (b, i) => b.addEventListener("click", async () => {
+      const m = o.music[i], words = `${m.name} on ${here()}`;
+      if (m.title) return play(`plex://${JSON.stringify({ playlist_name: m.title, ...(m.shuffle ? { shuffle: 1 } : {}) })}`, "playlist", words);
+      if (gone()) return;
+      this._toast("Asking Plex…", 8000);
+      try { const s = (await this._plexMusic(it.entity, o.library)).find((x) => x.what === "station" && x.title.toLowerCase() === m.station.toLowerCase()); if (s) play(s.id, s.type, words); else this._toast(`Plex has no station called ${m.station}`, 4000); } catch (e) { this._toast(`Plex doesn't answer: ${e?.message || e}`, 4000); }
+    }));
+    q("[data-more]")?.addEventListener("click", () => more("From Plex", async () => (await this._plexMusic(it.entity, o.library)).map((x) => ({ title: x.title, pic: x.pic, icon: x.what === "station" ? "mdi:radio" : "mdi:playlist-music", tap: () => play(x.id, x.type, `${x.title} on ${here()}`) }))));
+    all("[data-book]", (b, i) => { const r = o.books[i], books = () => list(this._st(r.entity)?.attributes.books); b.addEventListener("click", () => { const x = books(); if (x.length) book(r, x[0]); }); });
+    q("[data-books]")?.addEventListener("click", () => more("Books in progress", () => o.books.flatMap((r) => list(this._st(r.entity)?.attributes.books).map((x) => ({ title: `${r.name}: ${[x.title, x.left].filter(Boolean).join(" · ")}`, icon: "mdi:book-open-variant", tap: () => book(r, x) })))));
+    all("[data-sound]", (b, i) => b.addEventListener("click", () => play(o.sounds[i].url, "music", `${o.sounds[i].name} on ${here()}`)));
+    all("[data-lang]", (b, i) => b.addEventListener("click", () => { memory.set("say language", say.languages[i].code); this._haptic(); langs(); }));
+    q("form")?.addEventListener("submit", (e) => { e.preventDefault(); });
+    const send = () => { const t = input.value.trim(); if (!speak(t)) return; memory.set("said", JSON.stringify([t, ...own().filter((x) => x !== t)].slice(0, 3))); input.value = ""; input.blur(); phrases(); };
+    q("[data-say]")?.addEventListener("click", send); input?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
+    this._opened = performance.now();
+    d.onclick = (e) => { const b = d.getBoundingClientRect(); if (e.target === d && e.detail && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); };
+    d.showModal();
+  }
+
+  // A window of its own for one thing of the house (the car, the air), put together from the settings file that several pages share.
+  // {title, entity, words, film: {src, poster, away, charge} | map: {src, ratio, spots: [{entity, name, at}]}, sections: [{title, fold, tiles | toggles | choose | numbers | air | recent}]}
+  async _about(it) {
+    let all_;
+    try { all_ = await (panels ||= fetch(it.panel.from, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })); } catch { panels = null; }
+    const p = all_?.[it.panel.name], first = list(it.entity)[0];
+    if (!p) return this._more(first);      // without its settings: Home Assistant's own window
+    if (!cards.has(this) || this._dialog.open) return;
+    const d = this._dialog, still = matchMedia("(prefers-reduced-motion: reduce)").matches, upd = [], ids = new Set([p.entity]), st = (id) => { ids.add(id); return this._st(id); }, gone = (id) => GONE.includes(st(id)?.state);
+    const word = (x, s) => (GONE.includes(s?.state) ? "–" : x.words?.[s.state] ?? this._words(x.below && parseFloat(s.state) < 0 ? { ...s, state: String(-s.state) } : s));
+    d.className = "sp pn";
+    d.innerHTML = `${p.film ? `<div class="hero film"><video muted loop playsinline preload="auto" poster="${esc(p.film.poster)}" src="${esc(p.film.src)}"></video><div class="glow"></div></div>` : p.map ? `<div class="hero map" style="--r:${+p.map.ratio || 1.5}"><img alt="" draggable="false" src="${esc(p.map.src)}"></div>` : ""}<div class="what head"><b>${esc(p.title)}</b><small></small></div><button class="x" type="button" title="Close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button><div class="body"></div><div class="said" role="status"></div>`;
+    const q = (s) => d.querySelector(s), body = q(".body"), hero = q(".hero"), film = q("video");
+    upd.push(() => { q(".what small").textContent = p.chip ? this._chip(p.chip)?.long || "" : word(p, st(p.entity)); });
+    for (const id of p.chip ? [p.chip.entity, ...list(p.chip.zones)] : []) ids.add(id);
+    const leave = (id) => { d.close(); this._more(id); };
+    for (const s of list(p.map?.spots)) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "spot"; b.style.left = `${s.at[0] * 100}%`; b.style.top = `${s.at[1] * 100}%`; hero.appendChild(b);
+      b.addEventListener("click", () => { this._haptic(); leave(s.entity); });
+      upd.push(() => { const e = st(s.entity), t = e?.attributes.current_temperature, on = !GONE.includes(e?.state) && e.state !== "off"; b.classList.toggle("on", on); b.innerHTML = `<b>${t == null ? "–" : `${Math.round(t * 10) / 10}°`}</b><small>${esc(s.name)}</small>`; b.style.setProperty("--t", t == null ? "#888" : `hsl(${Math.round(clamp(205 - (t - 15) * 14.5, 8, 205))} 80% 60%)`); b.setAttribute("aria-label", `${s.name}: ${t == null ? "no reading" : `${t}°`}, air ${on ? "on" : "off"}`); });
+    }
+    const flip = (x, on) => { this._wishFor(x.entity, { state: on ? "on" : "off" }); return this._call("homeassistant", on ? "turn_on" : "turn_off", x.entity); };
+    // − 21.5° + : several taps are sent as one
+    const stepper = (row, get, lim, send, show) => {
+      let now = null, t;
+      const out = row.querySelector("output"), keys = row.querySelectorAll(".k"), paint = () => { const v = now ?? get(), [lo, hi] = lim(); out.textContent = v == null || isNaN(v) ? "–" : show(v); const off = v == null || isNaN(v) || row.classList.contains("off"); keys[0].disabled = off || v <= lo; keys[1].disabled = off || v >= hi; };
+      keys.forEach((k, i) => k.addEventListener("click", () => { const [lo, hi, step] = lim(), v = now ?? get(); this._haptic(); now = clamp(Math.round((v + (i ? step : -step)) * 100) / 100, lo, hi); paint(); clearTimeout(t); const go = () => { const n = now; t = 0; send(n); now = null; paint(); }; t = setTimeout(go, 700); d.addEventListener("close", () => { if (t) { clearTimeout(t); go(); } }, { once: true }); }));
+      upd.push(paint);
+    };
+    const num = (icon, name, sub) => `${icon ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : ""}<span>${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ""}</span><button class="k" type="button" title="Less" aria-label="${esc(name)}: less"><ha-icon icon="mdi:minus"></ha-icon></button><output></output><button class="k" type="button" title="More" aria-label="${esc(name)}: more"><ha-icon icon="mdi:plus"></ha-icon></button>`;
+    const pick = (box, options, now, tap) => { for (const [v, words, icon] of options) { const b = document.createElement("button"); b.type = "button"; b.className = "k"; b.innerHTML = `${icon ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : ""}<span>${esc(words)}</span>`; box.appendChild(b); b.addEventListener("click", () => { this._haptic(); tap(v); }); upd.push(() => { const on = now() === v; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); } };
+    for (const s of list(p.sections)) {
+      const box = s.fold ? body.appendChild(document.createElement("details")) : body;
+      if (s.title) { const h = document.createElement(s.fold ? "summary" : "h4"); h.textContent = s.title; box.appendChild(h); }
+      if (s.tiles) {
+        const g = div("tiles", box);
+        for (const x of s.tiles) { const e = div("", g, `<small><ha-icon icon="${esc(x.icon)}"></ha-icon><span></span></small><b></b>`); upd.push(() => { const v = st(x.entity); e.querySelector("span").textContent = x.below && parseFloat(v?.state) < 0 ? x.below : x.name; e.querySelector("b").textContent = word(x, v); }); }
+      }
+      if (s.toggles) {
+        const g = div("rows", box);
+        for (const x of s.toggles) {
+          const b = document.createElement("button"); b.type = "button"; b.className = "row"; b.setAttribute("role", "switch"); g.appendChild(b);
+          b.innerHTML = `<ha-icon icon="${esc(x.icon)}"></ha-icon><span>${esc(x.name)}<small></small></span><i></i>`;
+          b.addEventListener("click", () => { if (gone(x.entity)) return this._toast(`${x.name} is offline`); this._haptic(); flip(x, st(x.entity).state !== "on"); });
+          upd.push(() => { const v = st(x.entity)?.state; b.setAttribute("aria-checked", v === "on"); b.classList.toggle("gone", gone(x.entity)); b.querySelector("small").textContent = gone(x.entity) ? "Offline" : list(x.sub)[v === "on" || !x.sub?.[1] ? 0 : 1] || ""; });
+        }
+      }
+      if (s.choose) { const x = s.choose, c = div("chips", box); pick(c, list(st(x.entity)?.attributes.options).map((o) => [o, x.words?.[o] || o]), () => st(x.entity)?.state, (o) => { this._wishFor(x.entity, { state: o }); this._call("input_select", "select_option", x.entity, { option: o }); }); }
+      if (s.numbers) {
+        const g = div("rows", box);
+        for (const x of s.numbers) stepper(div("row num", g, num(x.icon, x.name, x.sub)), () => parseFloat(st(x.entity)?.state), () => { const a = st(x.entity)?.attributes || {}; return [a.min ?? 0, a.max ?? 100, a.step || 1]; }, (v) => { this._wishFor(x.entity, { state: String(v) }); this._call("input_number", "set_value", x.entity, { value: v }); }, (v) => this._words({ state: String(v), attributes: st(x.entity)?.attributes || {} }));
+      }
+      if (s.air) {
+        const x = s.air, a = () => st(x.entity)?.attributes || {}, mode = () => st(x.entity)?.state, c = div("chips", box), row = div("row num air", box, num("mdi:thermometer", "Set to"));
+        pick(c, x.modes, mode, (m) => { if (gone(x.entity)) return this._toast("The air conditioner is offline"); this._wishFor(x.entity, { state: m }); this._call("climate", "set_hvac_mode", x.entity, { hvac_mode: m }); });
+        upd.push(() => row.classList.toggle("off", ["off", "fan_only", ...GONE].includes(mode())));
+        stepper(row, () => a().temperature, () => [a().min_temp ?? 15, a().max_temp ?? 30, a().target_temp_step || 0.5], (v) => { this._wishFor(x.entity, { attributes: { temperature: v } }); this._call("climate", "set_temperature", x.entity, { temperature: v }); }, (v) => `${v}°`);
+      }
+      if (s.recent) this._past(div("past", box, "<p>Looking back…</p>"), s.recent, upd, st);
+    }
+    if (film) {
+      upd.push(() => { const v = st(p.entity)?.state; hero.classList.toggle("away", list(p.film.away).includes(v)); hero.classList.toggle("charge", list(p.film.charge).includes(v)); });
+      const play = () => { if (!still) film.play()?.catch(() => {}); };
+      let from = null;
+      hero.addEventListener("pointerdown", (e) => { if (e.button || !film.duration) return; from = [e.clientX, film.currentTime]; film.pause(); try { hero.setPointerCapture(e.pointerId); } catch {} });
+      hero.addEventListener("pointermove", (e) => { if (!from || film.seeking) return; const n = film.duration; film.currentTime = (((from[1] + ((e.clientX - from[0]) / hero.clientWidth) * n * 0.6) % n) + n) % n; });      // the car turns with the finger
+      for (const n of ["pointerup", "pointercancel"]) hero.addEventListener(n, () => { if (from) { from = null; play(); } });
+      film.muted = true; play();
+    }
+    const show = () => upd.forEach((f) => f());
+    show();
+    for (const id of ids) if (id && !this._ids.includes(id)) this._ids.push(id);      // from now on their news counts as well
+    this._tiles.push(show);
+    d.addEventListener("close", () => { this._tiles = this._tiles.filter((f) => f !== show); if (film) { film.pause(); film.removeAttribute("src"); film.load(); } d.className = ""; }, { once: true });
+    q(".x").addEventListener("click", () => d.close());
+    this._opened = performance.now();
+    d.onclick = (e) => { const b = d.getBoundingClientRect(); if (e.target === d && e.detail && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); };
+    d.showModal();
+  }
+
+  // What happened lately, from Home Assistant's history: {hours, of: [{entity, span: "Charger on"} | {entity, words: {on: "Came home"}}]}
+  _past(box, r, upd, st) {
+    let was, t;
+    const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), day = (ms) => { const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / 864e5); return n === 0 ? "Today" : n === 1 ? "Yesterday" : new Date(ms).toLocaleDateString([], { weekday: "long" }); };
+    const look = async () => {
+      let h;
+      try { h = await this._hass.callWS({ type: "history/history_during_period", start_time: new Date(Date.now() - r.hours * 36e5).toISOString(), end_time: new Date().toISOString(), entity_ids: r.of.map((x) => x.entity), minimal_response: true, no_attributes: true, significant_changes_only: false }); } catch { box.innerHTML = "<p>Home Assistant's history doesn't answer</p>"; return; }
+      const rows = [];
+      for (const x of r.of) {
+        const steps = list(h?.[x.entity]).map((e) => ({ v: e.s, at: (e.lc ?? e.lu) * 1000 })).filter((e) => !GONE.includes(e.v)).filter((e, i, a) => !i || e.v !== a[i - 1].v);      // gone and back again with the same state is no news
+        steps.forEach((e, i) => {
+          if (x.span) { if (e.v !== "on") return; const end = steps[i + 1]?.at, m = Math.round(((end ?? Date.now()) - e.at) / 6e4); rows.push({ at: e.at, what: x.span, when: `${i ? clock(e.at) : "…"} – ${end ? clock(end) : "now"}`, long: !i ? "" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }); } else if (i && x.words[e.v]) rows.push({ at: e.at, what: x.words[e.v], when: clock(e.at), long: "" });
+        });
+      }
+      rows.sort((a, b) => b.at - a.at);
+      let last_;
+      box.innerHTML = rows.slice(0, 14).map((e) => `${last_ === (last_ = day(e.at)) ? "" : `<p>${last_}</p>`}<time>${esc(e.when)}</time><b>${esc(e.what)}</b><span>${e.long}</span>`).join("") || `<p>Nothing in the last ${r.hours} hours</p>`;
+    };
+    upd.push(() => { const n = r.of.map((x) => st(x.entity)?.state).join(); if (n === was) return; clearTimeout(t); t = setTimeout(() => box.isConnected && look(), was == null ? 0 : 1500); was = n; });
   }
 
   _askCover(cv, p) {
