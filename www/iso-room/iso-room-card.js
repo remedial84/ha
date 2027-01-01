@@ -16,6 +16,15 @@
  *   scene.planes[name]             {c, u, v}: a flat spot in the room (centre, 1 cm to the right, 1 cm up) to draw live things on
  *   scene.regions / anchors / pendants / fixtures / links: what can be tapped, and where. Region "turn" leads to the other side
  *   scene.fx                       clocks, visors, sparkles, pulses and variants that belong to this picture (same form as the options)
+ *   scene.fx.acts                  [{name, region, how, say: [what a tap does, what the next one does], secs, keep}]: small surprises (a box that opens, a gate, a bath). secs: over by itself after so long
+ *                                  (0: stays until the next tap), keep: this device remembers it. variants and glows with `act` show while it is on. A variant with beat: [on, off] comes and goes in that rhythm
+ *                                  meanwhile; one with cycle: [off, on] does so all the time (seconds), a tap goes on to the other one
+ *                                  shut: the region to tap while it is on, blocks: the way (region) that is closed then: a tap there puts it aside first. shade: how much less daylight the room gets
+ *                                  A variant with slide {plane, h, ends: [[fixed edge, width when drawn, width when pushed together]]} (cm from the middle of `plane`) is cloth on a rail: it slides, folds
+ *                                  and all. drape_<variant>: where it shows once it is drawn, without what stands in front of it. clean_<variant>_<layer>: that cloth by itself
+ *   scene.fx.koi / baths / flows / sparks / twinkle        water with fish in it, water that rises, power on its way, a wand, jewels: where they are. `flows` needs the option of that name
+ *   scene.portals                  doorways without a door: their whole opening can be tapped, a small arrow says so
+ *   scene.parts                    {region: [polygon]}: the same thing in a second place (a room's other window, round the corner)
  *   scene.fx.shutters              [{prefix, plane, h, rest, slat, rail}]: roller shutters drawn once, all the way down, as <prefix>0. As much of one shows as hangs down (cm; plane = middle of the
  *                                  window, h = its height, rest = what still shows when it is open), so it stops at exactly the height it really has. Blinds without this fade from one drawn position to the next
  *
@@ -24,13 +33,19 @@
  *   all_lights: entity or list        "All lights": off when any of them is on, else on
  *   switches: [{region, name, lights}]  wall switches: tap = those lights off, or on when all are off. Without it every region switch* is one for all lights.
  *             lights of another room: a word says what the tap did, and a small lamp shows at the switch while they are on
- *   covers:   [{entity, name, region, layer_prefix}]      cover: {entity, region, layer_prefix}  (single blind, older pictures)
+ *   covers:   [{entity, name, region, layer_prefix, plate}]      cover: {entity, region, layer_prefix}  (single blind, older pictures). plate: the switch on the wall that works it: open, stop, close
  *             tap: controls. A shutter has a handle on its lower edge: drag it up or down (or hold the window, then drag); a tap on the handle stops it while it moves
  *   power:    [{layer, region, entity, state_entity, name, gain, day_gain}]   glow while on (TV, PC, lit windows; day_gain: how much of it shows by day). tap: controls, hold: asks what to do (switch, controls, note)
  *   overlays: [{entity, prefix}]
  *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path, words: [off, on], battery}]     path: a tap opens that page
  *             hold: "toggle": holding asks first, then switches
  *             button: true gives something small a floating button of its own beside it, with a dashed line to it (cameras have one by themselves; false: no button)
+ *             remote: {send, screen, plex, live, names, apps: [{name, icon, color, command, package}], extras: [{entity | command, name, icon, said, hold}]}     a TV: a tap opens a remote control. send: the remote entity, screen: the player that has a
+ *                     picture of what is on the TV (also shown on the TV in the room, `picture` of `screens`), plex: the player that knows what Plex plays, command: for the TV's own command line, through `screen`
+ *                     names: {package: name} for apps the card doesn't know. hold: {label, script, said} runs a script, {label, title, timer, minutes: [...]} asks how long and starts that timer (or stops it)
+ *                     live: {command, from, to, url}   also in `screens`: a look at the screen itself, every ten seconds while somebody has it in view and nothing plays, once after a film has begun. command: makes a
+ *                     picture or a clip of one second on the TV, from: where that is, to: where Home Assistant puts it, url: where it is read from then (/media/local/...)
+ *             full: {entity, below, after}      a dehumidifier: on, but using less than so many watts (after so many seconds) means that its tank is full
  *             battery: the sensor with this sensor's charge. Once empty it repeats what it saw last, so the list and the picture say so instead, and its variants stay away (a variant can name the battery too)
  *   variants: [{name, entity, state, minutes, months, days, today}]  when a variant shows: an entity's state (minutes: only that long, for sensors that get stuck), months (1-12), weekdays (0 = Sunday), today: a calendar's next event is today
  *   doors:    [{region, path, name, side, entity}]  doorways that open the next room; region can be a list: the first one this picture has. entity: the sensor on that door, a double tap (or holding) shows it
@@ -38,12 +53,21 @@
  *             at: [x, y] for a place that is not in this picture (the garden): it gets a button there, x and y as a part of the width and height
  *             side: 0 or 1 opens that page on this side of its picture (0 = path, 1 = turn_path)
  *   sides:    [name, name]            what the two sides are called: the turn button then says where it takes you
- *   climate:  {entity, anchor, main}  main: the whole-house unit this room is a zone of      chips: [{entity, name, icon, unit, decimals, attribute}]  readings
+ *             at: [x, y]: a button for this way on the empty ground outside, too (parts of the width and height)
+ *   climate:  {entity, anchor, main, region}  region: a heater that stands in the room: a tap asks on, off or how warm.  main: the whole-house unit this room is a zone of      chips: [{entity, name, icon, unit, decimals, attribute}]  readings
  *   clocks:   [{plane, look: "gold"|"teaching", r}]   screens: [{plane, entity, w, h, kind: "tv"|"thermostat"}]
  *   signs:    [{plane, entity, state, text, color}]   visors: [{plane, slit: [[x, y]...], every}]   sparkles: [{plane, at: [[x, y]...]}]
  *   pulses:   [{layer, every, region, name, icon, words: [at rest, glowing]}]   a glow that comes by itself every so many seconds. region: a tap there sets it off, in full:
  *             the room goes quiet and light spreads from the flat spot `plane` of the picture. name: also a line in the list that says which of the two words applies
- *   sprays:   [{name, entity}]      moving water while the entity is on (the picture knows where; fan: [from, to] in degrees for a sprinkler that doesn't spray all round)
+ *   sprays:   [{name, entity}]      moving water while the entity is on (the picture knows where; fan: [from, to] in degrees for a sprinkler that turns to and fro with a single jet)
+ *   flows:    [{name, sun, grid}]   what the panels give (W) and what goes to the grid (below 0: comes from it): dots run along the way it takes, green while there is enough, amber while the house buys power
+ *   acts:     [{name, icon, title}] the small surprises of the picture that also get a line in the list
+ *             {name, title, icon, region, how: "feed", button: true, at, day}     food for the fish: a button of its own beside the pond (at: [x, y], parts of the picture). day: lights up while that entity is on
+ *             how: "cheer": streamers and confetti over the room. button: true: a button of its own. today: a calendar; on the day of its next event it happens once by itself
+ *             an easel (how: "paint" in the picture) needs art: a file {paints, pots, pictures: [{name, strokes: [[paint, width, [x, y, ...]]]}]} on a sheet of 440 x 660; each tap paints the next one
+ *   in info:  choose: [{option, name, icon, color, small}]   an input_select as big buttons side by side.  remote.volume: [players] that turn the sound up and down themselves, before the remote is asked to
+ *             wash: {turn, pause, start, course, power}      a washing machine: clothes tumble on the flat spot with the region's name while it runs, a tap opens its buttons. turn: an input_text with the person who
+ *             hangs it out ("" nobody): their picture flashes above the machine until it is tapped
  *   house:    [chip, ...]           the whole house at a glance, on the picture itself: on a phone above it, on a PC in its emptiest corner
  *             {entity, name, icon, words: [off, on] or {state: word}, path | tap: "toggle" | "run", when: {entity, state | not}, lights_up: [states], left, warn, battery, said}     a chip. when: only shows then
  *                 tap: more about it unless path (opens that page), "toggle" (entity can be a list) or "run" (a script). left: the attribute with the time it still takes. said: what a tap answers
@@ -58,7 +82,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.7.0";
+const ISO_VERSION = "0.8.4";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -102,6 +126,11 @@ const apart = ([x, y], poly) => {
     d = Math.min(d, Math.hypot(ax + t * u - x, ay + t * v - y));
   });
   return inside ? 0 : d;
+};
+// A handful of spots spread evenly over a shape
+const dotted = (poly) => {
+  const [xs, ys] = [0, 1].map((i) => poly.map((p) => p[i])), at = (v, t) => lerp(Math.min(...v), Math.max(...v), (t + 0.5) / 9), all = Array.from({ length: 81 }, (_, i) => [at(xs, i % 9), at(ys, Math.floor(i / 9))]), own = all.filter((p) => !apart(p, poly));
+  return own.length ? own : all;
 };
 const breadth = (poly) => {
   let area = 0, long = 1;
@@ -181,6 +210,25 @@ const PROGRAMS = {
       vec3 l = c.rgb * (c.rgb * (c.rgb * .305306011 + .682171111) + .012522878); float a = c.a * clamp(d / length(inv) + .5, 0., 1.);
       o = vec4(l * a * gain.rgb, a * gain.a);
     }`),
+  // cloth that slides along a rail: each half is pushed together towards its fixed edge, folds and all. t: the picture with the cloth all the way drawn, d2: that cloth by itself, d1: where it shows then, so
+  // what stands in front stays there. at: how far it is drawn, how much the hem hangs behind, height; e1, e2: fixed edge, width when drawn and when pushed together (cm, from the middle to the right)
+  drape: FRAGMENT(`uniform sampler2D d1, d2; uniform vec4 box, b1, b2, e1, e2; uniform vec3 at; uniform vec2 size, mid, inv, along, up, right; uniform float k2;
+    vec3 lit(vec3 c) { return c * (c * (c * .305306011 + .682171111) + .012522878); }
+    vec4 pick(sampler2D s, vec2 p) { return any(lessThan(p, vec2(0.))) || any(greaterThan(p, vec2(1.))) ? vec4(0.) : texture(s, p); }
+    vec3 half_(vec4 e, float x, float low) {       // how much of the pixel this half covers, which spot of the drawn cloth hangs there, how far its open edge is
+      if (e.y == 0.) return vec3(0.);
+      float w = mix(e.z, e.y, at.x) - sign(e.y) * at.y * low, f = (x - e.x) / w;
+      return vec3(clamp((1. - f) * abs(w) / length(along) + .5, 0., 1.), e.x + f * e.y, (1. - f) * abs(w));
+    }
+    void main() {
+      vec2 q = box.xy + uv * box.zw, d = q * size - mid; float x = dot(along, d), h = dot(inv, d), low = pow(clamp(.5 - h / at.z, 0., 1.), 1.6);
+      vec3 a = half_(e1, x, low), b = half_(e2, x, low), c = a.x >= b.x ? a : b; vec2 p = q + right * (c.y - x) / size;
+      vec4 A = pick(d2, (p - b2.xy) / b2.zw), B = texture(t, uv);
+      for (int i = 1; i < 4 && A.a < .9; i++) A = pick(d2, (p + up * float(i) * 2.5 / size - b2.xy) / b2.zw);      // just below the hem: its folds have moved
+      float m = pick(d1, (q - b1.xy) / b1.zw).a, near = smoothstep(.96, 1., at.x), cov = c.x * m * smoothstep(0., .07, at.x), rest = smoothstep(.82, 1., at.x) * (1. - cov) * (m > .02 ? c.x : 1.);      // rest: the wall around it, in its shade
+      vec3 cloth = mix(lit(A.rgb) * k2 * mix(.55, 1., smoothstep(-.5, 5., c.z)), lit(B.rgb), near);
+      o = vec4((cloth * cov + lit(B.rgb) * B.a * rest) * gain.rgb, (cov + B.a * rest) * gain.a);
+    }`),
   // a lamp in a real colour: next to it white light hardly shows. What is lit already (the pictures d1 and d2) takes on its colour, as far as the lamp outshines it there. What the things
   // themselves look like cancels out in the comparison, so wood stays wood. level: strength of the lamp and of the two pictures
   tint: FRAGMENT(`uniform sampler2D d1, d2; uniform vec4 box, b1, b2; uniform vec3 level;
@@ -215,10 +263,12 @@ class Painter {
       gl.bindAttribLocation(p, 0, "p");
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`shader ${name}: ${gl.getProgramInfoLog(p)}`);
-      this.prog[name] = { p, ...Object.fromEntries(["box", "gain", "size", "mid", "inv", "up", "at", "d1", "d2", "b1", "b2", "level"].map((u) => [u, gl.getUniformLocation(p, u)])) };
+      this.prog[name] = { p, ...Object.fromEntries(["box", "gain", "size", "mid", "inv", "along", "up", "right", "at", "d1", "d2", "b1", "b2", "e1", "e2", "k2", "level"].map((u) => [u, gl.getUniformLocation(p, u)])) };
     }
     gl.useProgram(this.prog.tint.p);
     gl.uniform1i(this.prog.tint.d1, 1); gl.uniform1i(this.prog.tint.d2, 2);
+    gl.useProgram(this.prog.drape.p);
+    gl.uniform1i(this.prog.drape.d1, 1); gl.uniform1i(this.prog.drape.d2, 2);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
@@ -281,7 +331,7 @@ class Painter {
     gl.blendFunc(gl.ONE, gl.ONE);
   }
 
-  // groups: [{k, draws: [[layer, [r, g, b], alpha, tint], ...], shutter}]. The first is the room, the others lie on top of it
+  // groups: [{k, draws: [[layer, [r, g, b], alpha, tint], ...], shutter, drape}]. The first is the room, the others lie on top of it
   paint(ctx, W, H, groups) {
     const gl = this.gl, all = [0, 0, 1, 1], part = ({ box: b }) => (b ? [b[0] / W, b[1] / H, b[2] / W, b[3] / H] : all);
     this._size(W, H);
@@ -299,13 +349,29 @@ class Painter {
         gl.uniform2f(p.size, W, H); gl.uniform2f(p.mid, ...s.c); gl.uniform2f(p.inv, -b / e, a / e); gl.uniform2f(p.up, c, d);
         gl.uniform4f(p.at, s.h / 2 - s.down, s.h / 2, s.slat, s.rail);
       }
+      const r = g.drape;
+      if (r) {
+        const p = this.prog.drape, [a, b, c, d] = [...r.u, ...r.v], e = a * d - b * c;
+        gl.useProgram(p.p);
+        gl.uniform2f(p.size, W, H); gl.uniform2f(p.mid, ...r.c); gl.uniform2f(p.inv, -b / e, a / e); gl.uniform2f(p.along, d / e, -c / e); gl.uniform2f(p.up, c, d); gl.uniform2f(p.right, a, b);
+        gl.uniform3f(p.at, r.at, r.lag, r.h); gl.uniform4fv(p.b1, part(r.mask));
+        [0, 1].forEach((n) => gl.uniform4f(p[`e${n + 1}`], ...(r.ends[n] || [0, 0, 0]), 0));
+      }
       for (const [layer, rgb, a, tint] of g.draws) {
-        if (tint) this._tint(layer, rgb, tint, part); else this._draw(s ? "shutter" : "layer", this.tex.get(layer), part(layer), [...rgb.map((v) => v * layer.gain), a]);
+        if (tint) { this._tint(layer, rgb, tint, part); continue; }
+        if (r) {
+          const own = r.clean(layer), p = this.prog.drape;
+          [r.mask, own].forEach((l, n) => { gl.activeTexture(gl.TEXTURE1 + n); gl.bindTexture(gl.TEXTURE_2D, this.tex.get(l)); });
+          gl.activeTexture(gl.TEXTURE0);
+          gl.useProgram(p.p);
+          gl.uniform4fv(p.b2, part(own)); gl.uniform1f(p.k2, own.gain / layer.gain);
+        }
+        this._draw(r ? "drape" : s ? "shutter" : "layer", this.tex.get(layer), part(layer), [...rgb.map((v) => v * layer.gain), a]);
       }
       if (!i) return;
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.room.f);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      this._draw("over", this.part.t, all, [0, 0, 0, g.k]);
+      this._draw("over", this.part.t, all, [0, 0, 0, g.drape ? 1 : g.k]);
     });
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.BLEND);
@@ -413,6 +479,464 @@ function regain(plain) {
   }, 1500 * 4 ** tries++);
 }
 
+// ------------------------------------------------------------------ what is on the TV
+// The apps of an Android TV by their package: what people call them, two colours, and how their sign is drawn. A sign stands in for the screen while there is no picture of it: film apps don't let theirs be copied
+const APPS = {
+  "com.plexapp.android": ["Plex", "#33373c", "#0e1012", "plex"], "com.google.android.youtube.tv": ["YouTube", "#3a1418", "#0b0b0d", "youtube"], "com.google.android.youtube.tvkids": ["YouTube Kids", "#7a1620", "#1a0608"],
+  "au.net.abc.iview": ["iview", "#0d6a76", "#04141d", "iview"], "au.com.kayosports.tv": ["Kayo", "#0b3b23", "#040907", "kayo"], "com.sbs.ondemand.tv": ["SBS On Demand", "#3a2c10", "#0c0a08", "sbs"],
+  "com.netflix.ninja": ["Netflix", "#7d0a10", "#140203"], "com.amazon.amazonvideo.livingroom": ["Prime Video", "#0f6fae", "#06131f"], "com.disney.disneyplus": ["Disney+", "#1b3a94", "#050a20"], "au.com.stan.and": ["Stan", "#0a56b8", "#04101f"],
+  "com.spotify.tv.android": ["Spotify", "#11713a", "#06140c"], "org.videolan.vlc": ["VLC", "#b85a00", "#1c0f04"], "app.alextran.immich": ["Immich", "#3b4aa8", "#0b0e20"], "com.alexvas.dvr.pro": ["tinyCam", "#2b5f8a", "#08131d"],
+  "com.android.vending": ["Play Store", "#1f6f58", "#07170f"], "com.android.tv.settings": ["Settings", "#3c4658", "#10141c"], "com.google.android.tvlauncher": ["Home screen", "#33507c", "#0c1220", "home"], "com.google.android.apps.tv.launcherx": ["Home screen", "#33507c", "#0c1220", "home"],
+};
+const appOf = (id = "", names) => {
+  const own = names?.[id], known = APPS[id] || Object.values(APPS).find((a) => a[0].toLowerCase() === String(own || id).toLowerCase()), hue = [...String(id)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
+  const part = /^\w+(\.\w+)+$/.test(id) ? id.split(".").find((p) => !/^(com|org|net|au|co|io|app|tv|android)$/.test(p)) || id : "", name = own || known?.[0] || (part ? part[0].toUpperCase() + part.slice(1) : id);
+  return { name, look: known?.[3] || (/home/i.test(name) ? "home" : ""), colors: known ? known.slice(1, 3) : [`hsl(${hue} 42% 34%)`, `hsl(${hue} 50% 8%)`] };
+};
+const loop = (from, to, n) => Array.from({ length: n + 1 }, (_, i) => { const t = from + ((to - from) * i) / n; return `${(34 * Math.cos(t)).toFixed(1)} ${(13.5 * Math.sin(3 * t)).toFixed(1)}`; }).join("L");
+const lettering = (s, y, size, more = "") => `<text text-anchor="middle" y="${y}" font-size="${size}" font-family="Roboto, Segoe UI, sans-serif" fill="#fff" ${more}>${esc(s)}</text>`;
+const band = '<g transform="skewX(-18)"><rect class="sweep" x="-13" y="-60" width="26" height="120" fill="#fff" opacity=".075"/></g>';
+// 160 x 90, from the middle
+const ART = {
+  iview: () => { const all = `M${loop(0, Math.PI * 2, 132)}Z`, line = (d, w, c, more = "") => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" ${more}/>`; return `<g transform="translate(0 -10)">${line(all, 15, "#2fe3d5", 'opacity=".14"')}${line(all, 5.6, "#f3fdff")}${line(all, 5.6, "#22cfc2", 'class="run" pathLength="100" stroke-dasharray="17 83" stroke-linecap="round"')}${[1, 4].map((k) => [[0.16, 9.6, "#0a4653"], [0.19, 5.6, "#f3fdff"]].map(([r, w, c]) => line(`M${loop((k * Math.PI) / 3 - r, (k * Math.PI) / 3 + r, 8)}`, w, c)).join("")).join("")}</g>${lettering("iview", 30, 19, 'font-weight="700" letter-spacing="-.4"')}`; },
+  kayo: () => `<g transform="skewX(-16)">${[[-30, 7, 0.9, 0], [-4, 3, 0.6, 0.5], [17, 11, 0.75, 1.1], [34, 4, 0.5, 1.6]].map(([y, h, o, d]) => `<rect class="streak" style="animation-delay:-${d}s" x="-46" y="${y}" width="92" height="${h}" rx="${h / 2}" fill="#21d45f" opacity="${o * 0.26}"/>`).join("")}</g>${lettering("KAYO", 11, 41, 'font-weight="900" font-style="italic" letter-spacing="-1.5" style="fill:#2bea6c"')}${lettering("SPORTS", 25, 8.5, 'font-weight="700" letter-spacing="5.4" opacity=".85" dx="2.7"')}`,
+  youtube: () => `<g class="beat"><rect x="-27" y="-30" width="54" height="38" rx="10.5" fill="#ff0a32"/><path d="M-7.5 -20.6L10.5 -11L-7.5 -1.4Z" fill="#fff"/></g>${lettering("YouTube", 29, 18, 'font-weight="700" letter-spacing="-.9"')}`,
+  plex: (id) => `<defs><linearGradient id="${id}x" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc62e"/><stop offset="1" stop-color="#d8860b"/></linearGradient></defs><path class="beat" d="M-15 -33H2L19 -10.5L2 12H-15L2 -10.5Z" fill="url(#${id}x)"/>${lettering("plex", 32, 20, 'font-weight="700" letter-spacing="-.2"')}${band}`,
+  sbs: () => `<g transform="translate(0 -11) rotate(24)">${[-2, -1, 0, 1, 2].map((k, i) => { const a = k * 8.6, b = k * 3.2, w = 3.5 - Math.abs(k) * 0.35, r = 19 - Math.abs(k) * 2.6; return `<path class="glow" style="animation-delay:${i * 0.22}s" d="M${b} ${-r}Q${a * 1.45 - w} 0 ${b} ${r}Q${a * 1.45 + w * 1.9} 0 ${b} ${-r}Z" fill="#ffb81c"/>`; }).join("")}</g>${lettering("SBS On Demand", 29, 13.5, 'font-weight="700"')}`,
+  home: (id, name) => `<path d="M0 -33L-22 -12.5H-15.5V6H-5V-6H5V6H15.5V-12.5H22Z" fill="#dbe8ff"/>${lettering(name, 27, 14, 'font-weight="600"')}${band}`,
+  any: (id, name) => { const words = String(name).split(" "), two = name.length > 11 && words.length > 1, lines = two ? [words.slice(0, Math.ceil(words.length / 2)).join(" "), words.slice(Math.ceil(words.length / 2)).join(" ")] : [name], size = Math.min(30, 236 / Math.max(6, ...lines.map((l) => l.length))); return `${lines.map((l, i) => lettering(l, size * (0.35 + (i - (lines.length - 1) / 2) * 1.12) - 3, size.toFixed(1), 'font-weight="700" letter-spacing="-.3"')).join("")}${band}`; },
+};
+let signs = 0;
+// The sign of an app, to go into an <svg viewBox="-80 -45 160 90">. Below it what plays, or three dancing bars while something does
+const signOf = (app, { title, plays, rests } = {}) => {
+  const id = `sign${++signs}`, foot = title ? lettering(title.length > 36 ? `${title.slice(0, 35)}…` : title, 41, 7.4, 'opacity=".88"') : plays ? `<g class="bars" fill="#fff" opacity=".85">${[0, 1, 2, 3].map((i) => `<rect x="${i * 4.4 - 8.2}" y="34.5" width="3" height="7.5" rx="1" style="animation-delay:-${[0.3, 0.9, 0.1, 0.6][i]}s"/>`).join("")}</g>` : rests ? '<path d="M-4.4 34.5h3v7.5h-3zM1.4 34.5h3v7.5h-3z" fill="#fff" opacity=".85"/>' : "";
+  return `<defs><linearGradient id="${id}" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="${app.colors[0]}"/><stop offset="1" stop-color="${app.colors[1]}"/></linearGradient></defs><rect x="-130" y="-70" width="260" height="140" fill="url(#${id})"/><g${foot ? ' transform="translate(0 -4)"' : ""}>${(ART[app.look] || ART.any)(id, app.name)}</g>${foot}`;
+};
+
+// Black all over, or as good as
+const black = (x, w, h) => x.getImageData(0, 0, w, h).data.reduce((n, v, i) => n + (i % 4 < 3 && v > 22), 0) <= 40;
+// The first picture of a short clip (or a picture as it is) as something an <img> can show, and whether there is anything to see on it
+const firstPicture = async (blob) => {
+  const at = URL.createObjectURL(blob), film = /^video/.test(blob.type), el = document.createElement(film ? "video" : "img"), c = document.createElement("canvas"), s = document.createElement("canvas");
+  try {
+    if (film) {
+      await new Promise((ok, no) => {
+        const late = setTimeout(() => no(new Error("no picture in time")), 7000), seen = () => { if (el.readyState < 2) return; clearTimeout(late); if (el.requestVideoFrameCallback) { el.requestVideoFrameCallback(ok); setTimeout(ok, 450); } else setTimeout(ok, 60); };
+        el.muted = el.playsInline = true; el.preload = "auto";
+        for (const n of ["loadeddata", "canplay", "seeked"]) el.addEventListener(n, seen);
+        el.onerror = () => { clearTimeout(late); no(new Error("can't be read")); };
+        el.onloadedmetadata = () => { el.play()?.catch(() => {}); };      // some phones only fetch the picture once they are asked to play it
+        el.src = at;
+      });
+      el.pause();
+    } else { el.src = at; await el.decode(); }
+    const w = el.videoWidth || el.naturalWidth, h = el.videoHeight || el.naturalHeight, k = Math.min(1, 960 / w), look = s.getContext("2d", { willReadFrequently: true });
+    c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext("2d").drawImage(el, 0, 0, c.width, c.height);
+    s.width = 32; s.height = 18; look.drawImage(c, 0, 0, 32, 18);
+    if (black(look, 32, 18)) return { dark: true };
+    const url = URL.createObjectURL(await new Promise((f) => c.toBlob(f, "image/jpeg", 0.87))), ready = new Image();
+    ready.src = url; await ready.decode().catch(() => {});      // so that it doesn't flicker when it takes the last one's place
+    return { url };
+  } finally { if (film) { el.onerror = null; el.removeAttribute("src"); el.load(); } URL.revokeObjectURL(at); }
+};
+// One per address, for every card and the remote alike: {url, id: the app, at, plays} the last look; due: when the next one is, key: what it is about, dark: {app: until}, fails
+const looks = {};
+let touched = Date.now();     // when somebody last did something: a page that was left open doesn't go on asking the TV
+for (const n of ["pointerdown", "pointermove", "keydown", "wheel"]) window.addEventListener(n, () => { touched = Date.now(); }, { capture: true, passive: true });
+
+// ------------------------------------------------------------------ things that move
+const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), span = (t, a, b) => clamp((t - a) / (b - a), 0, 1), smooth = (t) => { const p = clamp(t, 0, 1); return p * p * (3 - 2 * p); }, pick = (a) => a[Math.floor(Math.random() * a.length)];
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+document.addEventListener("visibilitychange", () => { if (!document.hidden) redraw(); });
+
+// A soft round light. Each colour is drawn once
+const lights = {};
+const shine = (x, color, cx, cy, r, k = 1) => {
+  if (!lights[color]) {
+    const c = lights[color] = document.createElement("canvas"), g = c.getContext("2d"), q = ((c.width = c.height = 64), g.createRadialGradient(32, 32, 0, 32, 32, 32));
+    for (const [o, a] of [[0, 1], [0.2, 0.55], [0.5, 0.16], [1, 0]]) q.addColorStop(o, `rgba(${color},${a})`);
+    g.fillStyle = q; g.fillRect(0, 0, 64, 64);
+  }
+  const was = x.globalAlpha;
+  x.globalAlpha = was * clamp(k, 0, 1);
+  x.drawImage(lights[color], cx - r, cy - r, 2 * r, 2 * r);
+  x.globalAlpha = was;
+};
+const SHAPES = {
+  star(x) { for (let i = 0; i < 8; i++) { const r = i % 2 ? 0.17 : 1, a = (i * Math.PI) / 4; x.lineTo(r * Math.sin(a), -r * Math.cos(a)); } },
+  heart(x) { x.moveTo(0, 0.95); x.bezierCurveTo(-1.55, -0.2, -0.8, -1.2, 0, -0.42); x.bezierCurveTo(0.8, -1.2, 1.55, -0.2, 0, 0.95); },
+  note(x) { x.ellipse(-0.28, 0.72, 0.38, 0.27, -0.35, 0, TAU); x.rect(-0.02, -0.95, 0.12, 1.65); x.moveTo(0.02, -0.95); x.quadraticCurveTo(0.15, -0.5, 0.62, -0.3); x.quadraticCurveTo(0.72, 0.05, 0.5, 0.3); x.quadraticCurveTo(0.55, -0.15, 0.02, -0.3); },
+  petal(x) { x.moveTo(0, -1); x.quadraticCurveTo(0.95, -0.2, 0, 1); x.quadraticCurveTo(-0.95, -0.2, 0, -1); },
+  dot(x) { x.arc(0, 0, 1, 0, TAU); },
+};
+// Small things that fly for a moment. Each: x, y, vx, vy (a second), g (how it falls), sway, size, life (seconds), shape, color, spin, halo (a light around it; wide: how many times its size, glow: how strong), wait (seconds before it comes)
+class Swarm {
+  constructor() { this.all = []; }
+
+  add(p) { this.all.push({ vx: 0, vy: 0, g: 0, sway: 0, spin: 0, turn: 0, size: 4, life: 1, shape: "star", color: "#fff", at: rnd(0, 7), t: -(p.wait || 0), ...p }); }
+
+  draw(x, dt) {
+    this.all = this.all.filter((p) => (p.t += dt) < p.life);
+    for (const p of this.all) {
+      if (p.t < 0) continue;
+      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      const f = p.t / p.life, k = Math.min(1, f * 7) * Math.min(1, (1 - f) / 0.4), r = p.size * (0.45 + 0.55 * Math.min(1, f * 5));
+      x.save();
+      x.translate(p.x + p.sway * Math.sin(p.at + p.t * 3.4), p.y);
+      x.globalAlpha = k * (p.alpha ?? 1);
+      if (p.halo) shine(x, p.halo, 0, 0, r * (p.wide || 3), p.glow || 0.75);
+      x.rotate(p.turn + p.spin * p.t);
+      x.scale(r, r);
+      x.fillStyle = p.color;
+      x.beginPath(); SHAPES[p.shape](x); x.fill();
+      x.restore();
+    }
+    return this.all.length > 0;
+  }
+}
+
+// Koi: how long (cm), body and fins, and patches of another colour: [where along the body (0 nose, 1 tail), how far to the side (-1 to 1), half its length, half its width (parts of the fish), colour]
+const KOI = [
+  { l: 70, body: "#f6a54f", fin: "#fbd0a0" },                                                                                       // the biggest one, light orange all over
+  { l: 58, body: "#d5dde2", fin: "#eef3f5", spots: [[0.06, 0, 0.17, 0.2, "#ef7a26"]] },                                               // silver with an orange head
+  { l: 55, body: "#f3f1ea", fin: "#ffffff", spots: [[0.13, 0.5, 0.06, 0.06, "#1d2025"], [0.32, -0.45, 0.1, 0.08, "#1d2025"], [0.5, 0.55, 0.09, 0.07, "#1d2025"], [0.66, -0.2, 0.07, 0.06, "#1d2025"], [0.84, 0.2, 0.06, 0.05, "#1d2025"]] },     // black and white
+  { l: 50, body: "#f8f3ea", fin: "#fffaf2", spots: [[0.16, 0, 0.12, 0.11, "#dd4227"], [0.47, 0.2, 0.13, 0.12, "#dd4227"], [0.8, 0, 0.09, 0.08, "#dd4227"]] },
+  { l: 46, body: "#f3c631", fin: "#fbe28a" },
+  { l: 48, body: "#ee7a2c", fin: "#f6c9a4", spots: [[0.1, -0.5, 0.07, 0.07, "#1d2025"], [0.4, 0.5, 0.1, 0.08, "#f6f1e8"], [0.58, -0.4, 0.1, 0.08, "#1d2025"], [0.82, 0.3, 0.07, 0.06, "#f6f1e8"]] },
+  { l: 42, body: "#5b6f80", fin: "#8fa0ad", spots: [[0.3, 1, 0.2, 0.05, "#c9683a"], [0.3, -1, 0.2, 0.05, "#c9683a"]] },
+  ...["#f28a35", "#f4b13c", "#ee6f33", "#e9e4d8", "#f59a4a"].map((body, i) => ({ l: [17, 15, 16, 14, 15.5][i], body, fin: "#fbd9b4", tiny: true })),      // five little ones, always together
+];
+const ALONG = [[0, 0], [0.03, 0.042], [0.09, 0.075], [0.2, 0.106], [0.33, 0.117], [0.5, 0.1], [0.7, 0.062], [0.88, 0.03], [1, 0.02]];
+const girth = (s) => { const i = Math.max(1, ALONG.findIndex(([a]) => a >= s)), [a, b] = [ALONG[i - 1], ALONG[i]]; return lerp(a[1], b[1], (s - a[0]) / (b[0] - a[0])); };
+// One of them from above, nose to the right. beat: where its tail is in its stroke, bend: how it curls into a turn
+const koi = (x, f, beat, bend, shade) => {
+  const l = f.l, at = (s) => [l * (0.45 - s), l * (0.085 * Math.max(0, s) ** 1.7 * Math.sin(beat - s * 4.6) + bend * 0.36 * s * s)], side = (s, w) => { const [a, b] = at(s - 0.02), [c, d] = at(s + 0.02), n = Math.hypot(c - a, d - b), [p, q] = at(s); return [p - ((d - b) / n) * w * l, q + ((c - a) / n) * w * l]; };
+  const steps = Array.from({ length: 15 }, (_, i) => i / 14), body = () => { x.beginPath(); for (const s of steps) x.lineTo(...side(s, girth(s))); for (const s of [...steps].reverse()) x.lineTo(...side(s, -girth(s))); x.closePath(); };
+  if (shade) { body(); x.fill(); return; }
+  x.fillStyle = f.fin;
+  x.globalAlpha *= 0.72;
+  const [a, b, c, d, e] = [side(0.97, 0.022), side(1.27, 0.12), at(1.15), side(1.27, -0.12), side(0.97, -0.022)];
+  x.beginPath(); x.moveTo(...a); x.quadraticCurveTo(...side(1.08, 0.09), ...b); x.quadraticCurveTo(...side(1.2, 0.04), ...c); x.quadraticCurveTo(...side(1.2, -0.04), ...d); x.quadraticCurveTo(...side(1.08, -0.09), ...e); x.fill();
+  for (const m of [1, -1]) {
+    const o = 0.13 + 0.025 * Math.sin(beat * 0.5 + m);
+    x.beginPath(); x.moveTo(...side(0.2, m * 0.09)); x.quadraticCurveTo(...side(0.2, m * (o + 0.09)), ...side(0.35, m * (o + 0.07))); x.quadraticCurveTo(...side(0.36, m * 0.13), ...side(0.29, m * 0.1)); x.fill();
+    x.beginPath(); x.moveTo(...side(0.6, m * 0.07)); x.quadraticCurveTo(...side(0.64, m * 0.14), ...side(0.73, m * 0.12)); x.lineTo(...side(0.69, m * 0.05)); x.fill();
+  }
+  x.globalAlpha /= 0.72;
+  x.fillStyle = f.body; body(); x.fill();
+  x.save(); x.clip();
+  for (const [s, w, rl, rw, color] of f.spots || []) { const [p, q] = side(s, w * girth(s)); x.fillStyle = color; x.beginPath(); x.ellipse(p, q, rl * l, rw * l, 0, 0, TAU); x.fill(); }
+  x.lineWidth = l * 0.05; x.strokeStyle = "rgba(255,255,255,.3)"; x.beginPath(); for (const s of [0.12, 0.3, 0.5, 0.7]) x.lineTo(...side(s, 0.02)); x.stroke();      // light on its back
+  x.restore();
+  x.fillStyle = "#15181c"; for (const m of [1, -1]) { x.beginPath(); x.arc(...side(0.075, m * 0.058), l * 0.012, 0, TAU); x.fill(); }
+};
+
+// ------------------------------------------------------------------ the wedding picture, told on as a page of a storybook
+// Drawn figures without faces, not the photo. The page is 968 x 648 like the picture on the wall. He kneels with his rose, finally stands up, they kiss, and they dance.
+// Points of a figure: [along the page, towards us, up]
+const PAGE = [968, 648], FLOOR = 612;
+const flat = ([a, z, h]) => [a, FLOOR - h + z * 0.17], mix = (a, b, k) => (typeof a === "number" ? lerp(a, b, k) : Array.isArray(a) ? a.map((v, i) => mix(v, b[i], k)) : Object.fromEntries(Object.keys(a).map((n) => [n, mix(a[n], b[n] ?? a[n], k)])));
+const vec = { add: (a, b, k = 1) => a.map((v, i) => v + b[i] * k), dot: (a, b) => a.reduce((n, v, i) => n + v * b[i], 0), unit: (a) => { const n = Math.hypot(...a) || 1; return a.map((v) => v / n); } };
+// An elbow or a knee between two points, bent towards `hint`. The far end comes along when it is out of reach
+const bend = (a, b, l1, l2, hint) => {
+  const d = vec.add(b, a, -1), n = clamp(Math.hypot(...d), 4, (l1 + l2) * 0.998), u = vec.unit(d), k = (l1 * l1 - l2 * l2 + n * n) / (2 * n), w = vec.unit(vec.add(hint, u, -vec.dot(hint, u)));
+  return [vec.add(vec.add(a, u, k), w, Math.sqrt(Math.max(0, l1 * l1 - k * k))), vec.add(a, u, n)];
+};
+// Where a point of somebody's body is: f ahead of them, s to their right, h above the floor. a: where they look (0 right, a quarter turn: at us), lean: how far the chest is ahead of the hips, tip: leaning back as a whole, arch: how far the back is bent backwards
+const body = (p) => (f, s, h) => {
+  const over = Math.max(0, h - p.hip), L = 90, w = p.arch || 0;
+  f += (p.lean || 0) * (over / 140);
+  if (over && w) { const k = Math.min(over, L) * (w / L), rest = Math.max(0, over - L), r = L / w; [f, h] = [f * Math.cos(k) - r * (1 - Math.cos(k)) - rest * Math.sin(k), p.hip + f * Math.sin(k) + r * Math.sin(k) + rest * Math.cos(k)]; }
+  const c = Math.cos(p.tip || 0), q = Math.sin(p.tip || 0), g = f * c - h * q, up = h * c + f * q, [ca, sa] = [Math.cos(p.a), Math.sin(p.a)];
+  return [p.x + g * ca - s * sa, p.z + g * sa + s * ca, up];
+};
+const trace = (x, pts, w, color) => { x.strokeStyle = color; x.lineWidth = w; x.beginPath(); for (const p of pts) x.lineTo(...p); x.stroke(); };
+const limb = (x, a, b, c, w, color) => { const [p, q, r] = [a, b, c].map(flat), m = [0, 1].map((i) => (p[i] + r[i]) / 4 + q[i] / 2); x.strokeStyle = color; x.lineWidth = w; x.beginPath(); x.moveTo(...p); x.quadraticCurveTo(...[0, 1].map((i) => lerp(m[i], q[i], 0.72)), ...r); x.stroke(); };
+// The outline of a body that is round at every height: [height, how thick, how broad]
+const hull = (p, at, rows, off = () => [0, 0]) => {
+  const [c, s] = [Math.abs(Math.cos(p.a)), Math.abs(Math.sin(p.a))], mid = rows.map(([h]) => { const [x, z, u] = at(0, 0, h), [ox, oz] = off(h); return flat([x + ox, z + oz, u]); }), side = (m) => rows.map(([h, t, b], i) => { const [p0, p1] = [mid[Math.max(0, i - 1)], mid[Math.min(rows.length - 1, i + 1)]], n = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1, k = clamp(1 - h / 80, 0, 1), d = [lerp((p0[1] - p1[1]) / n, 1, k), lerp((p1[0] - p0[0]) / n, 0, k)], w = (Math.hypot(t * c, b * s) * m) / (Math.hypot(...d) || 1); return [mid[i][0] + d[0] * w, mid[i][1] + d[1] * w]; });      // a hem lies level on the floor
+  return [side(1), side(-1)];
+};
+const curve = (x, pts, start = true) => { if (start) x.moveTo(...pts[0]); else x.lineTo(...pts[0]); for (let i = 1; i < pts.length - 1; i++) { const e = i === pts.length - 2 ? pts[i + 1] : [0, 1].map((k) => (pts[i][k] + pts[i + 1][k]) / 2); x.quadraticCurveTo(...pts[i], ...e); } };
+const outline2 = (x, [l, r]) => { x.beginPath(); curve(x, l); curve(x, [...r].reverse(), false); x.closePath(); };
+const [SKIN_B, SKIN_G, DRESS, DARK_RED, SUIT, SUIT2, HAIR_B, HAIR_G] = ["#e2b08d", "#f0c8ac", "#d3202b", "#a5131f", "#191a1f", "#26282f", "#2a1b17", "#6f4a30"];
+
+// She: long red dress that opens at the knee, with a train; red flowers in long dark hair. l, r: where her hands are
+const bride = (p, l, r, t) => {
+  const on = body(p), at = (f, s, h) => on(f, s, h + (p.rise || 0) * clamp(h / 120, 0, 1)), [ca, sa] = [Math.cos(p.a), Math.sin(p.a)], out = [], put = (z, draw) => out.push({ z, draw }), head = at(5 + (p.nod || 0) * 10, 0, 383 - Math.abs(p.nod || 0) * 5), hf = flat(head), up = (p.tip || 0) + (p.arch || 0), over = (raised, z) => (raised ? Math.min(z, p.z + 4.5) : z);      // a raised arm goes behind the head
+  const off = (h) => { const k = clamp(1 - h / 110, 0, 1) ** 1.6; return [p.train[0] * 0.42 * k, p.train[1] * 0.42 * k]; }, far = Math.hypot(...p.train);
+  put(p.z, (x) => {
+    const R = [[0, 60 + far * 0.36, 60 + far * 0.36], [22, 48 + far * 0.2, 48 + far * 0.2], [58, 34, 34], [100, 26, 27], [150, 27, 29], [208, 28, 33], [240, 22, 26], [264, 18, 21], [292, 22, 25], [318, 21, 27]], H = hull(p, at, R, off), ink = x.createLinearGradient(H[0][4][0], 0, H[1][4][0], 0);
+    ink.addColorStop(0, "#c21824"); ink.addColorStop(0.45, "#e02c36"); ink.addColorStop(1, "#b3141f");
+    x.fillStyle = ink; outline2(x, H); x.fill();
+    const c = flat(at(off(0)[0] * ca + off(0)[1] * sa, 0, 0));      // the hem lies round on the floor
+    x.beginPath(); x.ellipse(c[0], c[1], 60 + far * 0.36, 11 + far * 0.03, 0, 0, TAU); x.fill();
+    x.globalAlpha = 0.45; for (const m of [-0.62, -0.2, 0.3, 0.7]) { const w = (i) => [lerp(H[0][i][0], H[1][i][0], 0.5 + m / 2), lerp(H[0][i][1], H[1][i][1], 0.5 + m / 2)]; x.strokeStyle = m === 0.3 ? "#f0555c" : DARK_RED; x.lineWidth = 2.4; x.beginPath(); curve(x, [w(0), w(1), w(2), w(3), w(4)]); x.stroke(); } x.globalAlpha = 1;      // folds
+  });
+  put(p.z + 0.4, (x) => {      // shoulders and neck
+    x.fillStyle = SKIN_B; outline2(x, hull(p, at, [[314, 20, 26], [324, 19, 28], [332, 13, 20], [338, 8, 9], [352, 8, 8.5], [366, 9, 9]])); x.fill();
+    x.lineCap = "round"; x.fillStyle = DRESS; outline2(x, hull(p, at, [[304, 22.5, 28], [312, 22.5, 30], [320, 21, 30]])); x.fill();
+  });
+  for (const [m, hand] of [[1, r], [-1, l]]) {
+    const s = at(0, m * 27, 325), [e, h] = bend(s, hand, 62, 60, vec.add([0, 0, -1], [-sa * m, ca * m, 0], 0.7));
+    put(over(h[2] > s[2] + 45, (s[1] + h[1]) / 2 + (m * ca > 0 ? 3 : -3)), (x) => { x.lineCap = "round"; limb(x, s, e, h, 13, SKIN_B); x.fillStyle = SKIN_B; x.beginPath(); x.arc(...flat(h), 7.6, 0, TAU); x.fill(); trace(x, [flat(s), flat(vec.add(s, vec.add(e, s, -1), 0.3))], 17, DRESS); });
+  }
+  // hair: a long wave down her back that hangs and swings
+  const lock = (x) => {
+    const b = [hf[0] - ca * 11, hf[1] - 6], drop = [b[0] - ca * (up ? 22 : 11) - (p.swing || 0) * 34, b[1] + (up ? 118 : 112)], w = 17 + 9 * Math.abs(sa), m = [lerp(b[0], drop[0], 0.5) - ca * 9 - (p.swing || 0) * 5, lerp(b[1], drop[1], 0.52)];
+    x.fillStyle = HAIR_B; x.beginPath(); x.moveTo(b[0] - w - 3, b[1]); x.bezierCurveTo(m[0] - w - 7, m[1] - 18, m[0] - w + 2, m[1] + 20, drop[0] - w * 0.55, drop[1] - 6); x.quadraticCurveTo(drop[0], drop[1] + 12 + 2 * Math.sin(t * 2), drop[0] + w * 0.5, drop[1] - 10); x.bezierCurveTo(m[0] + w + 3, m[1] + 24, m[0] + w - 4, m[1] - 14, b[0] + w + 2, b[1]); x.closePath(); x.fill();
+    x.strokeStyle = "rgba(150,96,72,.35)"; x.lineWidth = 2; x.beginPath(); x.moveTo(b[0] - 4, b[1] + 14); x.bezierCurveTo(m[0] - 10, m[1] - 10, m[0] + 6, m[1] + 14, drop[0] - 3, drop[1] - 12); x.stroke();
+  };
+  put(p.z + (sa > 0 ? -2.5 : 8), lock);
+  put(p.z + 5, (x) => {
+    const [a, b] = hf, face = [a + ca * 7.5, b + 3.5], seen = sa > -0.45;
+    x.fillStyle = HAIR_B; x.beginPath(); x.ellipse(a - ca * 2.5, b - 2.5, 27, 28.5, 0, 0, TAU); x.fill();
+    if (seen) { x.fillStyle = SKIN_B; x.beginPath(); x.ellipse(...face, 17.5 + 3.5 * Math.max(0, sa), 21.5, -ca * 0.1, 0, TAU); x.fill(); x.fillStyle = HAIR_B; x.beginPath(); x.moveTo(a - 25, b - 5); x.quadraticCurveTo(a - 12, b - 33, a + ca * 10, b - 29); x.quadraticCurveTo(a + 24, b - 25, a + 25.5, b + 2); x.quadraticCurveTo(a + ca * 21 + 5, b - 12, a + ca * 13, b - 17.5); x.quadraticCurveTo(a - 9 + ca * 2, b - 12, a - 14 - ca * 2, b + 12); x.closePath(); x.fill(); x.fillStyle = "rgba(230,120,105,.35)"; x.beginPath(); x.ellipse(face[0] + ca * 5, face[1] + 7, 5, 3.4, 0, 0, TAU); x.fill(); }
+  });
+  const bloom = at(-9, 23, 392);
+  put(p.z + (ca > -0.2 ? 6 : -4), (x) => { const [a, b] = flat(vec.add(bloom, vec.add(head, at(5, 0, 383), -1))); for (const [dx, dy, q] of [[-6, 8, 7.5], [5, 0, 8.5], [-3, -9, 7]]) { x.fillStyle = "#c3121f"; x.beginPath(); x.arc(a + dx, b + dy, q, 0, TAU); x.fill(); x.fillStyle = "#ef4a50"; x.beginPath(); x.arc(a + dx - 1.4, b + dy - 1.6, q * 0.5, 0, TAU); x.fill(); } });
+  return out;
+};
+
+// He: dark suit, a red rose on it, glasses. feet: [right, left] on the floor, knees: which way they bend
+const groom = (p, l, r) => {
+  const at = body(p), [ca, sa] = [Math.cos(p.a), Math.sin(p.a)], F = [ca, sa, 0], over = (raised, z) => (raised ? Math.min(z, p.z + 4.5) : z), out = [], put = (z, draw) => out.push({ z, draw }), H = p.hip, nod = p.nod || 0, head = at(6 + nod * 14, 0, H + 197 - Math.abs(nod) * 7), hf = flat(head);
+  p.feet.forEach((foot, i) => {
+    const m = i ? -1 : 1, hip = at(-1, m * 11, H + 2), [k, f] = bend(hip, vec.add(foot, [0, 0, 13]), 108, 104, vec.add(F, [0, 0, p.knees[i]]));
+    put(Math.min(p.z - 1, (hip[1] + f[1]) / 2 - 1), (x) => {
+      x.lineCap = x.lineJoin = "round";
+      const [a, b] = flat(f), toe = p.toes?.[i] ?? 0; x.fillStyle = "#0d0f13"; x.beginPath(); x.ellipse(a + ca * 11, b + 6 - toe * 3, 21 * Math.abs(ca) + 9, 8, toe * 0.7 * Math.sign(ca || 1), 0, TAU); x.fill();
+      trace(x, [hip, k, f].map(flat), 27, SUIT); trace(x, [vec.add(hip, [ca * 4, 0, 0]), vec.add(k, [ca * 5, 0, 0]), vec.add(f, [ca * 3, 0, 4])].map(flat), 3, "rgba(120,126,142,.3)");
+    });
+  });
+  put(p.z, (x) => {
+    x.fillStyle = SKIN_G; outline2(x, hull(p, at, [[H + 142, 9, 10], [H + 160, 9, 9.5], [H + 178, 10, 10]])); x.fill();
+    const h = hull(p, at, [[H - 26, 24, 30], [H - 4, 23, 28], [H + 36, 19, 25], [H + 76, 21, 28], [H + 112, 22, 34], [H + 136, 16, 33], [H + 148, 9, 17], [H + 153, 8, 10]]), ink = x.createLinearGradient(h[0][3][0], 0, h[1][3][0], 0);
+    ink.addColorStop(0, "#131418"); ink.addColorStop(0.5, "#2b2d35"); ink.addColorStop(1, "#16171b"); x.fillStyle = ink; outline2(x, h); x.fill();
+    if (sa > -0.15) {      // shirt, tie, rose
+      const v = [at(10, -9, H + 153), at(24, 0, H + 86), at(10, 9, H + 153)].map(flat); x.fillStyle = "#f7f3ec"; x.beginPath(); for (const q of v) x.lineTo(...q); x.closePath(); x.fill();
+      trace(x, [flat(at(13, 0, H + 147)), flat(at(23.5, 0, H + 92))], 5.5, "#262b38");
+      const [a, b] = flat(at(19, -15, H + 113)); x.fillStyle = "#4c7a3d"; x.beginPath(); x.ellipse(a + 1, b + 7, 3, 6, 0.3, 0, TAU); x.fill(); x.fillStyle = "#d21f2a"; x.beginPath(); x.arc(a, b, 6.4, 0, TAU); x.fill(); x.fillStyle = "#f2585d"; x.beginPath(); x.arc(a - 1.2, b - 1.4, 2.7, 0, TAU); x.fill();
+    }
+  });
+  for (const [m, hand] of [[1, r], [-1, l]]) {
+    const s = at(0, m * 31, H + 133), [e, h] = bend(s, hand, 72, 68, vec.add([0, 0, -1], [-sa * m - ca * 0.4, ca * m - sa * 0.4, 0], 0.8));
+    put(over(h[2] > s[2] + 45, (s[1] + h[1]) / 2 + (m * ca > 0 ? 3.5 : -3.5)), (x) => { x.lineCap = "round"; x.fillStyle = SKIN_G; x.beginPath(); x.arc(...flat(h), 8.6, 0, TAU); x.fill(); const cuff = vec.add(h, vec.add(e, h, -1), 0.16), end = vec.add(h, vec.add(e, h, -1), 0.24); trace(x, [flat(cuff), flat(end)], 16, "#f7f3ec"); limb(x, s, e, end, 21, m * ca > 0 ? SUIT2 : SUIT); });
+  }
+  put(p.z + 5, (x) => {
+    const [a, b] = hf, face = [a + ca * 5.5, b + 3 + nod * 4];
+    x.fillStyle = HAIR_G; x.beginPath(); x.ellipse(a - ca * 3.5, b - 4, 25.5, 26, 0, 0, TAU); x.fill();
+    if (sa < -0.45) return;
+    x.fillStyle = SKIN_G; x.beginPath(); x.ellipse(...face, 19 + 2.5 * Math.max(0, sa), 23.5, -ca * 0.06, 0, TAU); x.fill();
+    x.fillStyle = HAIR_G; x.beginPath(); x.moveTo(a - 21 - ca * 5, b + 1); x.quadraticCurveTo(a - 23 - ca * 3, b - 26, a - 4, b - 32); x.quadraticCurveTo(a + ca * 25 + 4, b - 36, a + ca * 23 + 3, b - 18); x.quadraticCurveTo(a + ca * 8, b - 15, a - 5 - ca * 5, b - 12); x.quadraticCurveTo(a - 13 - ca * 6, b - 8, a - 15 - ca * 6, b + 4); x.closePath(); x.fill();
+    x.strokeStyle = "#2b2f38"; x.lineWidth = 2;      // glasses
+    for (const m of [-1, 1]) { const s = m * 8.6, q = face[0] + ca * 12 - s * sa * 0.95 - (ca * 2), w = 7.2 * (0.45 + 0.55 * Math.max(0.1, sa)), hid = s * ca + 20 * sa < -4; if (hid) continue; x.fillStyle = "rgba(225,240,250,.55)"; x.beginPath(); x.roundRect(q - w, face[1] - 7, 2 * w, 10.5, 3.6); x.fill(); x.stroke(); }
+    x.beginPath(); x.moveTo(face[0] + ca * 6, face[1] - 3); x.lineTo(face[0] - ca * 15, face[1] - 4.5); x.stroke();
+  });
+  return out;
+};
+
+// The place: a path that bends away along a lake, fan palms, pale evening sky
+const place = (x) => {
+  const [W, H] = PAGE, poly = (c, ...p) => { x.fillStyle = c; x.beginPath(); for (const q of p) (q.length > 2 ? x.bezierCurveTo(...q) : x.lineTo(...q)); x.closePath(); x.fill(); }, grade = (y0, y1, ...c) => { const g = x.createLinearGradient(0, y0, 0, y1); c.forEach((v, i) => g.addColorStop(i / (c.length - 1), v)); return g; };
+  let seed = 7; const r = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); }, puffs = (n, x0, x1, y0, y1, q0, q1, colors) => { for (let i = 0; i < n; i++) { x.fillStyle = colors[i % colors.length]; x.beginPath(); x.arc(r(x0, x1), r(y0, y1), r(q0, q1), 0, TAU); x.fill(); } };
+  x.fillStyle = grade(0, 260, "#e6cdc4", "#f1dfd2", "#fbeedd"); x.fillRect(0, 0, W, H);
+  shine(x, "255,240,206", 545, 215, 330, 0.95);
+  puffs(46, 260, 980, 205, 226, 12, 30, ["#b3c0ab", "#a9b9a3", "#bcc7b1"]); puffs(40, 640, 990, 200, 224, 16, 36, ["#93a98c", "#87a080", "#9db194"]);
+  x.fillStyle = grade(236, 430, "#dfd6d4", "#c5cbd2", "#aebbc6"); x.fillRect(180, 234, W, 250);
+  for (let i = 0; i < 60; i++) { const y = r(242, 420), w = r(20, 90) * ((y - 200) / 140); x.fillStyle = `rgba(255,252,244,${r(0.12, 0.4).toFixed(2)})`; x.fillRect(r(260, 960), y, w, 1.5); }
+  poly(grade(250, 648, "#94b06c", "#7ea257", "#6b924a"), [0, 262], [200, 262], [430, 276, 690, 330, 968, 418], [968, 648], [0, 648]);
+  for (let i = 0; i < 260; i++) { const a = r(330, 968), y = r(300, 640); x.strokeStyle = ["#5f8743", "#86ab5e", "#a3bf75"][i % 3]; x.lineWidth = 1.6; x.beginPath(); x.moveTo(a, y); x.lineTo(a + r(-4, 4), y - r(5, 12)); x.stroke(); }
+  // left: trees over the bend
+  x.lineCap = "round"; for (const [a, b, c, d, w] of [[60, 300, 40, 60, 15], [146, 290, 160, 90, 10], [226, 286, 236, 120, 8]]) trace(x, [[a, b], [c, d]], w, "#7a6756");
+  puffs(80, -20, 300, 196, 262, 16, 34, ["#6f9160", "#5f8353", "#7fa06d"]); puffs(120, -30, 330, -20, 118, 26, 52, ["#567a4b", "#486b41", "#668a57", "#5c8150"]); puffs(60, -20, 300, 40, 130, 8, 17, ["#7fa468", "#8fb176"]);
+  const trunk = (a, b, w, c, d) => { trace(x, [a, b], w, c); for (let i = 1; i < 26; i++) { const p = [0, 1].map((k) => lerp(a[k], b[k], i / 26)); trace(x, [[p[0] - w * 0.42, p[1] + 2], [p[0] + w * 0.42, p[1]]], 1.4, d); } };
+  trunk([410, -10], [322, 282], 17, "#ab9b8a", "#8a7a6a"); trunk([912, -20], [772, 372], 31, "#a29384", "#857564");
+  // the path, its kerbs
+  const right = [[60, 270], [330, 280, 590, 330, 690, 440], [740, 500, 790, 580, 822, 660]];
+  poly(grade(268, 648, "#d9d0c6", "#d6cabd", "#c3b5a6"), [-10, 262], ...right, [-10, 660]);
+  x.save(); x.beginPath(); for (const q of [[-10, 262], ...right, [-10, 660]]) (q.length > 2 ? x.bezierCurveTo(...q) : x.lineTo(...q)); x.clip();
+  x.globalAlpha = 0.55; for (let i = -3; i < 16; i++) trace(x, [[-420 + i * 14, 240], [-560 + i * 118, 660]], 1.6, "#ab9d8e"); for (let i = 0, y = 292; y < 660; i++, y += 9 + i * 5.2) trace(x, [[-20, y + 18], [900, y - 26]], 1.6, "#ab9d8e"); x.globalAlpha = 1; x.restore();
+  const island = [[-10, 286], [110, 292, 214, 372, 172, 452], [140, 520, 50, 560, -10, 596]]; poly(grade(286, 600, "#8bab62", "#6c944b"), ...island);
+  const kerb = (pts) => { x.beginPath(); for (const q of pts) (q.length > 2 ? x.bezierCurveTo(...q) : x.lineTo(...q)); x.lineCap = "butt"; x.lineWidth = 15; x.strokeStyle = "#a08d77"; x.stroke(); x.setLineDash([9, 3.5]); x.lineWidth = 11.5; x.strokeStyle = "#cbb9a2"; x.stroke(); x.setLineDash([]); x.lineCap = "round"; };
+  kerb(island); kerb(right);
+  // fan palms
+  const fan = (cx, cy, q, n, colors) => { for (let i = 0; i < n; i++) { const a = lerp(-2.95, -0.2, n < 2 ? 0.5 : i / (n - 1)) + r(-0.1, 0.1), sx = cx + Math.cos(a) * q * 0.72, sy = cy + Math.sin(a) * q * 0.62; trace(x, [[cx, cy], [sx, sy]], 2.6, "#5d7a45"); x.fillStyle = colors[i % colors.length]; for (let j = -7; j <= 7; j++) { const b = a + j * 0.2, l = q * (0.86 - Math.abs(j) * 0.028), e = [sx + Math.cos(b) * l, sy + Math.sin(b) * l * 0.92 + Math.abs(j) * 0.7]; x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + Math.cos(b - 0.09) * l * 0.6, sy + Math.sin(b - 0.09) * l * 0.56); x.lineTo(...e); x.lineTo(sx + Math.cos(b + 0.09) * l * 0.6, sy + Math.sin(b + 0.09) * l * 0.56); x.closePath(); x.fill(); } } };
+  const stump = (a, y0, y1, w) => { for (let y = y0; y < y1; y += 7) { x.fillStyle = y % 2 ? "#5c4d3e" : "#6d5b48"; x.beginPath(); x.ellipse(a + r(-2, 2), y, w * r(0.85, 1.1), 8, 0, 0, TAU); x.fill(); } };
+  stump(236, 250, 288, 9); fan(236, 248, 38, 5, ["#7fa262", "#6f9455"]); stump(398, 272, 306, 12); fan(398, 268, 62, 6, ["#7d9f60", "#8caf6c", "#6b9052"]); stump(612, 270, 352, 17); fan(612, 262, 86, 7, ["#6f9654", "#83a865", "#5f8748"]); stump(800, 280, 432, 21); fan(800, 268, 122, 8, ["#66904d", "#7ba45d", "#578043"]);
+  x.fillStyle = "rgba(252,240,224,.2)"; x.fillRect(0, 0, W, H);      // evening haze: whoever stands in front of it stands out
+};
+
+// Who stands how, at any moment of the story (seconds)
+const story = (t) => {
+  const PI = Math.PI, breath = Math.sin(t * 1.7);
+  const kneel = { B: { x: 452, z: 0, a: 0.42, hip: 215, lean: 9 + breath, tip: 0, arch: 0, nod: 0.55, swing: 0, train: [-96, 8] }, G: { x: 704, z: 6, a: PI - 0.5, hip: 84, lean: 8 + breath, tip: 0, arch: 0, nod: -0.25, feet: [[618, -6, 0], [764, 12, 10]], knees: [1.4, -1.2], toes: [0, 1] }, Br: [510, 10, 249], Bl: [512, -4, 253], Gr: [526, 2, 256 + breath], Gl: [634, 26, 104] };
+  const risen = { B: { ...kneel.B, x: 462, nod: 0.1, lean: 3 }, G: { x: 632, z: 2, a: PI - 0.42, hip: 225, lean: 4, tip: 0, arch: 0, nod: 0.25, feet: [[618, -14, 0], [648, 16, 0]], knees: [0.2, 0.2], toes: [0, 0] }, Br: [540, 14, 236], Bl: [536, -8, 240], Gr: [548, -4, 238], Gl: [552, 18, 234] };
+  const near = { B: { ...risen.B, x: 497, a: 0.2, lean: 4, rise: 0, train: [-84, 4] }, G: { ...risen.G, x: 592, a: PI - 0.24, lean: 5, nod: 0.6, feet: [[580, -14, 0], [612, 16, 0]] }, Br: [602, 26, 354], Bl: [600, -26, 356], Gr: [490, -18, 270], Gl: [497, 24, 264] };
+  const kiss = { B: { ...near.B, x: 500, lean: 13, nod: 0.3, rise: 13 }, G: { ...near.G, x: 612, hip: 214, lean: 0, arch: -0.25, nod: 0.3 }, Br: [606, 26, 362], Bl: [600, -24, 366], Gr: [496, -18, 280], Gl: [502, 24, 272] };
+  // the dance: they turn around each other, one of his hands on her back, the others joined out to the side
+  const hold = (at, spin = 0) => {
+    const m = 548 + 46 * Math.sin((at - 9) * 0.85), g = 0.18 + (at - 9) * 1.55, d = 43 + 26 * Math.sin(PI * clamp(spin, 0, 1)), [c, s] = [Math.cos(g), Math.sin(g)], step = at * 5.2, S = [-s, c], turn = smooth(spin) * 4 * PI;
+    const B = { x: m - d * c, z: -d * s * 0.9, a: g + turn, hip: 215, lean: 2, tip: 0, arch: 0, nod: 0.05, swing: spin > 0 && spin < 1 ? 1 : 0.5 * Math.sin(at * 1.6), train: [-60 * c + 34 * s, -30 * s] }, G = { x: m + d * c, z: d * s * 0.9, a: g + PI, hip: 221 + 3 * Math.abs(Math.sin(step / 2)), lean: 3, tip: 0, arch: 0, nod: 0.3, knees: [0.2, 0.2], toes: [0, 0] };
+    const b = body(B), q = body(G); G.feet = [1, -1].map((k) => { const lift = Math.max(0, Math.sin(step + (k > 0 ? 0 : PI))); const p = q(12 * Math.cos(step + (k > 0 ? 0 : PI)), k * 14, 0); return [p[0], p[1], lift * 11]; });
+    const joined = [m + S[0] * 96 + 4 * Math.sin(at * 2.6), S[1] * 84, 330 + 9 * Math.sin(at * 2.6)], over = vec.add(body({ ...B, a: 0 })(10, 0, 0), [0, 4, 462]), k = smooth(span(spin, 0, 0.16)) * smooth(span(spin, 1, 0.84));
+    return { B, G, Br: mix(joined, over, k), Bl: mix(q(4, 26, 366), b(18, -46, 250), k), Gr: mix(b(-14, -12, 284), q(20, 38, 196), k), Gl: mix(vec.add(joined, [0, 0, -4]), vec.add(over, [0, 0, 2]), k) };
+  };
+  const last = hold(15.8), nearest = (a, to) => a + Math.round((to - a) / TAU) * TAU;      // the short way round
+  const low = { B: { x: 610, z: 6, a: nearest(0.06, last.B.a), hip: 215, lean: 0, tip: 0.36, arch: 0.82, nod: -0.5, swing: 0, train: [44, 14] }, G: { x: 622, z: -6, a: nearest(PI - 0.16, last.G.a), hip: 186, lean: 10, arch: -0.72, tip: 0, nod: 0.5, feet: [[556, -24, 0], [744, 14, 4]], knees: [0.9, 0.25], toes: [0, 0.7] }, Br: [530, 20, 338], Bl: [330, 8, 236], Gr: [474, -14, 236], Gl: [534, 24, 226] };
+  if (t < 1.4) return { ...kneel, rose: 1 };
+  if (t < 3.4) { const k = smooth(span(t, 1.4, 3.4)), p = mix(kneel, risen, k); p.G.hip = lerp(84, 225, smooth(span(t, 1.7, 3.3))); p.G.lean += 26 * Math.sin(PI * k); return { ...p, rose: 1 }; }
+  if (t < 4.7) return { ...mix(risen, near, smooth(span(t, 3.5, 4.7))), rose: 1 - span(t, 3.6, 4.3) };
+  if (t < 7.9) return { ...mix(near, kiss, smooth(span(t, 4.7, 5.6)) * (1 - smooth(span(t, 7.2, 7.9)))), rose: 0 };
+  if (t < 9) return { ...mix(near, hold(9), smooth(span(t, 7.9, 9))), rose: 0 };
+  if (t < 15.8) return { ...hold(t, span(t, 11.1, 13.1)), rose: 0 };
+  const sway = 0.03 * Math.sin((t - 17.2) * 1.5) * span(t, 17.2, 18), p = mix(last, low, smooth(span(t, 15.8, 17.2))); p.B.arch = (p.B.arch || 0) + sway;
+  return { ...p, rose: 0 };
+};
+// The board around the picture has waves all along its edge
+const BOARD = (() => {
+  const [W, H] = PAGE, [mx, my] = [36, 30], a = 7, pts = [], side = (n, f) => { for (let i = 0; i < n * 12; i++) { const k = i / (n * 12); pts.push(f(k, a * Math.cos(k * n * TAU))); } };
+  side(5, (k, o) => [-mx + k * (W + 2 * mx), -my - o]); side(4, (k, o) => [W + mx + o, -my + k * (H + 2 * my)]); side(5, (k, o) => [W + mx - k * (W + 2 * mx), H + my + o]); side(4, (k, o) => [-mx - o, H + my - k * (H + 2 * my)]);
+  const d = `M${pts.map((p) => p.map((v) => v.toFixed(1)).join(" ")).join("L")}Z`;
+  return `<svg viewBox="-70 -70 ${W + 140} ${H + 140}"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6e8da"/><stop offset=".55" stop-color="#efdfcf"/><stop offset="1" stop-color="#dcc8b4"/></linearGradient></defs><path d="${d}" fill="#b39c86" stroke="#b39c86" stroke-width="35" stroke-linejoin="round"/><path d="${d}" fill="url(#b)" stroke="url(#b)" stroke-width="31" stroke-linejoin="round"/></svg>`;
+})();
+const STORY = 19.4;      // how long it takes, with a moment at the end to look at them
+
+// One moment of it. back: the place, drawn once
+const tell = (x, back, t, dt, swarm) => {
+  const s = story(t), kiss = smooth(span(t, 5, 6)) * (1 - smooth(span(t, 7.3, 8.2))), end = smooth(span(t, 16.4, 17.4)), warm = Math.max(kiss, end * 0.8);
+  x.drawImage(back, 0, 0, ...PAGE);
+  if (warm > 0) shine(x, "255,226,170", (s.B.x + s.G.x) / 2, 250, 420, warm * 0.9);
+  for (const p of [s.B, s.G]) { x.fillStyle = "rgba(70,54,44,.26)"; x.beginPath(); x.ellipse(...flat([p.x + (p === s.B ? p.train[0] * 0.3 : 0), p.z, -4]), p === s.B ? 88 : 62, 12, 0, 0, TAU); x.fill(); }
+  const parts = [...bride(s.B, s.Bl, s.Br, t), ...groom(s.G, s.Gl, s.Gr)];
+  if (s.rose > 0) parts.push({ z: 12, draw: (q) => { const [a, b] = flat(s.Gr); q.globalAlpha = s.rose; q.lineCap = "round"; trace(q, [[a - 2, b + 12], [a + 5, b - 44]], 3, "#4b7a3b"); q.fillStyle = "#5c8f49"; for (const [dx, dy, g] of [[9, -20, 0.7], [-5, -28, -0.8]]) { q.beginPath(); q.ellipse(a + dx, b + dy, 9, 4, g, 0, TAU); q.fill(); } q.fillStyle = "#c3121f"; q.beginPath(); q.arc(a + 6, b - 51, 9.5, 0, TAU); q.fill(); q.fillStyle = "#ef4a50"; q.beginPath(); q.arc(a + 4, b - 53, 5, 0, TAU); q.fill(); q.globalAlpha = 1; } });
+  for (const p of parts.map((q, i) => ({ ...q, i })).sort((a, b) => a.z - b.z || a.i - b.i)) { x.save(); p.draw(x); x.restore(); }
+  // petals on the air all the time, hearts when they kiss, music while they dance
+  const some = (n) => Math.random() < dt * n, m = (s.B.x + s.G.x) / 2;
+  if (some(1.6 + warm * 5)) swarm.add({ x: rnd(-40, 900), y: -14, vx: rnd(8, 34), vy: rnd(34, 62), sway: rnd(8, 20), size: rnd(5, 9), life: rnd(6, 9), shape: "petal", color: pick(["#d8303a", "#e8606a", "#f0a0a4", "#c31c28"]), spin: rnd(-1.4, 1.4), turn: rnd(0, 6), alpha: 0.9 });
+  if (kiss > 0.35 && some(8)) swarm.add({ x: m - 10 + rnd(-46, 46), y: rnd(118, 164), vx: rnd(-46, 46), vy: rnd(-70, -30), sway: rnd(4, 12), size: rnd(8, 19), life: rnd(1.6, 3), shape: "heart", color: pick(["#e5303f", "#f2606c", "#f58c96"]), turn: rnd(-0.3, 0.3), halo: "255,170,170" });
+  if (end > 0.5 && t < 18.6 && some(5)) swarm.add({ x: m + rnd(-230, 30), y: rnd(150, 215), vy: rnd(-60, -30), sway: rnd(4, 12), size: rnd(7, 15), life: rnd(1.6, 2.6), shape: "heart", color: pick(["#e5303f", "#f2606c", "#f58c96"]), turn: rnd(-0.3, 0.3) });
+  if (t > 8.6 && t < 16 && some(2.4)) swarm.add({ x: m + pick([-1, 1]) * rnd(110, 230), y: rnd(240, 400), vx: rnd(-10, 10), vy: rnd(-58, -30), sway: rnd(7, 16), size: rnd(11, 18), life: rnd(2, 3.2), shape: "note", color: pick(["#6a4c3b", "#8c5a44", "#b0243a", "#c98a2e"]), turn: rnd(-0.2, 0.2) });
+  swarm.draw(x, dt);
+};
+
+// ------------------------------------------------------------------ a picture that gets painted
+// Strokes [paint, how wide, [x, y, x, y, ...]] in the order they are made, on a sheet of SHEET units. Under it a tray with the pots the brush is dipped into
+const SHEET = [440, 660], TRAY = 66, PAINTING = 24;      // and how many seconds one takes
+const dice = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const tone = (hex, k) => { const n = parseInt(hex.slice(1), 16); return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(clamp(k > 0 ? v + (255 - v) * k : v * (1 + k), 0, 255))).join()})`; };
+class Painting {
+  constructor({ paints, pots, strokes }, secs) {
+    Object.assign(this, { paints, pots, at: 0 });
+    let t = 0, last = null, [lx, ly] = [SHEET[0] / 2, SHEET[1]];
+    this.strokes = strokes.map(([paint, w, p], n) => {
+      const q = [], P = []; for (let i = 0; i < p.length; i += 2) P.push([p[i], p[i + 1]]);
+      const put = (a) => { const b = q[q.length - 1]; if (!b || Math.hypot(a[0] - b[0], a[1] - b[1]) > 2.2) q.push(a); }, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      put(P[0]);
+      for (let i = 1; i < P.length; i++) {      // round the corners, as a hand does
+        const a = i === 1 ? P[0] : mid(P[i - 1], P[i]), c = P[i], b = i === P.length - 1 ? P[i] : mid(P[i], P[i + 1]), m = Math.max(2, Math.ceil((Math.hypot(c[0] - a[0], c[1] - a[1]) + Math.hypot(b[0] - c[0], b[1] - c[1])) / 3));
+        for (let j = 1; j <= m; j++) { const u = j / m, v = 1 - u; put([v * v * a[0] + 2 * u * v * c[0] + u * u * b[0], v * v * a[1] + 2 * u * v * c[1] + u * u * b[1]]); }
+      }
+      if (q.length < 2) q.push([q[0][0] + 1.5, q[0][1] + 1]);
+      const along = [0]; for (let i = 1; i < q.length; i++) along.push(along[i - 1] + Math.hypot(q[i][0] - q[i - 1][0], q[i][1] - q[i - 1][1]));
+      const len = along[along.length - 1], dip = paint !== last, from = t, start = t + (dip ? 620 : 26 + Math.hypot(q[0][0] - lx, q[0][1] - ly) * 0.35), took = Math.max(50, len * 1.02 + 30);
+      last = paint; t = start + took; [lx, ly] = q[q.length - 1];
+      return { paint, w, q, along, len, dip, from, start, end: t, done: 0, seed: n * 7919 + 17 };
+    });
+    const k = secs / t;
+    for (const s of this.strokes) { s.from *= k; s.start *= k; s.end *= k; }
+    this.secs = secs;
+  }
+
+  // Everything that has been painted by now and wasn't there yet
+  upto(x, t) {
+    for (; this.at < this.strokes.length; this.at++) {
+      const s = this.strokes[this.at];
+      if (t < s.start) return;
+      const want = s.len * clamp((t - s.start) / (s.end - s.start), 0, 1); let i = s.done; while (i < s.q.length - 1 && s.along[i] < want) i++;
+      if (i > s.done) this._lay(x, s, s.done, i);
+      s.done = i;
+      if (t < s.end) return;
+    }
+  }
+
+  // One piece of a stroke: every bristle draws its own line, a little lighter or darker than the next
+  _lay(x, s, from, to) {
+    const { q, along, len, w } = s, n = clamp(Math.round(w / 2.6), 2, 15), lw = (w / n) * (w < 7 ? 1.7 : 1.9), ink = this.paints[s.paint], r = dice(s.seed), all = (r() - 0.5) * 0.07;
+    x.lineCap = x.lineJoin = "round"; x.lineWidth = lw;
+    for (let j = 0; j < n; j++) {
+      const o = n > 1 ? (j / (n - 1)) * 2 - 1 : 0, edge = Math.abs(o) > 0.86 && w > 8, phase = r() * 6, late = r() * w * 0.22, short = r() * w * 0.3, dry = r(), shift = (r() - 0.5) * 0.2;
+      x.strokeStyle = tone(ink, all + (r() - 0.5) * (w > 7 ? 0.17 : 0.08) - (edge ? 0.06 : 0));
+      x.beginPath();
+      let pen = false;
+      for (let i = Math.max(0, from - 1); i <= to; i++) {
+        const a = along[i], rest = len - a, [x0, y0] = q[Math.max(0, i - 1)], [x1, y1] = q[Math.min(q.length - 1, i + 1)], d = Math.hypot(x1 - x0, y1 - y0) || 1, near = Math.min(a, rest) / (w * 0.5), round = near < 1 ? Math.sqrt(1 - (1 - near) ** 2) : 1;
+        const thin = (w > 8 && dry < 0.34 && a / len > 0.55 + dry && Math.sin(a * 0.11 + phase * 9) > 0.1) || (len > w * 1.6 && (a < late || rest < short) && Math.abs(o) > 0.3);
+        if (thin) { pen = false; continue; }
+        const off = (o + shift + 0.09 * Math.sin(a * 0.07 + phase)) * (w - lw) * 0.5 * (0.25 + 0.75 * round), px = q[i][0] - ((y1 - y0) / d) * off, py = q[i][1] + ((x1 - x0) / d) * off;
+        if (pen) x.lineTo(px, py); else { x.moveTo(px, py); x.lineTo(px + 0.01, py); }
+        pen = true;
+      }
+      x.stroke();
+    }
+  }
+
+  pot(paint) { const i = Math.max(0, this.pots.findIndex(([, of]) => of.includes(paint))); return [(SHEET[0] * (i + 0.5)) / this.pots.length, SHEET[1] + TRAY * 0.3]; }
+
+  // Where the tip of the brush is, what is on it and how high it is above the paper
+  brush(t) {
+    const S = this.strokes, s = S.find((o) => t < o.end);
+    if (!s) return null;
+    const before = S[S.indexOf(s) - 1], a = before ? before.q[before.q.length - 1] : [SHEET[0] * 0.7, SHEET[1] + 40], b = s.q[0];
+    if (t >= s.start) { const at = s.len * clamp((t - s.start) / (s.end - s.start), 0, 1); let i = s.along.findIndex((v) => v >= at); if (i < 0) i = s.q.length - 1; return { at: s.q[i], paint: s.paint, up: 0, w: s.w }; }
+    const u = clamp((t - s.from) / (s.start - s.from || 1), 0, 1), e = (v) => v * v * (3 - 2 * v), go = (p, q, v) => [lerp(p[0], q[0], e(v)), lerp(p[1], q[1], e(v))];
+    if (!s.dip) return { at: go(a, b, u), paint: s.paint, up: Math.sin(u * Math.PI) * 0.5, w: s.w };
+    const pot = this.pot(s.paint);
+    return u < 0.38 ? { at: go(a, pot, u / 0.38), paint: before?.paint, up: Math.sin((u / 0.38) * Math.PI), w: before?.w } : u < 0.58 ? { at: [pot[0], pot[1] + 5 * Math.sin(((u - 0.38) / 0.2) * Math.PI)], paint: s.paint, up: 0, w: s.w } : { at: go(pot, b, (u - 0.58) / 0.42), paint: s.paint, up: Math.sin(((u - 0.58) / 0.42) * Math.PI), w: s.w };
+  }
+}
+const sheetOfPaper = (x) => {
+  const r = dice(4), g = x.createLinearGradient(0, 0, SHEET[0], SHEET[1]); g.addColorStop(0, "#fdfbf5"); g.addColorStop(1, "#f3efe5");
+  x.fillStyle = g; x.fillRect(0, 0, ...SHEET);
+  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${r() < 0.5 ? "120,105,80" : "255,255,255"},${0.03 + r() * 0.05})`; x.fillRect(r() * SHEET[0], r() * SHEET[1], 1 + r() * 3, 0.8 + r()); }
+};
+const paintTray = (x, p) => {
+  const [W, H] = SHEET, n = p.pots.length, w = W / n;
+  x.fillStyle = "#2c7fbf"; x.beginPath(); x.roundRect(-6, H + 2, W + 12, TRAY - 2, [0, 0, 12, 12]); x.fill();
+  x.fillStyle = "#3f97d8"; x.fillRect(-6, H + 2, W + 12, 7); x.fillStyle = "rgba(0,0,0,.16)"; x.fillRect(-6, H + 9, W + 12, 3);
+  p.pots.forEach(([color], i) => {
+    const c = (i + 0.5) * w, r = w * 0.41, y = H + TRAY * 0.34;
+    x.fillStyle = "rgba(0,0,0,.2)"; x.beginPath(); x.ellipse(c + 2, y + 26, r, r * 0.42, 0, 0, TAU); x.fill();
+    x.fillStyle = "#e9ecef"; x.beginPath(); x.moveTo(c - r, y); x.lineTo(c - r * 0.86, y + 24); x.ellipse(c, y + 24, r * 0.86, r * 0.36, 0, Math.PI, 0, true); x.lineTo(c + r, y); x.fill();
+    x.fillStyle = "rgba(0,0,0,.07)"; x.beginPath(); x.moveTo(c + r * 0.3, y); x.lineTo(c + r * 0.26, y + 32); x.lineTo(c + r * 0.86, y + 24); x.lineTo(c + r, y); x.fill();
+    x.fillStyle = "#ffffff"; x.beginPath(); x.ellipse(c, y, r, r * 0.42, 0, 0, TAU); x.fill();
+    x.fillStyle = tone(color, -0.1); x.beginPath(); x.ellipse(c, y + 0.6, r * 0.84, r * 0.32, 0, 0, TAU); x.fill();
+    x.fillStyle = tone(color, 0.16); x.beginPath(); x.ellipse(c - r * 0.2, y, r * 0.46, r * 0.14, -0.1, 0, TAU); x.fill();
+  });
+};
+// The brush, held by somebody to the right of the sheet
+const paintBrush = (x, b, paints) => {
+  const [px, py] = b.at, up = b.up * 16, k = clamp((b.w || 10) / 22, 0.42, 1.15), c = b.paint ? paints[b.paint] : "#d9d2c4";
+  x.save(); x.translate(px + 7 + up * 0.5, py + 5 + up); x.rotate(-0.62); x.scale(1.3, 1.3); x.fillStyle = "rgba(20,24,40,.13)"; x.beginPath(); x.roundRect(-6 * k, 4, 12 * k, 190, 6); x.fill(); x.restore();      // its shadow
+  x.save(); x.translate(px, py - up * 0.6); x.rotate(-0.62); x.scale(1.3, 1.3);
+  const g = x.createLinearGradient(-6, 0, 6, 0); g.addColorStop(0, "#c4322e"); g.addColorStop(0.35, "#ee5f50"); g.addColorStop(1, "#8f1f1e");
+  x.fillStyle = g; x.beginPath(); x.moveTo(-5 * k, 44); x.quadraticCurveTo(-7.6 * k, 84, -4.4, 200); x.quadraticCurveTo(0, 207, 4.4, 200); x.quadraticCurveTo(7.6 * k, 84, 5 * k, 44); x.fill();
+  x.fillStyle = "#f4efe2"; x.fillRect(-4.6, 184, 9.2, 5);
+  const m = x.createLinearGradient(-7, 0, 7, 0); m.addColorStop(0, "#8e959c"); m.addColorStop(0.35, "#f4f7f9"); m.addColorStop(1, "#7b8289");
+  x.fillStyle = m; x.beginPath(); x.moveTo(-7 * k, 24); x.lineTo(-5.2 * k, 46); x.lineTo(5.2 * k, 46); x.lineTo(7 * k, 24); x.fill(); x.fillStyle = "rgba(0,0,0,.18)"; x.fillRect(-6.4 * k, 29, 12.8 * k, 1.2); x.fillRect(-6 * k, 33, 12 * k, 1.2);
+  x.fillStyle = "#7a5a3a"; x.beginPath(); x.moveTo(-7 * k, 25); x.quadraticCurveTo(-9.5 * k, 12, -2 * k, 1); x.lineTo(2 * k, 1); x.quadraticCurveTo(9.5 * k, 12, 7 * k, 25); x.fill();
+  x.fillStyle = c; x.beginPath(); x.moveTo(-8.2 * k, 15); x.quadraticCurveTo(-7.4 * k, 6, 0, -1); x.quadraticCurveTo(7.4 * k, 6, 8.2 * k, 15); x.quadraticCurveTo(4 * k, 12.5, 1.5 * k, 17); x.quadraticCurveTo(-3 * k, 12, -8.2 * k, 15); x.fill();
+  x.fillStyle = tone(c, 0.25); x.beginPath(); x.ellipse(-2.6 * k, 8, 1.6 * k, 4, 0.3, 0, TAU); x.fill();
+  x.restore();
+};
+const artworks = {};
+const artwork = (url) => (artworks[url] ||= fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).catch((e) => { delete artworks[url]; throw e; }));
+// The finished picture, painted in one go
+const finished = (art, n, k = 1) => {
+  const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = SHEET[0] * k; c.height = SHEET[1] * k; x.scale(k, k); sheetOfPaper(x);
+  const p = new Painting({ ...art, ...art.pictures[n] }, PAINTING); p.upto(x, PAINTING + 1); return c;
+};
+
 // ------------------------------------------------------------------ look
 const STYLE = `
   :host { display: block; height: 100%; }
@@ -428,7 +952,8 @@ const STYLE = `
   .world.glide { transition: transform .32s ease-out; }
   .world.fade > * { opacity: 0; }
   .world > * { transition: opacity .18s; }
-  .world > :is(canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .world > :is(canvas, svg, .live) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .live { pointer-events: none; } .live canvas { position: absolute; }
   svg.fx, .ui { pointer-events: none; }
   .ui { position: absolute; inset: 0; }
 
@@ -436,6 +961,10 @@ const STYLE = `
   svg.hot polygon.room { stroke-width: calc(1.5px / var(--z)); }
   @media (hover: hover) { svg.hot polygon:hover { stroke: rgba(255,255,255,.8); fill: rgba(255,255,255,.07); } }
   svg.hot polygon.pressed { stroke: #fff; fill: rgba(255,255,255,.14); }
+  svg.hot polygon.portal { fill: rgba(255,232,190,.05); }
+  .into { position: absolute; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; background: rgba(26,30,40,.5); color: rgba(255,240,214,.92); --mdc-icon-size: 17px; pointer-events: none; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); }     /* an opening that leads on */
+  .into ha-icon { transform: rotate(var(--turn)); } .into::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid rgba(255,226,176,.75); animation: call 3.6s ease-out infinite; }
+  @keyframes call { 0%, 30% { transform: scale(.75); opacity: 0; } 45% { opacity: .9; } 100% { transform: scale(1.35); opacity: 0; } }
   .hint svg.hot polygon { stroke: rgba(150,205,255,.95); fill: rgba(120,180,255,.16); }
   .lead { stroke: rgba(170,215,255,.9); stroke-width: calc(1.3px / var(--z)); vector-effect: non-scaling-stroke; pointer-events: none; opacity: 0; } .hint .lead { opacity: 1; }
   svg.hello { opacity: 0; pointer-events: none; will-change: opacity; animation: hello 1.7s ease-out; }
@@ -484,10 +1013,20 @@ const STYLE = `
   .airflow i { position: absolute; top: 0; width: 3px; height: 22px; border-radius: 2px; background: var(--flow, #ffb060); animation: flow 1.6s linear infinite; opacity: 0; }
   .airflow i:nth-child(1) { left: -18px; } .airflow i:nth-child(2) { left: -1px; animation-delay: .5s; } .airflow i:nth-child(3) { left: 16px; animation-delay: 1s; }
   @keyframes flow { 0% { transform: translateY(0); opacity: 0; } 25% { opacity: .9; } 100% { transform: translateY(40px); opacity: 0; } }
+  .airflow.rise i { top: -44px; animation-name: risen; } @keyframes risen { 0% { transform: translateY(40px); opacity: 0; } 25% { opacity: .9; } 100% { transform: translateY(0); opacity: 0; } }
+  .ui > * { transition-property: opacity, background, box-shadow, color; } .feeding .ui > * { opacity: 0 !important; }
+  .whose { position: absolute; display: none; z-index: 4; transform: translate(-50%, -100%) scale(calc(1 / var(--z))); transform-origin: 50% 100%; text-align: center; cursor: pointer; pointer-events: auto; } .whose.on { display: block; }
+  .whose .face { position: relative; display: grid; place-items: center; width: 62px; height: 62px; margin: 0 auto 5px; border-radius: 50%; background: #ffd27a; color: #2a2118; border: 3px solid #fff; box-shadow: 0 5px 16px rgba(0,0,0,.45); animation: nudge 1.5s ease-in-out infinite; }
+  .whose .face::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid #ffd27a; animation: call 1.5s ease-out infinite; } .whose img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; } .whose ha-icon { --mdc-icon-size: 34px; }
+  .whose b { display: inline-block; padding: 3px 9px; border-radius: 11px; background: rgba(20,24,34,.86); color: #fff; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  @keyframes nudge { 0%, 100% { transform: scale(1); filter: none; } 50% { transform: scale(1.1); filter: brightness(1.22); } } @media (prefers-reduced-motion: reduce) { .whose .face, .whose .face::after { animation: none; } }
+  .look.due { color: #2a2118; background: #ffd27a; border-color: #ffe6b0; } .look.due::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid rgba(255,226,176,.8); animation: call 3.6s ease-out infinite; }
   .dot.lamp { display: none; color: #ffd27a; }
   .dot.lamp.on { display: block; }
   .nobat { position: absolute; display: none; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); width: 24px; height: 24px; border-radius: 50%; place-items: center; color: #ffb74d; background: rgba(28,31,40,.86); box-shadow: 0 0 0 1px rgba(255,183,77,.55), 0 3px 10px rgba(0,0,0,.35); --mdc-icon-size: 15px; pointer-events: none; }
   .nobat.on { display: grid; }
+  .tank { position: absolute; display: none; transform: translate(-50%, -100%) scale(calc(1 / var(--z))); transform-origin: 50% 100%; align-items: center; gap: 4px; padding: 3px 9px 3px 6px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; color: #fff; background: rgba(24,96,160,.94); box-shadow: 0 0 0 1px rgba(150,210,255,.7), 0 3px 12px rgba(0,0,0,.4); --mdc-icon-size: 15px; pointer-events: none; }
+  .tank.on { display: flex; } .tank ha-icon { animation: breathe .8s ease-in-out infinite alternate; }
   .dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); background: currentColor; box-shadow: 0 0 8px currentColor; }
   .spot { position: absolute; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); pointer-events: auto; cursor: pointer; font-size: 12px; font-weight: 600; white-space: nowrap;
     background: rgba(30,34,44,.78); border: 1px solid rgba(255,255,255,.22); border-radius: 11px; padding: 4px 7px; }
@@ -532,6 +1071,11 @@ const STYLE = `
   .chip .s, .short .chip .l { display: none; } .short .chip .s { display: inline; } .short .chip:not(:has(.s:not(:empty))) { padding: 0 6px; }     /* .l: in full, .s: only what matters */
 
   @media (max-height: 500px) { .house { gap: 4px; } .chip { min-height: 27px; font-size: 12px; } .who button { width: 27px; height: 27px; } }     /* a phone held sideways */
+
+  .story { position: absolute; inset: 0; z-index: 3; cursor: pointer; background: rgba(14,16,24,0); transition: background .9s; } .story.open { background: rgba(14,16,24,.62); }
+  .sheet { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; box-sizing: border-box; opacity: 0; transition: transform 1s cubic-bezier(.5,.05,.2,1), opacity .55s .4s; will-change: transform; } .story.open .sheet { opacity: 1; transition: transform 1.1s cubic-bezier(.4,0,.15,1), opacity .45s; }
+  .sheet svg { position: absolute; left: ${-7000 / PAGE[0]}%; top: ${-7000 / PAGE[1]}%; width: ${100 + 14000 / PAGE[0]}%; height: ${100 + 14000 / PAGE[1]}%; overflow: visible; filter: drop-shadow(0 16px 26px rgba(0,0,0,.5)); } .sheet canvas { position: relative; width: 100%; height: 100%; display: block; box-shadow: 0 0 0 1px rgba(120,90,60,.4); }
+  .sheet.art canvas { position: absolute; box-shadow: none; } .sheet.art canvas:first-child { box-shadow: 0 12px 30px rgba(0,0,0,.45); } .sheet.art .tray, .sheet.art .hand { opacity: 0; transition: opacity .3s; } .story.open .art .tray, .story.open .art .hand { opacity: 1; transition: opacity .5s .7s; }
 
   .hud { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; pointer-events: none; }
   .toast { padding: 8px 14px; border-radius: 16px; background: rgba(16,18,24,.92); opacity: 0; transition: opacity .25s; max-width: 80%; text-align: center; }
@@ -610,7 +1154,51 @@ const STYLE = `
   dialog .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
   dialog .btn.main { background: #9cd0ff; color: #10202e; }
   dialog .pick { display: grid; gap: 8px; } dialog .pick .btn { display: grid; grid-template-columns: auto 1fr; justify-items: start; align-content: center; min-height: 48px; border-radius: 14px; padding: 7px 14px; gap: 2px 12px; font-size: 14px; white-space: normal; text-align: left; } dialog .pick small { grid-column: 2; font-size: 12.5px; font-weight: 400; color: rgba(255,255,255,.7); }
-  @media (prefers-reduced-motion: reduce) { .aura *, .scan, .spray, .rings i, .airflow i, .grip ha-icon, svg.hello { animation: none !important; } .world, .world > * { transition: none; } }
+
+  /* the remote control: from the bottom on a phone, in the middle of a PC */
+  dialog .pick.big { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
+  dialog .pick.big .btn { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 7px; min-height: 118px; padding: 12px 4px; border-radius: 20px; font-size: 17px; font-weight: 600; text-align: center; border: 2px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 13%, #2b3140); color: #fff; }
+  dialog .pick.big ha-icon { --mdc-icon-size: 42px; width: 42px; height: 42px; color: var(--c); } dialog .pick.big small { grid-column: 1; }
+  dialog .pick.big .btn[aria-pressed=true] { background: var(--c); border-color: #fff; color: #14202c; } dialog .pick.big .btn[aria-pressed=true] ha-icon { color: #14202c; } dialog .pick.big .btn[aria-pressed=true] small { color: rgba(20,32,44,.8); }
+  dialog.tv { width: min(380px, calc(100vw - 16px)); padding: 10px; border-radius: 26px; background: linear-gradient(#262b38, #1b1f29); box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.09); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  dialog.tv[open] { animation: come .26s ease-out; } @keyframes come { from { transform: translateY(36px); opacity: 0; } }
+  @media (max-width: 700px) { dialog.tv { margin: auto auto calc(8px + env(safe-area-inset-bottom, 0px)); } }
+  .tv .key { display: grid; place-items: center; padding: 0; border: 0; border-radius: 18px; min-height: 52px; background: rgba(255,255,255,.085); color: #eef2f8; touch-action: manipulation; transition: background .15s, transform .1s, opacity .25s; --mdc-icon-size: 24px; }
+  @media (hover: hover) { .tv .key:hover { background: rgba(255,255,255,.15); } } .tv .key:active { transform: scale(.94); background: rgba(255,255,255,.24); }
+  .tv .key span { font-size: 11px; font-weight: 600; } .tv .key:has(span) { align-content: center; gap: 2px; }
+  .tv .screen { position: relative; overflow: hidden; border-radius: 17px; aspect-ratio: 16 / 9; background: radial-gradient(90% 90% at 50% 20%, #1c2433, #070a10); }
+  .tv .screen > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .tv .screen > i { position: absolute; left: 0; bottom: 0; height: 4px; background: #e5a00d; }
+  .tv .now { position: absolute; inset: 0; display: flex; align-items: center; gap: 14px; padding: 14px 16px; } .tv .now > div { min-width: 0; } .tv .now .poster { height: 100%; max-width: 44%; object-fit: contain; border-radius: 8px; }
+  .tv .now b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 18px; font-weight: 600; line-height: 1.2; } .tv .now small { display: block; margin-top: 4px; font-size: 13px; color: rgba(255,255,255,.72); }
+  .tv .now.over { inset: auto 0 0 0; padding: 26px 14px 9px; background: linear-gradient(transparent, rgba(0,0,0,.72)); } .tv .now.over b { font-size: 13.5px; } .tv .now.bare { padding: 0 14px 9px; background: none; } .tv.off .now { justify-content: center; } .tv.off .now b { color: rgba(255,255,255,.6); font-weight: 500; }
+  .tv .x { position: absolute; right: 7px; top: 7px; width: 42px; height: 42px; min-height: 0; border-radius: 50%; background: rgba(10,13,20,.6); --mdc-icon-size: 20px; }
+  .tv .keys { display: flex; gap: 7px; margin-top: 9px; } .tv .keys .key { flex: 1 1 0; min-width: 0; min-height: 56px; }
+  .tv .power { background: rgba(255,82,71,.2); color: #ff9088; } .tv.off .power { background: rgba(86,205,120,.24); color: #8ce8a6; flex-grow: 2.2; }
+  .tv .app ha-icon { color: var(--c); } .tv .app.here { background: color-mix(in srgb, var(--c) 34%, transparent); box-shadow: inset 0 0 0 1.5px var(--c); }
+  .tv .field { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: stretch; margin-top: 12px; } .tv .col { display: grid; gap: 8px; }
+  .tv .pad { position: relative; width: clamp(186px, 54vw, 212px); aspect-ratio: 1; border-radius: 50%; background: radial-gradient(closest-side, transparent 40%, rgba(0,0,0,.35) 41%, transparent 43%), radial-gradient(#3d4558, #2c3240); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 8px 22px rgba(0,0,0,.35); touch-action: none; cursor: pointer; outline: none; }
+  .tv .pad:focus-visible { box-shadow: 0 0 0 2px #9cd0ff; } .tv .pad > * { position: absolute; pointer-events: none; transition: color .15s, transform .15s, background .15s; } .tv .pad ha-icon { --mdc-icon-size: 34px; color: rgba(255,255,255,.72); }
+  .tv .pad ha-icon:nth-child(1) { left: calc(50% - 17px); top: 9px; } .tv .pad ha-icon:nth-child(2) { right: 9px; top: calc(50% - 17px); } .tv .pad ha-icon:nth-child(3) { left: calc(50% - 17px); bottom: 9px; } .tv .pad ha-icon:nth-child(4) { left: 9px; top: calc(50% - 17px); }
+  .tv .pad b { inset: 30%; display: grid; place-items: center; border-radius: 50%; font-size: 17px; font-weight: 600; background: linear-gradient(#566079, #434b5f); }
+  .tv .pad[data-on="UP"] ha-icon:nth-child(1), .tv .pad[data-on="RIGHT"] ha-icon:nth-child(2), .tv .pad[data-on="DOWN"] ha-icon:nth-child(3), .tv .pad[data-on="LEFT"] ha-icon:nth-child(4) { color: #ffd9ae; transform: scale(1.3); } .tv .pad[data-on="CENTER"] b { background: #ffd9ae; color: #2a2118; }
+  .tv.off :is(.field, .app) { opacity: .5; }
+  .tv .extras { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7px; margin-top: 12px; } .tv .extras:empty { display: none; } .tv .extras .key { position: relative; overflow: hidden; align-content: start; padding: 8px 5px 7px; gap: 3px; min-height: 76px; --mdc-icon-size: 22px; }
+  .tv .extras span { line-height: 1.2; } .tv .extras small { font-size: 10.5px; line-height: 1.2; color: rgba(255,255,255,.66); } .tv .extras .on { background: rgba(156,208,255,.2); box-shadow: inset 0 0 0 1.5px rgba(156,208,255,.75); } .tv .extras .on ha-icon { color: #9cd0ff; }
+  .tv .extras .runs { background: rgba(255,179,71,.2); box-shadow: inset 0 0 0 1.5px #ffb347; } .tv .extras .runs small { color: #ffd9ae; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tv .holds::after { content: ""; position: absolute; inset: 0; background: rgba(255,255,255,.16); transform: scaleX(0); transform-origin: left; } .tv .holds:active::after { transform: none; transition: transform .5s linear .08s; }
+  .tv .choose { position: absolute; inset: auto 8px 8px; z-index: 2; display: grid; gap: 8px; padding: 14px 12px 12px; border-radius: 20px; background: #2b3242; box-shadow: 0 -14px 44px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.14); animation: come .2s ease-out; } .tv .choose p { margin: 0; text-align: center; font-size: 15px; font-weight: 600; }
+  .tv .choose div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; } .tv .choose .key b { font-size: 21px; line-height: 1; } .tv .choose .key[data-min] { align-content: center; gap: 3px; min-height: 60px; } .tv .choose .stop { background: rgba(255,82,71,.24); color: #ffa39c; } .tv .choose > .key span { font-size: 14px; } .tv .choose .no { min-height: 46px; background: none; }
+  .tv .said { position: absolute; left: 10px; top: 10px; max-width: calc(100% - 78px); padding: 9px 13px; border-radius: 14px; background: rgba(12,15,22,.9); font-size: 13.5px; font-weight: 600; opacity: 0; transform: translateY(-8px); transition: opacity .25s, transform .25s; pointer-events: none; } .tv .said.show { opacity: 1; transform: none; }
+  .tv .screen > .sign { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sign .run { animation: sign-run 3.8s linear infinite; } @keyframes sign-run { to { stroke-dashoffset: -100; } }
+  .sign .streak { animation: sign-streak 2.3s linear infinite; } @keyframes sign-streak { from { transform: translateX(-150px); } to { transform: translateX(150px); } }
+  .sign .sweep { animation: sign-sweep 5.5s ease-in-out infinite; } @keyframes sign-sweep { 0%, 30% { transform: translateX(-130px); } 75%, 100% { transform: translateX(130px); } }
+  .sign .beat { transform-box: fill-box; transform-origin: center; animation: sign-beat 2.6s ease-in-out infinite; } @keyframes sign-beat { 50% { transform: scale(1.075); } }
+  .sign .glow { animation: sign-glow 3.2s ease-in-out infinite; } @keyframes sign-glow { 0%, 100% { opacity: 1; } 45% { opacity: .42; } }
+  .sign .bars rect { transform-box: fill-box; transform-origin: bottom; animation: sign-bars .85s ease-in-out infinite alternate; } @keyframes sign-bars { from { transform: scaleY(.25); } }
+  @media (max-height: 640px) { .tv .screen { aspect-ratio: 21 / 9; } }
+
+  @media (prefers-reduced-motion: reduce) { dialog.tv, .tv .choose, .sign * { animation: none !important; } .sign .streak, .sign .sweep { visibility: hidden; } .aura *, .scan, .spray, .rings i, .airflow i, .grip ha-icon, .into::after, .tank ha-icon, svg.hello { animation: none !important; } .world, .world > * { transition: none; } }
 `;
 
 // ------------------------------------------------------------------ the card
@@ -618,7 +1206,7 @@ class IsoRoomCard extends HTMLElement {
   setConfig(config) {
     if (!config || !config.path) throw new Error("iso-room-card: 'path' is required, e.g. /local/iso/office");
     this._config = { sun: "sun.sun", asset_version: ISO_VERSION, image_ext: "webp", ...config };
-    for (const k of ["lights", "power", "overlays", "info", "chips", "covers", "links", "doors", "switches", "variants", "clocks", "screens", "signs", "visors", "sparkles", "pulses", "sprays", "house"]) this._config[k] = list(config[k]);
+    for (const k of ["lights", "power", "overlays", "info", "chips", "covers", "links", "doors", "switches", "variants", "clocks", "screens", "signs", "visors", "sparkles", "pulses", "sprays", "flows", "acts", "house"]) this._config[k] = list(config[k]);
     const c = this._config, last = (v, by) => String(v).split(by).pop();
     // what goes without saying: a light's layer and name, the spot of a doorway
     c.lights = c.lights.map((l) => (typeof l === "string" ? { entity: l } : l)).map((l) => {
@@ -627,8 +1215,9 @@ class IsoRoomCard extends HTMLElement {
     });
     c.doors = c.doors.map((d) => ({ region: `door_${last(d.path, "/")}`, ...d }));
     const at = c.house.flatMap((h) => [h.entity, h.grid, h.when?.entity, h.zones, Object.values(h.busy || {}), list(h.bins).map((b) => b.entity), list(h.groups).map((g) => g.lights)]).flat(2);
-    this._ids = [...new Set([c.sun, ...at, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
-      ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.doors, c.clocks, c.screens, c.signs, c.sprays].flat().map((x) => x.entity), ...[...c.info, ...c.variants, ...c.doors, ...c.house].map((x) => x.battery)].flat().filter(Boolean))];
+    this._ids = [...new Set([c.sun, ...at, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...c.acts.flatMap((a) => [a.day, a.today]), ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
+      ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.doors, c.clocks, c.screens, c.signs, c.sprays].flat().map((x) => x.entity), ...c.flows.flatMap((f) => [f.sun, f.grid]), ...c.screens.flatMap((x) => [x.picture, x.plex]),
+      ...c.info.flatMap((x) => [x.full?.entity, x.remote?.screen, x.remote?.plex, x.remote?.send, ...list(x.remote?.volume), x.wash?.turn, ...list(x.remote?.extras).map((e) => e.entity)]), ...[...c.info, ...c.variants, ...c.doors, ...c.house].map((x) => x.battery)].flat().filter(Boolean))];
     this._stop();
     this._built = this._ready = false;
   }
@@ -668,6 +1257,9 @@ class IsoRoomCard extends HTMLElement {
   _stop() {
     cards.delete(this);
     cancelAnimationFrame(this._raf);
+    cancelAnimationFrame(this._rolling); this._rolling = 0;
+    this._page?.close();
+    clearTimeout(this._beat);
     for (const t of this._timers || []) clearInterval(t);
     this._timers = [];
     if (shared) for (const s of Object.values(this._sides || {})) shared.free(Object.values(s.layers));
@@ -681,17 +1273,21 @@ class IsoRoomCard extends HTMLElement {
     this._sides = {};
     this._wish = {};
     this._lit = {};
+    this._play = {};    // small surprises: {name: {since, until, end}}
+    this._turns = {};   // variants that take turns with the normal picture: {name: {on, at}}
+    this._films = [];
     this._timers = [];
     this._zoom = { z: 1, x: 0, y: 0 };
     this._fit = null;
     const c = this._config, root = this.shadowRoot || this.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${STYLE}</style><ha-card><div class="page">
-      <div class="view col"><div class="house"></div><div class="stage"><div class="world"><canvas></canvas><svg class="fx"></svg><svg class="hot"></svg><div class="ui"></div></div>
+      <div class="view col"><div class="house"></div><div class="stage"><div class="world"><canvas></canvas><div class="live"></div><svg class="fx"></svg><svg class="hot"></svg><div class="ui"></div></div>
         <div class="loading">Loading…</div><button class="btn fit"><ha-icon icon="mdi:fit-to-page-outline"></ha-icon>Whole room</button><div class="hud"><div class="toast"></div></div></div></div>
       <div class="side"><h2></h2><div class="bar"></div><button class="more" type="button" title="All controls" aria-label="All controls"></button><div class="panel"></div></div></div><dialog tabindex="-1" autofocus></dialog></ha-card>`;
     const q = (s) => root.querySelector(s);
-    this._stage = q(".stage"); this._world = q(".world"); this._canvas = q("canvas"); this._fx = q("svg.fx"); this._hot = q("svg.hot"); this._ui = q(".ui");
-    this._bar = q(".bar"); this._panel = q(".panel"); this._toastEl = q(".toast"); this._dialog = q("dialog"); this._card = q("ha-card"); this._view = q(".view"); this._house = q(".house");
+    this._stage = q(".stage"); this._world = q(".world"); this._canvas = q("canvas"); this._fx = q("svg.fx"); this._hot = q("svg.hot"); this._ui = q(".ui"); this._moves = q(".live");
+    this._bar = q(".bar"); this._panel = q(".panel"); this._toastEl = q(".toast"); this._dialog = q("dialog"); this._dialog.addEventListener("click", (e) => { if (e.detail && performance.now() - this._opened < 300) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);      // a finger sends its click after the tap: that one isn't meant for the window that has just opened under it
+    this._card = q("ha-card"); this._view = q(".view"); this._house = q(".house");
     if (c.max_width != null) this._stage.style.setProperty("--iso-max-width", `${c.max_width}px`);
     this._bindStage();
     this._canvas.addEventListener("contextrestored", () => this._changed());   // the browser had to drop the picture (graphics driver restarted, app long in the background): draw it again
@@ -701,6 +1297,9 @@ class IsoRoomCard extends HTMLElement {
     this._sizes?.disconnect();
     this._sizes = new ResizeObserver(() => requestAnimationFrame(() => this._layout()));
     for (const el of [this._view, this._stage, this._house]) this._sizes.observe(el);
+    this._sees?.disconnect();
+    this._sees = new IntersectionObserver((e) => { this._away = !e[e.length - 1].isIntersecting; this._roll(); });   // nothing moves for nobody
+    this._sees.observe(this._stage);
     if (this.isConnected) cards.add(this);
     const key = c.title || c.path, ask = this._asked();
     if (ask != null) memory.set(`side ${key}`, ask);
@@ -780,7 +1379,8 @@ class IsoRoomCard extends HTMLElement {
     const [W, H] = this._scene.size;
     this._dressed = this._fit.w;
     for (const svg of [this._fx, this._hot]) { svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.replaceChildren(); }
-    this._ui.replaceChildren();
+    this._ui.replaceChildren(); this._moves.replaceChildren();
+    this._films = []; this._water = null;
     this._world.querySelector("svg.hello")?.remove();
     this._buildSpots();
     this._buildFx();
@@ -813,6 +1413,7 @@ class IsoRoomCard extends HTMLElement {
     this._fit = { phone, area, box, w, h };
     this._world.style.width = phone ? `${w}px` : ""; this._world.style.height = phone ? `${h}px` : "";
     if (again && this._ready && Math.abs(w / this._dressed - 1) > 0.12) { this._dress(); this._changed(); }   // another size: buttons held off to the side keep their distance on the screen
+    if (was && Math.abs(was.w - w) > 2) this._page?.close();
     if (was && this._own && was.phone === phone) this._setZoom(this._zoom.z, (this._zoom.x * w) / was.w, (this._zoom.y * w) / was.w); else this._frame();
   }
 
@@ -859,8 +1460,9 @@ class IsoRoomCard extends HTMLElement {
 
   // Look at the room from the opposite corner: load that picture first, then fade across
   async _turn() {
-    if (this._turning) return;
+    if (this._turning || !this._config.turn_path) return;
     this._turning = true;
+    this._page?.close();
     const side = this._sideNow ? 0 : 1;
     this._turnEl?.classList.add("busy");
     try {
@@ -880,7 +1482,7 @@ class IsoRoomCard extends HTMLElement {
   }
 
   // Live things: the ones in the options plus the ones that come with the picture (scene.fx)
-  _extras(kind) { const x = [...this._config[kind], ...list(this._scene.fx?.[kind])]; return kind === "variants" ? x.sort((a, b) => !!a.entity - !!b.entity) : x; }
+  _extras(kind) { const x = [...list(this._config[kind]), ...list(this._scene.fx?.[kind])]; return kind === "variants" ? x.sort((a, b) => !!a.entity - !!b.entity) : x; }
 
   // Glows: what the page says about one goes before what the picture says
   _pulses() {
@@ -896,17 +1498,24 @@ class IsoRoomCard extends HTMLElement {
   _buildSpots() {
     const c = this._config, sc = this._scene, pend = sc.pendants || {}, more = (id) => () => this._more(id);
     this._bulbs = []; this._eyes = []; this._marks = []; this._areas = []; this._grips = [];
-    const small = [];
+    const small = [], made = {};
     const air = c.climate && (c.climate.anchor || c.climate.entity), vent = air && sc.anchors?.[air], lamps = c.lights.map((l) => pend[l.anchor || l.entity] || sc.anchors?.[l.anchor || l.entity]).filter(Boolean);
     const region = (key, name, tap, hold, twice) => {
       const poly = list(key).map((k) => sc.regions?.[k]).find(Boolean);
       if (!poly) return null;   // not visible from this side: it is still in the list
       const el = svgEl("polygon", { points: poly.map((p) => p.join(",")).join(" ") }, this._hot), xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+      if (Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < sc.size[0] * 0.002) return el.remove(), null;      // on a wall that is seen edge-on
       const mid = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
-      svgEl("title", {}, el).textContent = name;
-      div("tag", this._ui, esc(name)).style.cssText = this._pct(mid);
-      this._areas.push({ act: this._hook(el, name, tap, hold, twice)._act, poly, broad: breadth(poly) });
-      return { el, mid, poly, top: poly.reduce((a, p) => (p[1] < a[1] ? p : a)) };
+      const own = list(key).find((k) => sc.regions[k]), tag = div("tag", this._ui, esc(name));
+      const all = [poly, ...list(sc.parts?.[own])].map((p, i) => {
+        const e = i ? svgEl("polygon", { points: p.map((q) => q.join(",")).join(" ") }, this._hot) : el, title = svgEl("title", {}, e), act = this._hook(e, name, tap, hold, twice)._act;
+        title.textContent = name;
+        this._areas.push({ act, el: e, poly: p, broad: breadth(p) });
+        return { e, title, act };
+      }), act = all[0].act;
+      tag.style.cssText = this._pct(mid);
+      const hide = (v) => { tag.style.display = v ? "none" : ""; for (const a of all) { a.act.off = v; a.e.style.display = v ? "none" : ""; } };
+      return made[own] = { el, mid, poly, hide, tag, key: own, top: poly.reduce((a, p) => (p[1] < a[1] ? p : a)), call: (n) => { if (act.name !== n) for (const a of all) a.act.name = a.title.textContent = tag.textContent = n; } };
     };
     // a spot in a tap area that no light button covers
     const free = ({ mid, poly }) => {
@@ -926,16 +1535,28 @@ class IsoRoomCard extends HTMLElement {
       if (!r) continue;
       const el = svgEl("polygon", { points: r.poly.map((p) => p.join(",")).join(" "), class: "room" }, this._hot);
       svgEl("title", {}, el).textContent = lk.name || lk.room;
-      this._areas.push({ act: this._hook(el, lk.name || lk.room, () => this._go(lk.path, lk.side))._act, poly: r.poly, broad: breadth(r.poly) });
+      this._areas.push({ act: this._hook(el, lk.name || lk.room, () => this._go(lk.path, lk.side))._act, el, poly: r.poly, broad: breadth(r.poly) });
       if (lk.name) div(`tag ${c.room_labels === false ? "" : "keep"}`, this._ui, esc(lk.name)).style.cssText = this._pct(r.label);
     }
     const empty = (r, id) => this._mark("nobat", '<ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon>', free(r), (el) => el.classList.toggle("on", this._charge(id) <= 5));
+    const ways = [];
     for (const d of c.doors) {
-      const r = region(d.region, d.name, () => this._go(d.path, d.side), d.entity && more(d.entity), d.entity && more(d.entity));
+      const r = region(d.region, d.name, () => this._through(d), d.entity && more(d.entity), d.entity && more(d.entity));
+      if (r) ways.push(r);
+      if (r && d.at) {      // the way out also gets a button on the empty ground outside
+        const at = d.at.map((v, i) => v * sc.size[i]), el = div("bulb way", this._ui, `<ha-icon icon="${esc(d.icon || "mdi:tree")}"></ha-icon>`);
+        el.style.cssText = r.tag.style.cssText = this._pct(at); r.tag.classList.add("under"); el.title = d.name;
+        this._hook(el, d.name, () => this._through(d)); this._eyes.push({ el, at });
+      }
       if (r && d.battery) empty(r, d.entity);
+      if (!r || !list(sc.portals).includes(r.key)) continue;
+      r.el.classList.add("portal");      // an opening without a door: an arrow in it, along the floor and away from the middle of the picture
+      const away = r.mid.map((v, i) => v - sc.size[i] / 2), arrow = div("into", this._ui, '<ha-icon icon="mdi:arrow-right-thin"></ha-icon>');
+      arrow.style.cssText = `${this._pct(r.mid)}--turn:${away[0] < 0 ? (away[1] < 0 ? 210 : 150) : away[1] < 0 ? -30 : 30}deg`;
     }
     if (c.turn_path) region("turn", this._turnName(), () => this._turn());
     for (const cv of [...list(c.cover), ...c.covers]) {
+      if (cv.plate) region(cv.plate, `${cv.name || "Blind"} switch`, () => this._askCover(cv), (p) => this._askCover(cv, p));
       const name = cv.name || "Blind", s = this._placeable(cv.entity) && this._shutter(cv.layer_prefix), r = region(cv.region || cv.entity, name, more(cv.entity), s ? null : (p) => this._askCover(cv, p));
       if (!s) continue;
       const el = div("grip", this._ui, '<ha-icon icon="mdi:unfold-more-horizontal"></ha-icon><b></b>'), grip = { el, s, off: aside(s), id: cv.entity, prefix: cv.layer_prefix };
@@ -957,14 +1578,39 @@ class IsoRoomCard extends HTMLElement {
       if (r && it.kind === "media") this._mark("rings", "<i></i><i></i><i></i>", r.mid, (el) => el.classList.toggle("on", this._st(it.entity)?.state === "playing"));
       if (r && it.kind === "status") this._mark("dot", "", [r.top[0], r.top[1] - 12], (el) => { const s = this._st(it.entity)?.state; el.style.color = GONE.includes(s) ? "#999" : [...ACTIVE, "connected", "online", "ok"].includes(s) ? "#4cd964" : "#ff453a"; });
       if (r && (it.button ?? it.entity?.startsWith("camera."))) small.push({ it, r, tap, hold });
+      if (r && it.wash?.turn) {
+        const e = this._mark("whose", '<span class="face"><ha-icon icon="mdi:hanger"></ha-icon><img alt=""></span><b></b>', [r.mid[0], r.top[1]], (el) => {
+          const t = this._washes(it) ? null : this._turnOf(it.wash.turn), img = el.querySelector("img");
+          el.classList.toggle("on", !!t);
+          if (!t || el._who === (el._who = JSON.stringify(t))) return;
+          img.style.display = t.pic ? "" : "none"; if (t.pic) img.src = t.pic;
+          el.querySelector("b").textContent = t.name ? `${t.name}, hang it out!` : "Hang it out!"; el.title = "Hung out? Tap here";
+        });
+        e.querySelector("img").onerror = (ev) => { ev.target.style.display = "none"; };
+        this._hook(e, "Hung out? Tap the face", () => this._hungOut(it)); e._act.first = true;
+      }
       if (r && it.battery) empty(r, it.entity);
+      if (r && it.full) this._mark("tank", '<ha-icon icon="mdi:water-alert"></ha-icon>Tank full', [r.mid[0], r.top[1] - 6], (el) => el.classList.toggle("on", this._full(it)));
     }
     for (const p of c.pulses) if (p.region) region(p.region, p.name || "Glow", () => this._glow(p, true));
+    for (const a of this._acts()) {
+      if (a.button && made[a.region]) { small.push({ it: a, r: made[a.region], tap: () => this._perform(a.name) }); continue; }      // something else already happens where it is tapped
+      const r = region(a.region, a.say?.[0] || a.title || a.name, () => this._perform(a.name));
+      if (a.button && r) small.push({ it: a, r, tap: () => this._perform(a.name) });
+      if (r && a.say?.[1]) this._marks.push(() => r.call(a.say[this._acting(a.name) ? 1 : 0]));
+      const r2 = a.shut && region(a.shut, a.say?.[1] || a.title || a.name, () => this._perform(a.name));      // a curtain drawn across a door is in front of it
+      if (r2) this._marks.push(() => { const on = !!this._acting(a.name); r2.hide(!on); for (const w of [r, ...ways.filter((w) => w.key === a.blocks)]) w?.hide(on); });
+    }
+    if (c.climate?.region) region(c.climate.region, c.climate.name || "Heater", () => this._askClimate(), (p) => this._askClimate(p));
     const walls = c.switches.length || !c.lights.length ? c.switches : Object.keys(sc.regions || {}).filter((k) => k.startsWith("switch")).map((k) => ({ region: k }));   // light switches on the wall: this room's lights
     for (const s of walls) {
       const ids = () => (s.lights ? list(s.lights) : this._roomLights()), r = region(s.region, s.name || "Light switch", () => this._switch(ids(), s.name));
       if (r && this._elsewhere(ids())) this._mark("dot lamp", "", [r.top[0], r.top[1] - 12], (el) => el.classList.toggle("on", this._anyOn(ids())));
     }
+
+    // Of two things that lie over each other the smaller one comes on top: a mouse couldn't reach the speaker on the desk otherwise
+    const size = ({ poly: p }) => Math.abs(p.reduce((a, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return a + x * v - u * y; }, 0));
+    for (const a of [...this._areas].sort((a, b) => size(b) - size(a))) this._hot.appendChild(a.el);
 
     // Light buttons above the lamps, a dashed line down to each fitting
     for (const l of c.lights) {
@@ -985,9 +1631,9 @@ class IsoRoomCard extends HTMLElement {
     if (vent) {
       const at = pend[air] || vent;
       if (pend[air]) svgEl("line", { class: "tether", x1: at[0], y1: at[1], x2: vent[0], y2: vent[1] }, this._fx);
-      this._mark("airflow", "<i></i><i></i><i></i>", vent, (el) => { const f = this._airflow(); el.classList.toggle("on", !!f); el.style.setProperty("--flow", f || ""); });
+      this._mark(`airflow${c.climate.region ? " rise" : ""}`, "<i></i><i></i><i></i>", vent, (el) => { const f = this._airflow(); el.classList.toggle("on", !!f); el.style.setProperty("--flow", f || ""); });
       const el = this._mark("spot", "–", at, (e) => { e.textContent = this._climateText(); });
-      this._hook(el, c.climate.name || "Air conditioning", more(c.climate.entity));
+      this._hook(el, c.climate.name || "Air conditioning", c.climate.region ? () => this._askClimate() : more(c.climate.entity));
     }
 
     // The way to a place that is not in this picture (the garden, from a floor): a button on the empty ground where it lies
@@ -1002,20 +1648,24 @@ class IsoRoomCard extends HTMLElement {
     }
 
     // What is too small to hit (a camera on the wall) gets a button of its own, held off to the side where it covers least, a dashed line back to the thing
-    const k = this._fit.w / sc.size[0], far = 42;
+    const k = this._fit.w / sc.size[0], dots = (a) => a.dots ||= dotted(a.poly);
     for (const { it, r, tap, hold } of small) {
       const at = r.mid, near = [...this._bulbs, ...this._eyes].map((b) => b.at.map((v, i) => v + (b.off?.[i] || 0) / k));
       const cost = (d) => {
         const q = at.map((v, i) => v + d[i] / k), px = (p) => Math.hypot(p[0] - q[0], p[1] - q[1]) * k;
         return (q.some((v, i) => v * k < 18 || (sc.size[i] - v) * k < 18) ? 999 : 0) + near.reduce((n, p) => n + 9 * Math.max(0, 34 - px(p)) + 0.3 * Math.max(0, 62 - px(p)), 0) + (vent ? 9 * Math.max(0, 48 - px(pend[air] || vent)) : 0)
-          + this._areas.reduce((n, a) => n + (a.act === r.el._act ? 0 : (Math.max(0, 14 - apart(q, a.poly) * k) * 4) / (a.broad * k + 4)), 0);
+          + this._areas.reduce((n, a) => n + (a.act === r.el._act ? 0 : (Math.max(0, 14 - apart(q, a.poly) * k) * 4) / (a.broad * k + 4) + 40 * Math.max(0, dots(a).filter((p) => px(p) < 23).length / dots(a).length - 0.25)), 0);      // and how much of it the button would take away
       };
-      const off = Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6 - Math.PI / 2).map((a) => [far * Math.cos(a), far * Math.sin(a)]).reduce((a, d) => (cost(d) < cost(a) - 0.01 ? d : a));
-      const el = this._mark("bulb look", `<ha-icon icon="${esc(it.icon || "mdi:cctv")}"></ha-icon>`, at, (e) => e.classList.toggle("gone", GONE.includes(this._st(it.entity)?.state)));
+      let far = 42;
+      const off = it.at ? it.at.map((v, i) => (v * sc.size[i] - at[i]) * k) : Array.from({ length: 12 }, (_, i) => (i * Math.PI) / 6 - Math.PI / 2).map((a) => [far * Math.cos(a), far * Math.sin(a)]).reduce((a, d) => (cost(d) < cost(a) - 0.01 ? d : a));
+      if (it.at) far = Math.hypot(...off);
+      const el = this._mark("bulb look", `<ha-icon icon="${esc(it.icon || "mdi:cctv")}"></ha-icon>`, at, (e) => { e.classList.toggle("gone", !!it.entity && GONE.includes(this._st(it.entity)?.state)); e.classList.toggle("due", !!it.day && this._st(it.day)?.state === "on"); });
       for (const [n, v] of [["dx", `${off[0].toFixed(1)}px`], ["dy", `${off[1].toFixed(1)}px`], ["far", `${far}px`], ["turn", `${Math.atan2(-off[1], -off[0]).toFixed(3)}rad`]]) el.style.setProperty(`--${n}`, v);
       div("fixture", this._ui).style.cssText = this._pct(at);
-      el.title = it.name || it.entity;
-      this._hook(el, it.name || it.entity, tap, hold);
+      const name = it.title || it.name || it.entity;
+      el.title = name;
+      if (it.title) div("tag under", this._ui, esc(name)).style.cssText = this._pct(at.map((v, i) => v + off[i] / k));
+      this._hook(el, name, tap, hold);
       this._eyes.push({ el, at, off });
     }
   }
@@ -1105,13 +1755,15 @@ class IsoRoomCard extends HTMLElement {
       }
     }
     const rest = [];
-    if (c.climate) rest.push([{ icon: "mdi:thermometer", name: c.climate.name || "Air conditioning", tap: () => this._more(c.climate.entity) }, (t) => this._fill(t, !!this._airflow(), 0, null, this._climateText())]);
+    if (c.climate) rest.push([{ icon: "mdi:thermometer", name: c.climate.name || "Air conditioning", tap: () => (c.climate.region ? this._askClimate() : this._more(c.climate.entity)) }, (t) => this._fill(t, !!this._airflow(), 0, null, this._climateText())]);
     for (const it of c.info) if (it.list !== false) rest.push(this._infoTile(it));
     for (const p of c.power) if (p.entity) rest.push([{ icon: p.icon || "mdi:power", name: p.name || p.entity, tap: () => this._more(p.entity), hold: () => this._askSwitch(p) },
       (t) => { const s = this._st(p.state_entity || p.entity)?.state; this._fill(t, ACTIVE.includes(s), 0, null, GONE.includes(s) ? "offline" : ACTIVE.includes(s) ? "On" : "Off"); }]);
     for (const ch of c.chips) rest.push([{ icon: ch.icon || "mdi:information-outline", name: ch.name || ch.entity, tap: () => this._more(ch.entity) }, (t) => this._fill(t, false, 0, null, this._reading(ch))]);
     for (const p of c.pulses) if (p.name) rest.push([{ icon: p.icon || "mdi:creation", name: p.name, tap: () => { this._stage.scrollIntoView({ block: this._fit?.phone ? "start" : "nearest", behavior: "smooth" }); this._glow(p, true); } },
       (t) => { const on = !!this._glowing(p); this._fill(t, on, 0, [255, 212, 116], list(p.words)[on ? 1 : 0] || ""); }]);
+    for (const a of c.acts) if (a.icon) rest.push([{ icon: a.icon, name: a.title || a.name, tap: () => { this._stage.scrollIntoView({ block: this._fit?.phone ? "start" : "nearest", behavior: "smooth" }); this._perform(a.name); } },
+      (t) => { const on = !!this._acting(a.name), say = this._acts().find((x) => x.name === a.name)?.say || []; this._fill(t, on, 0, [255, 212, 150], a.day && this._st(a.day)?.state === "on" ? "Feeding day today" : (on && say[1]) || say[0] || ""); }]);
     if (rest.length) {
       const g = section("Also here");
       for (const [o, update] of rest) { const t = this._tile(g, o); this._tiles.push(() => update(t)); }
@@ -1120,7 +1772,8 @@ class IsoRoomCard extends HTMLElement {
     if (rooms.length && c.room_list !== false) {
       const g = section(c.links.length > 2 ? "Rooms" : "Next door", "rooms");
       for (const r of rooms) {
-        const t = this._tile(g, { icon: r.icon || (c.links.length > 2 ? "mdi:door" : "mdi:door-open"), name: r.name || r.room, tap: () => this._go(r.path, r.side) });
+        const t = this._tile(g, { icon: r.icon || (c.links.length > 2 ? "mdi:door" : "mdi:door-open"), name: r.name || r.room, tap: () => this._through(r) });
+        if (r.region) this._tiles.push(() => { const a = this._barred(r); this._fill(t, false, 0, WARM, a ? a.barred || "Closed" : ""); });
         if (r.entity) this._tiles.push(() => { const on = list(r.entity).some((id) => this._st(id)?.state === "on"); this._fill(t, on, 0, WARM, on ? "Light on" : ""); });
       }
     }
@@ -1158,6 +1811,7 @@ class IsoRoomCard extends HTMLElement {
         if (it.path) return this._go(it.path, it.side);
         if (it.kind === "lights") return this._askLights(it);
         if (it.kind === "bins") return this._toast(this._chip(it).say);
+        if (it.choose) return this._choose(it);
         if (it.tap === "run") { this._call("script", "turn_on", it.entity); return this._toast(it.said || it.name); }
         if (it.tap !== "toggle") return more();
         const on = list(it.entity).some((id) => this._st(id)?.state === "on");
@@ -1217,6 +1871,7 @@ class IsoRoomCard extends HTMLElement {
       const on = list(it.entity).filter((id) => this._st(id)?.state === "playing"), name = (id) => it.names?.[id] || this._st(id).attributes.friendly_name;
       return on.length ? { icon: "mdi:music", short: on.length > 1 ? `${on.length} rooms` : name(on[0]), long: on.length > 1 ? `Playing in ${on.length} rooms` : [name(on[0]), this._st(on[0]).attributes.media_title].filter(Boolean).join(": "), on: true, color: "#8fd3ff" } : null;
     }
+    if (it.kind === "turn") { const t = this._turnOf(it.entity); return t && { icon: "mdi:hanger", short: t.name || "Washing", long: t.name ? `${t.name}: hang out the washing` : "The washing wants to be hung out", on: true, lit: true, color: "#ffd27a" }; }
     if (GONE.includes(v) && !w) return null;
     const [hours, mins] = String((it.left && a[it.left]) || "0:0").split(":").map(Number), left = hours + mins > 0 && [hours && `${hours} h`, mins && `${mins} min`].filter(Boolean).join(" "), word = left || (Array.isArray(it.words) ? it.words[on ? 1 : 0] : it.words?.[v]);
     return { icon: it.icon || "mdi:information-outline", short: it.short ?? word ?? (w ? it.name : ""), long: word ? `${it.name}: ${left ? `${left} left` : word.toLowerCase()}` : it.name, on: on || list(it.lights_up).includes(v), lit: on && it.tap === "toggle", warn: it.warn };
@@ -1224,6 +1879,9 @@ class IsoRoomCard extends HTMLElement {
 
   // What a tap and holding do for an entry of `info`
   _does(it) {
+    if (it.remote) return [() => this._remote(it), (p) => this._askSwitch(it, p)];
+    if (it.choose) return [() => this._choose(it), () => this._more(it.entity)];
+    if (it.wash) return [() => this._washer(it), () => this._more(it.entity)];
     const more = () => this._more(it.entity), flip = () => { const ids = list(it.entity), on = ids.some((id) => this._st(id)?.state === "on"); for (const id of ids) this._wishFor(id, { state: on ? "off" : "on" }); this._call("homeassistant", on ? "turn_off" : "turn_on", it.entity); };
     if (it.path) return [() => this._go(it.path), it.entity ? more : null];
     return it.tap === "toggle" ? [flip, more] : [more, it.hold === "toggle" ? (p) => this._askSwitch(it, p) : null];
@@ -1232,21 +1890,33 @@ class IsoRoomCard extends HTMLElement {
   _infoTile(it) {
     const media = it.entity?.startsWith("media_player."), icon = it.icon || (media ? (it.region === "tv" ? "mdi:television" : "mdi:speaker") : it.path ? "mdi:thermostat" : "mdi:information-outline");
     return [{ icon, name: it.name || it.entity, tap: this._does(it)[0], hold: this._does(it)[1] }, (t) => {
-      const s = this._st(it.entity), a = s?.attributes || {}, on = ACTIVE.includes(s?.state);
+      const s = this._st(it.entity), a = s?.attributes || {}, show = it.remote && this._watching(this._tvOf(it)), on = it.remote ? !!show : ACTIVE.includes(s?.state);
       let text = GONE.includes(s?.state) ? "offline" : media ? (["playing", "paused"].includes(s.state) ? [a.media_title, a.media_artist].filter(Boolean).join(" · ") || a.app_name || "Playing" : on ? a.app_name || "On" : "Off") : this._words(s);
+      if (it.remote) text = show ? [show.title || show.app || "On", show.title && show.sub].filter(Boolean).join(" · ") : GONE.includes(s?.state) ? "offline" : "Off";
       if (it.kind === "days") text = this._day(s);
       if (it.path && !media) text = a.current_temperature != null ? `${a.current_temperature}°` : text;
       if (it.words && !GONE.includes(s?.state)) text = it.words[on ? 1 : 0];
+      if (it.wash) text = this._washing(it);
+      const full = this._full(it);
+      if (full) text = "Tank full";
+      if (it.full) { t.classList.toggle("flat", full); t.querySelector("ha-icon").setAttribute("icon", full ? "mdi:water-alert" : icon); }
       const left = this._charge(it.entity), flat = left <= 5;
       if (flat) text = "Battery empty"; else if (left <= 30) text += " · battery low";     // one sensor went from 30 to 5 % within a week
       if (it.battery) { t.classList.toggle("flat", flat); t.querySelector("ha-icon").setAttribute("icon", flat ? "mdi:battery-alert-variant-outline" : icon); }
       this._fill(t, it.kind === "days" ? text === "Today" || text === "Tomorrow" : on && !flat, 0, null, text);
       if (!media) return;
-      const play = ["playing", "paused"].includes(s?.state);
-      t._play = t._play || this._mini(t, "mdi:pause", "Play or pause", () => this._call("media_player", "media_play_pause", it.entity));
-      t._play.style.display = play ? "" : "none";
-      t._play.firstChild.setAttribute("icon", s?.state === "playing" ? "mdi:pause" : "mdi:play");
+      const who = show?.player || it.entity, now = this._st(who)?.state;
+      t._who = who;
+      t._play = t._play || this._mini(t, "mdi:pause", "Play or pause", () => this._call("media_player", "media_play_pause", t._who));
+      t._play.style.display = ["playing", "paused"].includes(now) ? "" : "none";
+      t._play.firstChild.setAttribute("icon", now === "playing" ? "mdi:pause" : "mdi:play");
     }];
+  }
+
+  // A dehumidifier that is on and yet uses next to nothing has stopped because its tank is full. Just switched on it needs a moment to start
+  _full(it) {
+    const f = it.full, s = f && this._st(it.entity), w = parseFloat(this._st(f?.entity)?.state);
+    return !!f && s?.state === "on" && w < (f.below ?? 10) && Date.now() - new Date(s.last_changed || 0) > (f.after ?? 60) * 1000;
   }
 
   // How full the battery of a sensor is, in percent (100 when nobody says)
@@ -1393,6 +2063,7 @@ class IsoRoomCard extends HTMLElement {
 
   _buildFx() {
     this._live = []; this._ticks = []; this._twinkles = [];
+    this._buildFilms();
     for (const k of this._extras("clocks")) {
       const g = this._plane(k.plane);
       if (!g) continue;
@@ -1413,28 +2084,37 @@ class IsoRoomCard extends HTMLElement {
         const t = svgEl("text", { "text-anchor": "middle", y: h * 0.22, "font-size": h * 0.62, "font-weight": 600, fill: "#eaf4ff", "font-family": "Roboto, sans-serif" }, g);
         this._marks.push(() => { const a = this._st(sc.entity)?.attributes || {}; t.textContent = a.current_temperature != null ? `${Math.round(a.current_temperature)}°` : ""; });
       } else {
-        const pic = svgEl("image", { x: -w / 2, y: -h / 2, width: w, height: h, preserveAspectRatio: "xMidYMid slice", opacity: 0 }, g), words = svgEl("g", { "text-anchor": "middle", fill: "#eef3fb", "font-family": "Roboto, sans-serif" }, g);
-        const bar = svgEl("rect", { x: -w / 2, y: h * 0.47, width: 0, height: h * 0.03, fill: "#e53935" }, g), a = () => this._st(sc.entity)?.attributes || {}, runs = () => ["playing", "paused"].includes(this._st(sc.entity)?.state);
+        const back = svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "#0c1119", opacity: 0 }, g), sign = svgEl("svg", { class: "sign", x: -w / 2, y: -h / 2, width: w, height: h, viewBox: "-80 -45 160 90", preserveAspectRatio: "xMidYMid slice" }, g);
+        const pic = svgEl("image", { opacity: 0 }, g), words = svgEl("g", { fill: "#eef3fb", "font-family": "Roboto, sans-serif" }, g), bar = svgEl("rect", { x: -w / 2, y: h * 0.47, width: 0, height: h * 0.03, fill: "#e5a00d" }, g);
         let was;
         this._marks.push(() => {
-          const url = runs() && a().entity_picture, text = runs() && !url ? [a().media_title || a().app_name, a().media_series_title || a().media_artist].filter(Boolean) : [];
-          pic.setAttribute("opacity", url ? 0.92 : 0);
-          if (url && pic.getAttribute("href") !== url) pic.setAttribute("href", url);
-          if (was === (was = text.join("|"))) return;
-          words.innerHTML = "";                       // no artwork: the title, in at most two lines, with the series or artist under it
-          if (!text.length) return;
-          const size = h * 0.15, fit = Math.floor((w * 0.9) / (size * 0.52)), lines = [];
-          for (const word of String(text[0]).split(/\s+/)) lines.length && `${lines[lines.length - 1]} ${word}`.length <= fit ? (lines[lines.length - 1] += ` ${word}`) : lines.push(word);
-          if (lines.length > 2) { lines.length = 2; lines[1] = `${lines[1].slice(0, fit - 1)}…`; }
-          svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, fill: "#101827", opacity: 0.86 }, words);
-          lines.forEach((l, i) => { svgEl("text", { y: size * (0.35 + (i - (lines.length - 1) / 2) * 1.15) - (text[1] ? size * 0.5 : 0), "font-size": size, "font-weight": 600 }, words).textContent = l; });
-          if (text[1]) svgEl("text", { y: size * (0.35 + lines.length * 0.62 + 0.35), "font-size": size * 0.72, opacity: 0.75 }, words).textContent = String(text[1]).slice(0, Math.floor(fit * 1.35));
+          const on = this._watching(sc), poster = on?.poster;
+          if (was === (was = JSON.stringify(on && [on.url, poster, on.title, on.sub, on.sign, on.sign && [on.plays, on.rests]]))) return;
+          back.setAttribute("opacity", poster ? 0.93 : 0);
+          pic.setAttribute("opacity", on?.url || poster ? 0.94 : 0);
+          words.replaceChildren();
+          sign.innerHTML = on?.sign ? signOf(on.sign, { ...on, title: [on.title, on.sub].filter(Boolean).join(" · ") }) : "";
+          if (!on || on.sign) return;
+          pic.setAttribute("href", on.url || poster);
+          const at = poster ? { x: -w * 0.46, y: -h * 0.42, width: w * 0.36, height: h * 0.78, preserveAspectRatio: "xMinYMid meet" } : { x: -w / 2, y: -h / 2, width: w, height: h, preserveAspectRatio: "xMidYMid slice" };
+          for (const [k, v] of Object.entries(at)) pic.setAttribute(k, v);
+          if (on.url) return;
+          // the title beside the poster, in at most three lines, with the episode under it
+          const size = h * 0.125, fit = Math.floor((w * 0.53) / (size * 0.53)), lines = [], x = -w * 0.065, most = 3;
+          for (const word of String(on.title || "").split(/\s+/)) lines.length && `${lines[lines.length - 1]} ${word}`.length <= fit ? (lines[lines.length - 1] += ` ${word}`) : lines.push(word);
+          if (lines.length > most) { lines.length = most; lines[most - 1] = `${lines[most - 1].slice(0, fit - 1)}…`; }
+          lines.forEach((l, i) => { svgEl("text", { x, y: size * (0.35 + (i - (lines.length - 1) / 2) * 1.15) - (on.sub ? size * 0.5 : 0), "font-size": size, "font-weight": 600 }, words).textContent = l; });
+          const most2 = Math.floor(fit * 1.42), sub = String(on.sub || "");
+          (sub.length > most2 ? sub.split(" · ").slice(0, 2) : [sub]).forEach((l, i) => { if (l) svgEl("text", { x, y: size * (0.7 + lines.length * 0.62 + i * 0.86), "font-size": size * 0.72, opacity: 0.75 }, words).textContent = l.length > most2 ? `${l.slice(0, most2 - 1)}…` : l; });
         });
-        this._ticks.push(() => {                       // how far the film or song is
-          const { media_position: at, media_duration: all, media_position_updated_at: t } = a(), now = (at || 0) + (this._st(sc.entity)?.state === "playing" && t ? (Date.now() - new Date(t)) / 1000 : 0);
-          bar.setAttribute("width", runs() && all > 0 ? (w * clamp(now / all, 0, 1)).toFixed(1) : 0);
-        });
+        this._ticks.push(() => { const f = this._progress(sc); bar.setAttribute("width", f == null ? 0 : (w * f).toFixed(1)); if (!this._away) this._look(sc); });
       }
+    }
+    for (const it of this._config.info) {
+      const g = it.wash && this._plane(`${it.region}_panel`);
+      if (!g) continue;
+      const t = svgEl("text", { "text-anchor": "middle", y: 1.7, "font-size": 5.2, "font-weight": 700, fill: "#7df0c0", "font-family": "Roboto, sans-serif" }, g);
+      this._marks.push(() => { const a = this._st(it.entity)?.attributes || {}; t.textContent = this._washes(it) ? String(a.remain_time || "").split(":").slice(0, 2).join(":") : ""; });
     }
     for (const sg of this._extras("signs")) {
       const g = this._plane(sg.plane);
@@ -1466,6 +2146,7 @@ class IsoRoomCard extends HTMLElement {
     for (const s of list(this._scene.fx?.sprays)) {   // sprinklers: a fan of water per nozzle while they run (its two flat spots give the directions on the ground), all round or from one angle to another
       const who = this._config.sprays.find((x) => x.name === s.name)?.entity, pl = who ? list(s.planes).map((n) => this._scene.planes?.[n]).filter(Boolean) : [];
       if (pl.length < 2) continue;
+      if (s.fan && !still.matches) { this._rotors(s, pl, who); continue; }
       const g = svgEl("g", {}, this._fx), id = "wet" + Math.random().toString(36).slice(2, 8), R = Math.max(...s.r) * 1.1, [from, to] = (s.fan || [0, 360]).map((d) => (d * Math.PI) / 180), rim = (a) => `${(R * Math.cos(a)).toFixed(2)} ${(R * Math.sin(a)).toFixed(2)}`;
       g.innerHTML = `<defs><radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="${R}"><stop offset=".05" stop-color="#e4f3ff" stop-opacity=".34"/><stop offset="1" stop-color="#e4f3ff" stop-opacity="0"/></radialGradient></defs>`;
       for (let i = 0; i + 1 < pl.length; i += 2) {
@@ -1493,6 +2174,96 @@ class IsoRoomCard extends HTMLElement {
     }
   }
 
+  static looks = looks;      // for the tests
+
+  _tvOf(it) { const r = it.remote; return { entity: it.entity, picture: r.screen, plex: r.plex, live: r.live, names: r.names }; }
+
+  // What is on the TV, null while it is off. While Plex plays: its poster, title and episode. Else a look at its screen (`live`, or the picture its player has, which is renewed less often). Where an app doesn't let
+  // its screen be copied, and for a moment when another app opens: the sign of that app. id: the app's package, plays / rests: a film runs / stands still, begun: since when
+  _watching({ entity, picture, plex, live, names }) {
+    const tv = this._st(entity), shot = this._st(picture), film = this._st(plex), runs = (s) => ["playing", "paused"].includes(s?.state), since = (s) => +new Date(s?.last_changed || 0), a = tv?.attributes || {}, b = shot?.attributes || {}, f = film?.attributes || {};
+    const known = !GONE.includes(tv?.state);      // the remote hears at once that the TV goes on or off, its picture's player up to ten seconds later
+    if (known && !ACTIVE.includes(tv.state)) return null;      // Plex goes on saying "paused" for hours after the TV went off
+    if (runs(film) && (film.state === "playing" || !known || !a.app_id || a.app_id === "com.plexapp.android")) return { id: "com.plexapp.android", app: "Plex", poster: f.entity_picture, title: f.media_series_title || f.media_title, sub: f.media_series_title ? [f.media_season != null && f.media_episode != null ? `S${f.media_season} E${f.media_episode}` : "", f.media_title].filter(Boolean).join(" · ") : "", player: plex };
+    if (!ACTIVE.includes((known ? tv : shot)?.state) || (["off", "standby"].includes(shot?.state) && since(shot) > since(tv) && !runs(tv))) return null;
+    const id = (known && a.app_id) || b.app_id || a.app_name || b.app_name || "", same = !(known && a.app_id) || !b.app_id || a.app_id === b.app_id, on = same && ACTIVE.includes(shot?.state), sign = appOf(id, names), L = live && looks[live.url];
+    const is = (s) => tv?.state === s || (on && shot.state === s), w = { id, app: sign.name, plays: is("playing"), rests: is("paused"), begun: since(runs(tv) ? tv : shot) };
+    if (L?.url && L.id === id && (w.plays ? L.plays && L.at > w.begun : Date.now() - L.at < 200e3)) return { ...w, url: L.url };
+    if ((!live || L?.fails > 1) && on && b.entity_picture && this._shows(b.entity_picture)) return { ...w, url: b.entity_picture };
+    if (!runs(tv)) return { ...w, sign };
+    return a.entity_picture ? { ...w, url: a.entity_picture, player: entity } : { ...w, sign, title: a.media_title, sub: a.media_series_title || a.media_artist, player: entity };
+  }
+
+  // Called every second while the TV or its remote is in view: looks at the screen when it is time. Every ten seconds while it shows menus, once a minute when nobody touched the page for a while, in the end not at
+  // all; once, eight seconds after a film began, and then it is left in peace
+  _look(tv) {
+    if (!tv.live || document.hidden) return;
+    const w = this._watching(tv), now = Date.now(), rest = now - touched;
+    if (!w || w.poster || !w.id) return;
+    const L = (looks[tv.live.url] ||= { fails: 0, dark: {}, at: 0, since: 0, due: 0, pressed: 0 }), key = `${w.id} ${w.plays ? w.begun : ""}`;
+    if (L.key !== key) {
+      if (L.key && L.app !== w.id) L.since = now;
+      L.due = w.plays ? Math.max(now, w.begun + 8000) : L.key ? now + 1200 : now;
+      L.key = key; L.app = w.id;
+    }
+    if (L.busy || now < L.due || rest > 20 * 60e3 || (rest > 3 * 60e3 && now - L.asked < 60e3) || (w.plays && L.dark[w.id] > now)) return;
+    L.busy = true; L.asked = now; L.due = Infinity;
+    this._peek(tv, L, w, key).catch((e) => { L.fails++; L.why = String(e?.message || e); L.due = Date.now() + Math.min(300e3, 10e3 * 2 ** L.fails); if (L.fails === 2) this._renewed(); }).finally(() => { L.busy = false; if (L.soon) { L.due = Math.min(L.due, L.soon); L.soon = 0; } });
+  }
+
+  // Somebody pressed a button: what it did is worth a look in a moment
+  _lookSoon(tv, ms = 900) { const L = tv.live && looks[tv.live.url]; if (L && !(L.fails > 1)) { L.pressed = Date.now(); L.soon = L.pressed + ms; if (!L.busy) { L.due = Math.min(L.due, Math.max(L.soon, L.asked + 2500)); L.soon = 0; } } }
+
+  async _peek(tv, L, w, key) {
+    const { command, from, to, url } = tv.live, hass = this._hass, read = (method) => hass.fetchWithAuth(url, { method, cache: "no-store" }), adb = (service, data) => hass.callService("androidtv", service, { entity_id: tv.picture, ...data }, undefined, false);
+    // another phone may have looked a moment ago: then its picture will do. While something plays any picture of it will
+    const now = Date.now(), head = await read("HEAD").catch(() => null), when = head?.ok ? head.headers.get("Last-Modified") : null, age = when && when !== L.file ? new Date(head.headers.get("Date")) - new Date(when) : NaN;
+    if (!(age >= 0 && age < Math.min(now - L.pressed, w.plays ? now - w.begun - 5000 : Math.min(8000, now - L.since)))) {
+      await adb("adb_command", { command });
+      await adb("download", { device_path: from, local_path: to });
+    }
+    const file = await read("GET");
+    if (!file.ok) throw new Error(`no picture (${file.status})`);
+    const pic = await firstPicture(await file.blob()), done = Date.now();
+    L.fails = 0; L.file = file.headers.get("Last-Modified");
+    if (L.key !== key) { if (pic.url) URL.revokeObjectURL(pic.url); L.due = Math.min(L.due, done + 300); return; }      // another app by now
+    if (pic.dark) L.dark[w.id] = done + 600e3; else delete L.dark[w.id];
+    const old = L.url;
+    Object.assign(L, { url: pic.url, id: w.id, at: done, plays: w.plays, due: w.plays ? Infinity : done + (pic.dark ? 60e3 : 7500) });
+    if (old) setTimeout(() => URL.revokeObjectURL(old), 4000);
+    this._renewed();
+  }
+
+  _renewed() { for (const c of cards) c._changed(); this._changed(); }
+
+  // What is left of a timer, as 12:34. Empty while it doesn't run
+  _left(id) {
+    const s = this._st(id), sec = s?.state === "active" ? Math.ceil((new Date(s.attributes.finishes_at) - Date.now()) / 1000) : 0;
+    return sec > 0 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : "";
+  }
+
+  // False for a picture that turned out to be black all over. Each is looked at once
+  _shows(url) {
+    if (this._looked?.url !== url) {
+      const look = (this._looked = { url, ok: true }), img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true });
+        c.width = 32; c.height = 18;
+        try { x.drawImage(img, 0, 0, 32, 18); look.ok = !black(x, 32, 18); } catch { /* a picture from elsewhere can't be looked into */ }
+        if (!look.ok) this._changed();
+      };
+      img.onerror = () => { look.ok = false; this._changed(); };
+      img.src = url;
+    }
+    return this._looked.ok;
+  }
+
+  // How far the film or song is, 0 to 1
+  _progress(sc) {
+    const s = this._st(this._watching(sc)?.player), { media_position: at, media_duration: all, media_position_updated_at: t } = s?.attributes || {};
+    return s && all > 0 ? clamp(((at || 0) + (s.state === "playing" && t ? (Date.now() - new Date(t)) / 1000 : 0)) / all, 0, 1) : null;
+  }
+
   _glowing(p) { const g = this._lit[p.layer]; return g?.until > Date.now() ? g : null; }
 
   // Let it glow for a while. asked: somebody tapped it, so turn to the side it can be seen from, and give it the whole stage
@@ -1508,15 +2279,479 @@ class IsoRoomCard extends HTMLElement {
     for (const g of Object.values(this._lit)) if (g.until > Date.now()) this._timers.push(setTimeout(() => this._changed(), g.until - Date.now() + 40));
   }
 
+  // ---------------------------------------------------------------- small surprises: a box that opens, a gate, a bath that fills
+  _acts() { const here = list(this._scene?.fx?.acts); return [...here.map((a) => ({ ...this._config.acts.find((o) => o.name === a.name), ...a })), ...this._config.acts.filter((o) => o.how && !here.some((a) => a.name === o.name))]; }
+
+  // {since, until} while it is on (until 0: until the next tap)
+  _acting(name) {
+    const p = (this._play[name] ||= this._acts().find((a) => a.name === name)?.keep && memory.get(`act ${this._slug()} ${name}`) === "1" ? { since: 0, until: 0 } : null);
+    return p && !p.end && (!p.until || p.until > Date.now()) ? p : null;
+  }
+
+  // A tap: it begins, or ends when there is a way back. Asked for in the list it may first take the other side of the room
+  async _perform(name, secs) {
+    const find = () => this._acts().find((a) => a.name === name && this._scene.regions?.[a.region]);
+    let a = find();
+    if (!a) { await this._turn(); a = find(); }
+    if (!a) return;
+    if (a.how === "wedding") return this._story(a);
+    if (a.how === "paint") return this._easel(a);
+    if (a.how === "feed") return this._feed(a);
+    const now = Date.now(), was = this._acting(name), long = secs ?? a.secs;
+    for (const v of this._extras("variants")) if (v.act === name && v.cycle) { const q = this._turns[v.name]; if (q) { q.on = !q.on; q.at = now; } }
+    this._play[name] = was && a.say?.[1] ? { ...was, end: now } : { since: now, until: long ? now + long * 1000 : 0, end: 0 };
+    if (a.keep) memory.set(`act ${this._slug()} ${name}`, was ? 0 : 1);
+    this._changed();
+    this._roll(true);
+  }
+
+  // The picture on the wall: a page rises out of it, turns towards us and tells how it went on, then it goes back
+  _story(a) {
+    if (this._page) return this._page.close();
+    const pl = this._scene.planes?.[a.region], st = this._stage, box = div("story", st, `<div class="sheet">${BOARD}<canvas></canvas></div>`), sheet = box.firstChild, cv = sheet.lastChild, W = st.clientWidth, H = st.clientHeight, w = Math.min(W * 0.885, H * 0.84 * (PAGE[0] / PAGE[1]), 1060), h = (w * PAGE[1]) / PAGE[0], k = clamp((devicePixelRatio || 1) * w / PAGE[0], 0.4, 1.8);
+    const wall = () => { const z = (this._fit.w * this._zoom.z) / this._scene.size[0], c = [this._zoom.x + pl.c[0] * z, this._zoom.y + pl.c[1] * z], [a0, b0] = pl.u.map((v) => (v * z * 96.8) / w), [c0, d0] = pl.v.map((v) => (-v * z * 64.8) / h); return `matrix(${a0},${b0},${c0},${d0},${c[0] - w / 2},${c[1] - h / 2})`; }, open = `matrix(1,0,0,1,${(W - w) / 2},${(H - h) / 2})`;
+    cv.width = Math.round(PAGE[0] * k); cv.height = Math.round(PAGE[1] * k);
+    sheet.style.cssText = `width:${w}px;height:${h}px;transform:${pl ? wall() : open};`;
+    const back = document.createElement("canvas"), x = cv.getContext("2d"), y = back.getContext("2d"), swarm = new Swarm();
+    back.width = cv.width; back.height = cv.height; y.scale(k, k); place(y); x.scale(k, k);
+    let t = 0, last = performance.now(), run = 0;
+    const page = (this._page = { close: () => { if (page.gone) return; page.gone = true; box.classList.remove("open"); sheet.style.transform = pl && cards.has(this) ? wall() : open; setTimeout(() => { cancelAnimationFrame(run); box.remove(); if (this._page === page) this._page = null; }, 1050); } });
+    const step = (now) => {
+      const dt = clamp((now - last) / 1000, 0, 0.1); last = now;
+      t = still.matches ? 6.4 : t + dt * (page.gone ? 0.3 : 1);      // without movement: the kiss, as a picture
+      tell(x, back, t, dt, swarm);
+      if (t > STORY || (still.matches && now - from > 6000)) page.close();
+      if (box.isConnected) run = requestAnimationFrame(step);
+    }, from = last;
+    page.at = (v) => { t = v; };      // for tests
+    tell(x, back, still.matches ? 6.4 : 0, 0.016, swarm);
+    void sheet.offsetWidth;
+    box.classList.add("open"); sheet.style.transform = open;
+    run = requestAnimationFrame(step);
+    box.addEventListener("click", () => { if (performance.now() - from > 450) page.close(); });      // the click that a finger's tap on the picture sends after it doesn't count
+    for (const n of ["pointerdown", "pointerup", "pointermove"]) box.addEventListener(n, (e) => e.stopPropagation());
+  }
+
+  // Food for the fish: on a phone the picture goes closer to the pond meanwhile, and back again unless somebody has moved it
+  async _feed(a) {
+    const day = a.day && this._st(a.day)?.state === "on", said = day ? a.reminds || "It's feeding day: the real ones are hungry too" : "";
+    await this._water?.ready;
+    const at = !still.matches && this._water?.feed();
+    if (!at) return this._toast(said || "The fish come for their food");
+    const now = Date.now(), { phone, area, w } = this._fit, k = w / this._scene.size[0], was = this._closer?.was || { ...this._zoom };
+    this._play[a.name] = { since: now, until: now + 15000, end: 0 };
+    this._changed(); this._roll(true);
+    this._world.classList.add("feeding");
+    if (this._zoom.z < (phone ? 4 : 2) || this._closer) { const z = phone ? 6 : 2.8; this._setZoom(z, (area[0] + area[2]) / 2 - at[0] * k * z, (area[1] + area[3]) / 2 - at[1] * k * z, true); this._closer = { was, mine: this._zoom }; }
+    this._timers.push(setTimeout(() => {
+      if (this._play[a.name]?.since !== now) return;
+      const c = this._closer; this._closer = null; this._world.classList.remove("feeding");
+      if (c && c.mine === this._zoom && cards.has(this)) this._setZoom(c.was.z, c.was.x, c.was.y, true);
+      if (said && cards.has(this)) this._toast(said, 5000);
+    }, 15000));
+  }
+
+  // The easel: a clean sheet comes off it, gets painted before our eyes, and goes back. This device remembers what hangs there. A tap in between finishes it
+  async _easel(a) {
+    if (this._page) return this._page.done ? this._page.done() : this._page.close();
+    let art;
+    try { art = await artwork(a.art); } catch { return this._toast("Couldn't fetch the paints"); }
+    if (this._page || !cards.has(this)) return;
+    const key = `art ${this._slug()} ${a.name}`, n = (Number(memory.get(key) ?? -1) + 1) % art.pictures.length, pl = this._scene.planes?.[a.region], st = this._stage, W = st.clientWidth, H = st.clientHeight, s = Math.min((W * 0.9) / (SHEET[0] + 14), (H * 0.93) / (SHEET[1] + TRAY + 8)), [w, h] = SHEET.map((v) => v * s), k = clamp(s * (devicePixelRatio || 1), 0.5, 2);
+    const box = div("story", st, '<div class="sheet art"><canvas></canvas><canvas class="tray"></canvas><canvas class="hand"></canvas></div>'), sheet = box.firstChild, [cv, pots, hand] = sheet.children, P = new Painting({ ...art, ...art.pictures[n] }, PAINTING);
+    const wall = () => { const z = (this._fit.w * this._zoom.z) / this._scene.size[0], c = [this._zoom.x + pl.c[0] * z, this._zoom.y + pl.c[1] * z], u = pl.u.map((v) => (v * z * SHEET[0]) / 10 / w), v = pl.v.map((q) => (-q * z * SHEET[1]) / 10 / h); return `matrix(${u},${v},${c[0] - w / 2},${c[1] - h / 2})`; }, open = `matrix(1,0,0,1,${(W - w) / 2},${(H - h - TRAY * s) / 2})`;
+    const pen = (c, x0, y0, cw, ch) => { c.width = Math.round(cw * k); c.height = Math.round(ch * k); c.style.cssText = `left:${x0 * s}px;top:${y0 * s}px;width:${cw * s}px;height:${ch * s}px`; const x = c.getContext("2d"); x.setTransform(k, 0, 0, k, -x0 * k, -y0 * k); return x; };
+    sheet.style.cssText = `width:${w}px;height:${h}px;transform:${pl ? wall() : open};`;
+    const x = pen(cv, 0, 0, ...SHEET), y = pen(pots, -7, SHEET[1], SHEET[0] + 14, TRAY + 8), z = pen(hand, -20, -30, SHEET[0] + 200, SHEET[1] + 330);
+    sheetOfPaper(x); paintTray(y, P);
+    memory.set(key, n);
+    this._busy = a.name; this._roll(true);
+    let t = -0.95, last = performance.now(), run = 0;
+    const from = last, page = (this._page = {
+      done: () => { if (t < PAINTING) t = PAINTING; else page.close(); },
+      close: () => { if (page.gone) return; page.gone = true; P.upto(x, PAINTING + 1); z.clearRect(-20, -30, 999, 1200); box.classList.remove("open"); if (pl && cards.has(this)) sheet.style.transform = wall(); setTimeout(() => { this._busy = null; this._roll(true); }, 850); setTimeout(() => { cancelAnimationFrame(run); box.remove(); if (this._page === page) this._page = null; }, 1050); },
+      at: (v) => { t = v; },      // for tests
+    });
+    const step = (now) => {
+      t = still.matches ? Math.max(t, PAINTING) + clamp((now - last) / 1000, 0, 0.1) : t + clamp((now - last) / 1000, 0, 0.1); last = now;
+      if (!page.gone) {
+        P.upto(x, t);
+        z.clearRect(-20, -30, SHEET[0] + 220, SHEET[1] + 360);
+        const b = t > 0 && P.brush(t); if (b) paintBrush(z, b, P.paints);
+        if (t > PAINTING + 2.2 + (still.matches ? 3 : 0)) page.close();
+      }
+      if (box.isConnected) run = requestAnimationFrame(step);
+    };
+    void sheet.offsetWidth;
+    box.classList.add("open"); sheet.style.transform = open;
+    run = requestAnimationFrame(step);
+    box.addEventListener("click", () => { if (performance.now() - from > 450) page.done(); });
+    for (const e of ["pointerdown", "pointerup", "pointermove"]) box.addEventListener(e, (q) => q.stopPropagation());
+  }
+
+  // What was painted last, on the easel in the room
+  _hung(a, pl, mask) {
+    let pic = null, shown = -1, seen = null;
+    mask?.decode().then((b) => { seen = b; this._roll(true); }).catch(() => {});
+    const key = `art ${this._slug()} ${a.name}`, half = SHEET.map((v) => v / 20), ends = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => this._on(pl, p * half[0], q * half[1])), [l, t, r, b] = [Math.min, Math.max].flatMap((f) => [0, 1].map((i) => f(...ends.map((e) => e[i]))));
+    this._film([l, t, r - l, b - t], (x) => {
+      const n = Number(memory.get(key) ?? -1);
+      if (n < 0 || (mask && !seen)) return false;
+      const blank = this._busy === a.name;
+      if (!blank && shown !== n) { artwork(a.art).then((art) => { shown = n; pic = finished(art, n % art.pictures.length); this._roll(true); }).catch(() => {}); if (!pic) return false; }
+      x.save(); x.transform(pl.u[0] / 10, pl.u[1] / 10, -pl.v[0] / 10, -pl.v[1] / 10, ...this._on(pl, -half[0], half[1]));
+      x.imageSmoothingQuality = "high";
+      if (blank) { x.fillStyle = "#f6f2e9"; x.fillRect(0, 0, ...SHEET); } else x.drawImage(pic, 0, 0, ...SHEET);
+      const g = x.createLinearGradient(0, 0, 0, SHEET[1]); g.addColorStop(0, "rgba(30,34,50,.2)"); g.addColorStop(0.12, "rgba(30,34,50,.06)"); g.addColorStop(1, "rgba(30,34,50,.1)"); x.fillStyle = g; x.fillRect(0, 0, ...SHEET);      // the roll above it throws a little shade
+      x.restore();
+      if (seen) { x.globalCompositeOperation = "destination-in"; x.drawImage(seen, ...(mask.box || [0, 0])); }
+      return false;
+    }, { name: "easel", fps: 20, dim: true });
+  }
+
+  // Since when, and since when no longer: [seconds it has been on, seconds since it ended (or null)]
+  _course(name) {
+    const p = this._play[name], now = Date.now(), end = p && (p.end || (p.until && p.until <= now ? p.until : 0));
+    return p ? [((end || now) - p.since) / 1000, end ? (now - end) / 1000 : null] : [0, 999];
+  }
+
+  // Variants that take turns, or come and go in a rhythm, and surprises that end: look again when the next one is due
+  _schedule() {
+    clearTimeout(this._beat);
+    if (document.hidden) return;
+    const now = Date.now(), due = Object.values(this._play).filter((p) => p && !p.end && p.until > now).map((p) => p.until - now);
+    for (const v of this._extras("variants")) {
+      if (!this._layers[`v_${v.name}_base_day`]) continue;
+      const q = v.cycle && !still.matches && this._turns[v.name], p = v.beat && this._acting(v.act);
+      if (q) due.push(q.at + v.cycle[q.on ? 1 : 0] * 1000 - now);
+      if (p) { const [on, off] = v.beat, at = ((now - p.since) / 1000) % (on + off); due.push(((at < on ? on : on + off) - at) * 1000); }
+    }
+    if (due.length) this._beat = setTimeout(() => this._changed(), Math.max(30, Math.min(...due) + 12));
+  }
+
+  // ---------------------------------------------------------------- what moves all the time
+  // A small canvas over a part of the picture [x, y, w, h]. draw(pen, t, dt, px) counts in the picture's own pixels (px: how many of them are one on the screen); false: nothing to see until it is woken. dim: gets dark with the room
+  _film([x, y, w, h], draw, { name, fps = 60, dim = false } = {}) {
+    const [W, H] = this._scene.size, cv = document.createElement("canvas"), f = { name, cv, x, y, w, h, draw, fps, on: true, last: 0 };
+    cv.style.cssText = `left:${(x / W) * 100}%;top:${(y / H) * 100}%;width:${(w / W) * 100}%;height:${(h / H) * 100}%;`;
+    this._moves.appendChild(cv);
+    if (dim) this._live.push(cv);
+    this._films.push(f);
+    return f;
+  }
+
+  _roll(wake) {
+    if (wake) for (const f of this._films) f.on = true;
+    if (this._rolling || this._away || !this._films.length || !cards.has(this)) return;
+    const step = (now) => {
+      this._rolling = 0;
+      if (!cards.has(this) || this._away || !this._ready) return;
+      const near = this._fit.w * this._zoom.z, px = this._scene.size[0] / near, k = clamp((devicePixelRatio || 1) / px, 0.2, 1.5);
+      for (const f of this._films) {
+        if (!f.on || now - f.last < 1000 / f.fps - 3) continue;
+        if (!f.k || Math.abs(k / f.k - 1) > 0.2) { f.k = k; f.cv.width = Math.ceil(f.w * k); f.cv.height = Math.ceil(f.h * k); }
+        const pen = f.cv.getContext("2d");
+        pen.setTransform(1, 0, 0, 1, 0, 0);
+        pen.clearRect(0, 0, f.cv.width, f.cv.height);
+        pen.setTransform(f.k, 0, 0, f.k, -f.x * f.k, -f.y * f.k);
+        pen.globalAlpha = 1; pen.globalCompositeOperation = "source-over";
+        f.on = f.draw(pen, now / 1000, clamp((now - f.last) / 1000, 0.001, 0.1), px) !== false;
+        f.last = now;
+      }
+      if (!still.matches && this._films.some((f) => f.on)) this._rolling = requestAnimationFrame(step);
+    };
+    this._rolling = requestAnimationFrame(step);
+  }
+
+  // from centimetres on a flat spot to the picture
+  _on(pl, u, v) { return [pl.c[0] + u * pl.u[0] + v * pl.v[0], pl.c[1] + u * pl.u[1] + v * pl.v[1]]; }
+
+  _buildFilms() {
+    const P = this._scene.planes || {}, fx = this._scene.fx || {}, calm = still.matches;
+    for (const k of list(fx.koi)) if (P[k.plane] && this._layers[k.layer]) this._pond(k, P[k.plane], this._layers[k.layer]);
+    for (const b of list(fx.baths)) if (P[b.low] && P[b.full] && P[b.rim]) this._bath(b, P[b.low], P[b.full], P[b.rim]);
+    for (const f of list(fx.flows)) this._power(f, this._config.flows.find((o) => o.name === f.name));
+    for (const a of this._acts()) if (a.how === "paint" && P[a.region]) this._hung(a, P[a.region], this._layers[a.mask]);
+    for (const it of this._config.info) if (it.wash && P[it.region]) this._tumble(it, P[it.region]);
+    if (calm) return;
+    for (const a of this._acts()) if (a.how === "cheer") this._cheer(a);
+    for (const s of list(fx.sparks)) if (P[s.plane]) this._wand(s, P[s.plane], P[s.tip] || P[s.plane]);
+    for (const j of list(fx.twinkle)) if (P[j.plane]) this._jewels(j, P[j.plane]);
+    for (const a of this._acts()) if (a.how === "charm" && P[a.region]) this._charm(a, P[a.region]);
+    for (const d of list(fx.dehumidifiers)) if (P[d.plane]) this._dryer(P[d.plane], this._config.info.find((it) => it.full));
+  }
+
+  // Koi that swim up and down their pond, also under what lies across it: only where the water can be seen (`mask`)
+  _pond(k, pl, mask) {
+    const L = k.line, first = L[0][0], last = L[L.length - 1][0], way = (u) => { const i = clamp(L.findIndex((p) => p[0] >= u), 1, L.length - 1), [a, b] = [L[i - 1], L[i]], t = span(u, a[0], b[0]); return [lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; };
+    const fish = KOI.map((f, i) => { const u = lerp(first, last, (i + 0.5) / KOI.length), dir = i % 2 ? 1 : -1; return { ...f, u, v: way(u)[0], a: dir > 0 ? 0 : Math.PI, dir, lat: rnd(-0.8, 0.8), next: 0, beat: rnd(0, 6), bend: 0, pace: f.tiny ? rnd(30, 38) : rnd(17, 27) * (f.l > 60 ? 0.8 : 1), deep: f.tiny ? 0.1 : [0, 0.35, 0.15, 0.6, 0.45, 0.25, 0.8][i % 7] }; }), lead = fish.find((f) => f.tiny);
+    for (const f of fish) if (f.tiny && f !== lead) { f.u = lead.u + rnd(-26, 26); f.dir = lead.dir; f.a = lead.a; }
+    let seen = null, rings = [], food = [];
+    const box = mask.box || [0, 0, ...this._scene.size], ready = mask.decode().then((b) => { seen = b; this._roll(true); }).catch(() => {});
+    // Three handfuls of food where the most water can be seen. Gives back where that is in the picture
+    this._water = { ready, food: () => food, fish, feed: () => {
+      if (!seen) return null;
+      const c = document.createElement("canvas"), y = ((c.width = Math.ceil(box[2])), (c.height = Math.ceil(box[3])), c.getContext("2d", { willReadFrequently: true })); y.drawImage(seen, 0, 0, box[2], box[3]);
+      const data = y.getImageData(0, 0, c.width, c.height), wet = (u, v) => { const [a, b] = this._on(pl, u, v), i = Math.round(a - box[0]), j = Math.round(b - box[1]); return i >= 0 && j >= 0 && i < c.width && j < c.height && data.data[(j * c.width + i) * 4 + 3] > 200; };
+      const spot = (u0) => { const u = clamp(u0 + rnd(-58, 58), first + 20, last - 20), [m, h] = way(u); return [u, m + rnd(-0.75, 0.75) * h]; }, now = performance.now() / 1000;
+      const best = Array.from({ length: 15 }, (_, i) => lerp(first + 80, last - 80, i / 14)).map((u) => [u, Array.from({ length: 60 }, () => spot(u)).filter((p) => wet(...p)).length]).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+      food = food.filter((p) => !p.gone);
+      for (let n = 0; n < 33; n++) for (let m = 0; m < 40; m++) { const [u, v] = spot(best); if (wet(u, v)) { food.push({ u, v, t: now + 0.9 + Math.floor(n / 11) * 4.2 + rnd(0, 1.1), crumb: n % 11 > 7 }); break; } }
+      return this._on(pl, best, way(best)[0]);
+    } };
+    this._film(box, (x, t, dt, px) => {
+      if (!seen) return false;
+      food = food.filter((p) => !p.gone && t - p.t < 16);
+      const ripe = food.filter((p) => t > p.t), big = clamp(1.35 - this._fit.w / 4000, 1, 1.25);      // a little larger than life on a phone
+      x.save();
+      x.transform(...pl.u, ...pl.v, ...pl.c);
+      for (const f of [...fish].sort((a, b) => b.deep - a.deep)) {
+        if (t > f.next) { f.next = t + rnd(3, 8); f.lat = rnd(-0.85, 0.85); f.hurry = Math.random() < 0.25 ? 1.8 : rnd(0.7, 1.15); if (Math.random() < 0.12) f.dir *= -1; }
+        if (f.tiny && f !== lead) { f.dir = Math.abs(lead.u - f.u) > 22 ? Math.sign(lead.u - f.u) : lead.dir; f.hurry = Math.abs(lead.u - f.u) > 22 ? 1.5 : 1; }
+        const bite = (food.length && ripe.filter((p) => !f.tiny || p.crumb).reduce((a, p) => { const d = Math.hypot(p.u - f.u, p.v - f.v) + (fish.some((o) => o !== f && o.bite === p) ? 60 : 0); return !a || d < a.d ? { p, d } : a; }, null)?.p) || null;
+        f.bite = bite;
+        const reach = f.l * 0.55;
+        if (f.u > last - reach) f.dir = -1; else if (f.u < first + reach) f.dir = 1;
+        const to = f.u + f.dir * 62, [mid, half] = way(clamp(to, first, last)), room = Math.max(4, half - f.l * 0.16);
+        let goal = mid + f.lat * room;
+        for (const o of fish) if (o !== f && !o.tiny === !f.tiny && !f.tiny && Math.abs(o.u - f.u) < 48 && Math.abs(o.v - f.v) < 24) goal += (f.v > o.v ? 1 : -1) * 16;      // out of each other's way
+        const want = bite ? Math.atan2(bite.v - f.v, bite.u - f.u) : Math.atan2(clamp(goal, mid - room, mid + room) - f.v, clamp(to, first + 10, last - 10) - f.u), turn = Math.atan2(Math.sin(want - f.a), Math.cos(want - f.a)), near = bite ? Math.hypot(bite.u - f.u, bite.v - f.v) : 0, rate = bite ? clamp(turn * 5, -4, 4) : clamp(turn * 1.5, -1.5, 1.5), speed = bite ? clamp(near * 1.6, 22, f.tiny ? 120 : 105) * (Math.abs(turn) > 1 ? 0.3 : 1) : f.pace * (f.hurry || 1) * (Math.abs(turn) > 1 ? 0.75 : 1);
+        f.a += rate * dt; f.bend = lerp(f.bend, -rate * 0.55, Math.min(1, dt * 3));
+        f.u += Math.cos(f.a) * speed * dt; f.v += Math.sin(f.a) * speed * dt;
+        f.beat += dt * (2.4 + speed * (bite ? 0.1 : 0.16) + Math.abs(rate) * 1.5);
+        if (bite && near < Math.max(6, f.l * 0.5)) { bite.gone = true; rings.push({ u: bite.u, v: bite.v, t }); }
+        x.save();
+        x.translate(f.u + (f.tiny ? 3 : 7), f.v - (f.tiny ? 4 : 9)); x.rotate(f.a); x.scale(big, big);
+        x.globalAlpha = 0.2; x.fillStyle = "#04120f"; koi(x, f, f.beat, f.bend, true);      // its shadow on the bottom
+        x.restore(); x.save();
+        x.translate(f.u, f.v); x.rotate(f.a); x.scale(big, big);
+        x.globalAlpha = lerp(0.95, 0.66, f.deep); koi(x, f, f.beat, f.bend);
+        x.restore();
+        if (f.deep < 0.3 && !f.tiny && Math.random() < dt * 0.05) rings.push({ u: f.u + Math.cos(f.a) * f.l * 0.4, v: f.v + Math.sin(f.a) * f.l * 0.4, t });
+      }
+      x.globalCompositeOperation = "source-atop"; x.fillStyle = "rgba(38,84,72,.2)"; x.fillRect(first - 200, -400, last - first + 400, 800);      // seen through green water
+      x.globalCompositeOperation = "source-over";
+      rings = rings.filter((r) => t - r.t < 2.6);
+      for (const r of rings) for (const o of [0, 0.35]) { const g = (t - r.t - o) / 2.2; if (g > 0 && g < 1) { x.globalAlpha = 0.5 * (1 - g); x.strokeStyle = "#e9f6f4"; x.lineWidth = 1.6; x.beginPath(); x.arc(r.u, r.v, 5 + g * (r.small ? 13 : 34), 0, TAU); x.stroke(); } }      // one of them has been up for air
+      x.restore();
+      for (const p of food) {      // pellets that come down, land and float
+        const s = t - p.t, [a, b] = this._on(pl, p.u, p.v), up = s < 0 ? 90 * (1 - (1 + s / 0.5) ** 2) : 0, r = (p.crumb ? 1.7 : 2.7) * Math.max(1, px * 0.62);
+        if (s < -0.5) continue;
+        if (!p.wet && s >= 0) { p.wet = true; rings.push({ u: p.u, v: p.v, t, small: true }); }
+        x.globalAlpha = clamp((16 - s) / 2, 0, 1); x.fillStyle = "#5a3313"; x.beginPath(); x.arc(a, b - up + 0.7, r, 0, TAU); x.fill(); x.fillStyle = "#d08a45"; x.beginPath(); x.arc(a - r * 0.15, b - up - r * 0.2, r * 0.75, 0, TAU); x.fill();
+      }
+      x.globalAlpha = 1; x.globalCompositeOperation = "destination-in";
+      x.drawImage(seen, ...(mask.box || [0, 0]));
+    }, { name: "koi", fps: 30, dim: true });
+  }
+
+  // A spa bath: the water rises to the jets, they bubble, and it runs out again. Now and then it does so by itself
+  _bath(b, low, full, rim) {
+    const ring = ([a, h, n], pl) => Array.from({ length: 56 }, (_, i) => { const g = (i / 56) * TAU, c = Math.cos(g), s = Math.sin(g); return this._on(pl, a * Math.sign(c) * Math.abs(c) ** (2 / n), h * Math.sign(s) * Math.abs(s) ** (2 / n)); });
+    const edge = ring(b.rings[2], rim), xs = edge.map((p) => p[0]), ys = edge.map((p) => p[1]), x0 = Math.min(...xs) - 30, y0 = Math.min(...ys) - 40, bubbles = [], path = (x, pts) => { x.beginPath(); for (const p of pts) x.lineTo(...p); x.closePath(); }, unit = Math.hypot(...low.u);
+    const level = () => { const [on, off] = this._course("bath"); return smooth(on / 9) * (off == null ? 1 : 1 - smooth(off / 8)); };
+    this._film([x0, y0, Math.max(...xs) + 30 - x0, Math.max(...ys) + 90 - y0], (x, t, dt, px) => {
+      const lv = level(), [, off] = this._course("bath");
+      if (lv < 0.004) { bubbles.length = 0; if (off != null) return false; }
+      const pl = { c: [0, 1].map((i) => lerp(low.c[i], full.c[i], lv)), u: low.u, v: low.v }, at = (u, v) => this._on(pl, u, v), shape = b.rings[0].map((v, i) => lerp(v, b.rings[1][i], lv ** 0.7)), skin = ring(shape, pl), hot = lv > 0.82 && off == null;
+      x.save();
+      path(x, edge); x.clip();
+      path(x, skin);
+      const g = x.createRadialGradient(...pl.c, 4, ...pl.c, shape[0] * unit * 1.1);
+      g.addColorStop(0, "rgba(176,226,236,.8)"); g.addColorStop(0.75, "rgba(120,196,214,.84)"); g.addColorStop(1, "rgba(96,176,198,.9)");
+      x.globalAlpha = Math.min(1, lv * 9); x.fillStyle = g; x.fill();
+      x.save(); x.clip();
+      x.lineWidth = Math.max(1.1 * px, 1.6); x.lineCap = "round";
+      for (let i = 0; i < 7; i++) {      // light that plays on the surface
+        const v = shape[1] * (-0.8 + (1.6 * i) / 6), m = t * (hot ? 2.1 : 0.8) + i * 1.9;
+        x.strokeStyle = `rgba(255,255,255,${(0.2 + 0.14 * Math.sin(m * 0.7)).toFixed(3)})`; x.beginPath();
+        for (let j = 0; j <= 12; j++) x.lineTo(...at(shape[0] * (-0.92 + (1.84 * j) / 12), v + 2.6 * Math.sin(j * 1.25 + m) + 1.6 * Math.sin(j * 0.6 - m * 1.4)));
+        x.stroke();
+      }
+      if (hot) for (const [u, v] of b.jets) {
+        shine(x, "255,255,255", ...at(u * 0.93, v * 0.86), 15 * unit * (0.85 + 0.15 * Math.sin(t * 9 + u)), 0.75);
+        if (bubbles.length < 170 && Math.random() < dt * 34) { const s = rnd(14, 30); bubbles.push({ u: u + rnd(-3, 3), v: v * 0.94 + rnd(-2, 2), du: -Math.sign(u) * s * (u ? 0.45 : 0) + rnd(-7, 7), dv: -Math.sign(v) * s + rnd(-6, 6), r: rnd(1.1, 3), t: 0, life: rnd(0.8, 1.9) }); }
+      }
+      for (let i = bubbles.length - 1; i >= 0; i--) {
+        const q = bubbles[i]; q.t += dt;
+        if (q.t > q.life) { bubbles.splice(i, 1); continue; }
+        q.u += q.du * dt; q.v += q.dv * dt; q.du *= 1 - dt * 0.9; q.dv *= 1 - dt * 0.9;
+        const f = q.t / q.life, r = Math.max(q.r * unit * (0.5 + 0.8 * f), 0.8 * px);
+        x.globalAlpha = 0.85 * (1 - f) + 0.1; x.fillStyle = "#fff"; x.beginPath(); x.arc(...at(q.u, q.v), r, 0, TAU); x.fill();
+      }
+      x.restore();
+      x.globalAlpha = 0.75 * Math.min(1, lv * 9); x.strokeStyle = "rgba(255,255,255,.8)"; x.lineWidth = Math.max(0.9 * px, 1.3); path(x, skin); x.stroke();
+      if (off != null && lv > 0.03 && lv < 0.9) { x.globalAlpha = 0.55; x.lineWidth = Math.max(px, 1.5); for (let i = 0; i < 3; i++) { x.beginPath(); for (let j = 0; j <= 14; j++) { const a = t * 5 + i * 2.1 + j * 0.24, r = 3 + j * 0.8; x.lineTo(...at(r * Math.cos(a), r * Math.sin(a))); } x.stroke(); } }      // it turns as it runs out
+      x.restore();
+      if (off == null && lv < 0.985) {      // in through the spout, a bit past the edge
+        const [su, sv] = b.spout, from = this._on(rim, su, sv * 0.97), to = at(su, sv * 0.62), over = this._on(rim, su, sv * 0.74), w = 2.6 * unit;
+        x.globalAlpha = 0.9; x.lineCap = "round";
+        for (const [k, c] of [[1.6, "rgba(150,212,232,.7)"], [0.9, "rgba(236,250,255,.95)"]]) { x.strokeStyle = c; x.lineWidth = Math.max(w * k, px * k); x.beginPath(); x.moveTo(...from); x.quadraticCurveTo(over[0], over[1] - 3 * unit, to[0] + Math.sin(t * 19) * unit * 0.5, to[1]); x.stroke(); }
+        shine(x, "255,255,255", ...to, 8 * unit * (0.9 + 0.2 * Math.sin(t * 23)), 0.95);
+      }
+    }, { name: "bath", dim: true }).on = level() > 0 || !!this._acting("bath");
+  }
+
+  // Where the power comes from and goes to. gold: from the roof; green: enough of it, the rest goes to the street; amber: some comes from there
+  _power(f, own) {
+    const P = this._scene.planes || {}, spot = (n) => P[n]?.c, sun = list(f.sun).map(spot).filter(Boolean), grid = list(f.grid).map(spot).filter(Boolean), at = P[f.plane || f.glow || f.region];
+    if (!own || !at || sun.length < 2 || grid.length < 2) return;
+    const all = [...sun, ...grid, at.c], x0 = Math.min(...all.map((p) => p[0])) - 60, y0 = Math.min(...all.map((p) => p[1])) - 60, box = [x0, y0, Math.max(...all.map((p) => p[0])) + 60 - x0, Math.max(...all.map((p) => p[1])) + 60 - y0];
+    const way = (pts) => { const far = [0]; pts.slice(1).forEach((p, i) => far.push(far[i] + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]))); return { pts, long: far[far.length - 1], at: (d) => { const i = clamp(far.findIndex((v) => v >= d), 1, pts.length - 1), t = span(d, far[i - 1], far[i]); return [0, 1].map((j) => lerp(pts[i - 1][j], pts[i][j], t)); } }; };
+    const down = way(sun), out = way(grid), read = (id) => { const v = parseFloat(this._st(id)?.state); return isNaN(v) || Math.abs(v) < 30 ? 0 : v; };
+    let gone = 0, sent = 0;
+    const film = this._film(box, (x, t, dt, px) => {
+      const made = Math.max(0, read(own.sun)), net = read(own.grid), color = net < 0 ? "255,170,60" : "104,226,120", r = Math.max(1.7 * px, 3), gap = Math.max(11 * px, 26);
+      if (!made && !net) return false;
+      const run = (w, rgb, shift) => {
+        x.lineJoin = x.lineCap = "round"; x.strokeStyle = `rgba(${rgb},.3)`; x.lineWidth = r * 1.1; x.beginPath(); for (const p of w.pts) x.lineTo(...p); x.stroke();
+        for (let d = shift % gap; d < w.long; d += gap) { if (d < 0) continue; const p = w.at(d); shine(x, rgb, ...p, r * 3.4, 0.7); x.fillStyle = `rgba(255,255,255,.95)`; x.beginPath(); x.arc(...p, r * 0.72, 0, TAU); x.fill(); }
+      };
+      const pace = (v) => gap * (0.7 + Math.min(2.2, Math.abs(v) / 1800));
+      gone += dt * pace(made); sent = (sent + dt * pace(net) * (net < 0 ? -1 : 1) + gap * 1000) % gap;
+      if (made) run(down, "255,206,74", gone);
+      if (net) run(out, color, sent);
+      const [w, h] = [Math.hypot(...at.u) * 42, Math.hypot(...at.v) * 60], beat = 0.72 + 0.28 * Math.sin(t * 2.1);
+      shine(x, color, ...at.c, Math.max(w, h, 15 * px) * 1.25, 0.8 * beat);
+      x.save(); x.transform(at.u[0], at.u[1], -at.v[0], -at.v[1], ...at.c); x.globalAlpha = 0.34 * beat; x.fillStyle = `rgb(${color})`; x.beginPath(); x.roundRect(-(f.w || 40) / 2, -(f.h || 50) / 2, f.w || 40, f.h || 50, 4); x.fill(); x.restore();
+    }, { name: "power", fps: 40 });
+    this._marks.push(() => { if (!film.on && (read(own.sun) || read(own.grid))) { film.on = true; this._roll(); } });
+  }
+
+  // Lawn sprinklers that turn to and fro, one jet each: what left the nozzle a moment ago flies on in the direction it had then, so the jet trails behind
+  _rotors(s, pl, id) {
+    const R = Math.max(...s.r), [from, to] = s.fan.map((d) => (d * Math.PI) / 180), heads = pl.filter((_, i) => i % 2 === 0).map((p, i) => ({ c: p.c, u: p.u, w: pl[i * 2 + 1].u, v: p.v }));
+    const spot = (h, a, d, up) => [0, 1].map((i) => h.c[i] + (Math.cos(a) * h.u[i] + Math.sin(a) * h.w[i]) * d + h.v[i] * up), rim = heads.flatMap((h) => Array.from({ length: 13 }, (_, i) => spot(h, lerp(from, to, i / 12), R, 0)).concat([[h.c[0], h.c[1] - 190 * Math.abs(h.v[1])]])), x0 = Math.min(...rim.map((p) => p[0])) - 30, y0 = Math.min(...rim.map((p) => p[1])) - 130 * Math.abs(heads[0].v[1]);
+    const swing = (t, i) => { const p = (((t / 7.5 + i * 0.83) % 2) + 2) % 2, q = p < 1 ? p : 2 - p; return lerp(from, to, lerp(q, smooth(q), 0.6)); }, FLY = 1.25, chance = (n) => { const v = Math.sin(n * 91.7) * 43758.5; return v - Math.floor(v); }, runs = () => ACTIVE.includes(this._st(id)?.state);
+    const film = this._film([x0, y0, Math.max(...rim.map((p) => p[0])) + 30 - x0, Math.max(...rim.map((p) => p[1])) + 40 - y0], (x, t, dt, px) => {
+      if (!runs()) return false;
+      x.lineCap = x.lineJoin = "round";
+      heads.forEach((h, i) => {
+        const jet = (f, k = 1, lift = 1) => spot(h, swing(t - f * FLY, i), R * k * f, (8 + 520 * f * (1 - f)) * lift * (0.4 + 0.6 * k)), arc = Array.from({ length: 25 }, (_, j) => jet(j / 24)), pen = (a, b, w, c) => { x.strokeStyle = c; x.lineWidth = Math.max(w * 1.7, w * px); x.beginPath(); for (const p of arc.slice(a, b)) x.lineTo(...p); x.stroke(); };
+        pen(0, 25, 3.4, "rgba(214,238,255,.16)"); pen(0, 19, 1.9, "rgba(228,244,255,.4)"); pen(0, 13, 1.1, "rgba(255,255,255,.92)");
+        x.fillStyle = "#f4fbff";
+        for (let n = 0; n < 64; n++) {      // it breaks up into drops, some fall short
+          const f = (chance(n) + t / FLY) % 1, k = 0.42 + 0.58 * chance(n + 77) ** 0.6, p = jet(f, k, 0.75 + 0.3 * chance(n + 7)), r = Math.max(0.55 * px, 1.1) * (0.7 + 0.8 * chance(n + 31));
+          if (f < 0.12) continue;
+          x.globalAlpha = 0.4 + 0.5 * chance(n + 5); x.beginPath(); x.arc(p[0] + (chance(n + 3) - 0.5) * 16 * f, p[1], r, 0, TAU); x.fill();
+        }
+        for (let n = 0; n < 10; n++) { const f = (chance(n + 200) + t * 1.7) % 1, p = spot(h, swing(t - FLY - f * 0.5, i) + (chance(n + 9) - 0.5) * 0.12, R * (0.72 + 0.3 * chance(n + 40)), 0); shine(x, "240,250,255", p[0], p[1] - 4, (8 + 20 * f) * (px > 3 ? 1.5 : 1), 0.4 * (1 - f)); }      // spray where it lands
+        x.globalAlpha = 1;
+      });
+    }, { name: "water", dim: true });
+    this._marks.push(() => { if (!film.on && runs()) { film.on = true; this._roll(); } });
+  }
+
+  // A wand: now and then sparks drip from its tip. When it works they pour out, and a silver otter comes swimming through the air
+  _wand(s, lies, tip) {
+    const swarm = new Swarm(), [x0, y0] = tip.c, box = [x0 - 640, y0 - 330, 900, 720], GOLD = ["#fff6d8", "#ffe08a", "#ffc94d", "#fff"];
+    let next = 0;
+    // the way of the otter, by distance: out of the tip, a round through the room, and away over the desk
+    const P = [[0, 0], [-70, -75], [-210, -150], [-395, -120], [-500, 20], [-430, 165], [-250, 185], [-80, 90], [60, -45], [170, -160], [250, -260]], way = [];
+    for (let f = 0; f <= P.length - 1; f += 0.04) { const i = Math.min(P.length - 2, Math.floor(f)), t = f - i, p = [i - 1, i, i + 1, i + 2].map((j) => P[clamp(j, 0, P.length - 1)]); way.push([0, 1].map((k) => (k ? y0 : x0) + 0.5 * (2 * p[1][k] + (p[2][k] - p[0][k]) * t + (2 * p[0][k] - 5 * p[1][k] + 4 * p[2][k] - p[3][k]) * t * t + (3 * p[1][k] - p[0][k] - 3 * p[2][k] + p[3][k]) * t ** 3))); }
+    const far = [0]; way.slice(1).forEach((p, i) => far.push(far[i] + Math.hypot(p[0] - way[i][0], p[1] - way[i][1])));
+    const path = { long: far[far.length - 1], at: (d) => { const i = clamp(far.findIndex((v) => v >= d), 1, way.length - 1), t = span(d, far[i - 1], far[i]); return [0, 1].map((k) => lerp(way[i - 1][k], way[i][k], t)); } };
+    const spark = (from, px, wild) => { const a = rnd(0, TAU), v = rnd(6, wild ? 34 : 17) * px; swarm.add({ x: from.c[0], y: from.c[1], vx: Math.cos(a) * v, vy: Math.sin(a) * v - 12 * px, g: 34 * px, size: rnd(1.3, wild ? 3.6 : 2.6) * px, life: rnd(0.5, 1.4), color: pick(GOLD), halo: "255,214,110", spin: rnd(-3, 3), shape: Math.random() < 0.6 ? "star" : "dot", wait: rnd(0, 0.25) }); };
+    this._film(box, (x, t, dt, px) => {
+      const p = this._acting(s.act), [on] = p ? this._course(s.act) : [0];
+      if (!p) {
+        if (t > next) { next = t + rnd(1.4, 3.6); for (let i = 0; i < 9; i++) spark(lies, px); }
+        if (Math.random() < dt * 2.4) spark(lies, px);
+        shine(x, "255,226,140", ...lies.c, (5 + 1.6 * Math.sin(t * 5.3) + Math.sin(t * 13)) * px, 0.6);
+      } else {
+        const strong = smooth(on / 1.2) * smooth((s.secs || 9) - on), n = dt * 46 * strong;
+        for (let i = 0; i < n + Math.random() - 0.5; i++) spark(tip, px, true);
+        shine(x, "255,236,170", ...tip.c, (15 + 3 * Math.sin(t * 11)) * px, strong);
+        const q = span(on, 1.1, 8.2);
+        if (q > 0 && q < 1) this._otter(x, path, q, t, Math.min(smooth(q * 7), smooth((1 - q) * 6)), px, swarm);
+      }
+      swarm.draw(x, dt);
+    }, { name: "wand" });
+  }
+
+  // The silver otter: it follows its path nose first, paddles with its paws, light all around it. q: how far it has come, 0 to 1
+  _otter(x, path, q, t, k, px, swarm) {
+    const long = clamp(50 * px, 215, 270), S = Array.from({ length: 31 }, (_, i) => i / 30), WIDE = [[0, 0.02], [0.03, 0.044], [0.07, 0.061], [0.12, 0.064], [0.17, 0.052], [0.26, 0.064], [0.4, 0.082], [0.52, 0.083], [0.61, 0.066], [0.69, 0.038], [0.8, 0.025], [0.92, 0.014], [1, 0.003]];
+    const wide = (s) => { const i = Math.max(1, WIDE.findIndex(([a]) => a >= s)); return long * lerp(WIDE[i - 1][1], WIDE[i][1], span(s, WIDE[i - 1][0], WIDE[i][0])); };
+    const pts = S.map((s) => { const [a, b] = path.at(q * (path.long + long) - s * long); return [a, b + Math.sin(t * 5.5 - s * 6) * long * 0.05 * s]; }), flow = pts.map((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(30, i + 1)], n = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; return [(a[0] - b[0]) / n, (a[1] - b[1]) / n]; });
+    const up = flow[12][0] < 0 ? -1 : 1, edge = (i, m) => [pts[i][0] - flow[i][1] * m, pts[i][1] + flow[i][0] * m], SILVER = "rgba(222,238,255,.86)", RIM = "rgba(255,255,255,.98)";      // edge: m > 0 is its belly when it swims to the right
+    x.save();
+    x.globalAlpha = k; x.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 28; i += 3) shine(x, "120,180,255", ...pts[i], long * 0.24, 0.36);
+    x.globalCompositeOperation = "source-over"; x.lineJoin = x.lineCap = "round";
+    const paw = (i, lean, color) => { const [bx, by] = edge(i, up * wide(S[i]) * 0.62), a = Math.sin(t * 8 + lean) * 0.75 - 0.25, [fx, fy] = flow[i], [dx, dy] = [-fy * up, fx * up], knee = [bx + (dx * 0.06 + fx * a * 0.03) * long, by + (dy * 0.06 + fy * a * 0.03) * long]; x.strokeStyle = color; x.lineWidth = long * 0.042; x.beginPath(); x.moveTo(bx, by); x.quadraticCurveTo(...knee, knee[0] + (dx * 0.03 + fx * (0.045 + a * 0.05)) * long, knee[1] + (dy * 0.03 + fy * (0.045 + a * 0.05)) * long); x.stroke(); };
+    paw(8, 2.2, "rgba(170,205,250,.85)"); paw(18, 3.8, "rgba(170,205,250,.85)");      // on its far side
+    x.fillStyle = SILVER; x.strokeStyle = RIM; x.lineWidth = Math.max(0.7 * px, 1.8);
+    x.beginPath(); S.forEach((s, i) => x.lineTo(...edge(i, wide(s)))); for (let i = 30; i >= 0; i--) x.lineTo(...edge(i, -wide(S[i]))); x.closePath(); x.fill(); x.stroke();
+    paw(7, 0, SILVER); paw(17, 1.6, SILVER);
+    x.strokeStyle = RIM; x.fillStyle = SILVER; x.lineWidth = Math.max(0.7 * px, 1.8);
+    const [hx, hy] = edge(4, -up * wide(0.13) * 0.98); x.beginPath(); x.arc(hx, hy, long * 0.021, 0, TAU); x.fill(); x.stroke();      // its ear
+    x.fillStyle = "#24456f"; x.beginPath(); x.arc(...edge(2, -up * wide(0.07) * 0.3), long * 0.0125, 0, TAU); x.fill(); x.beginPath(); x.arc(...edge(0, 0), long * 0.0125, 0, TAU); x.fill();
+    x.lineWidth = Math.max(0.35 * px, 0.8); x.strokeStyle = "rgba(240,248,255,.9)";
+    for (const m of [0.25, 0.75, 1.2]) { const a = edge(1, up * wide(0.03) * m), f = flow[1]; x.beginPath(); x.moveTo(...a); x.lineTo(a[0] + (-f[1] * up * 0.05 - f[0] * 0.035) * long * (0.6 + m * 0.4), a[1] + (f[0] * up * 0.05 - f[1] * 0.035) * long * (0.6 + m * 0.4)); x.stroke(); }
+    x.restore();
+    if (Math.random() < 0.7) { const [a, b] = pick(pts); swarm.add({ x: a + rnd(-14, 14), y: b + rnd(-14, 14), vy: rnd(-4, 10) * px, size: rnd(0.9, 2.2) * px, life: rnd(0.6, 1.6), color: "#e8f3ff", halo: "150,200,255", shape: Math.random() < 0.5 ? "star" : "dot", spin: rnd(-2, 2) }); }
+  }
+
+  // The jewellery box: a glint now and then on its lid; open, it sparkles in the colours of what is in it
+  _jewels(j, pl) {
+    const swarm = new Swarm(), GEMS = [["#fff", "255,255,255"], ["#ffe59a", "255,214,100"], ["#ff8fa8", "255,90,130"], ["#9ecbff", "90,160,255"], ["#a5f2c8", "80,230,150"], ["#e2b8ff", "190,120,255"]];
+    let next = 0;
+    this._film([pl.c[0] - 150, pl.c[1] - 190, 300, 270], (x, t, dt, px) => {
+      const on = this._acting(j.act), [since] = this._course(j.act), any = () => this._on(pl, rnd(-0.5, 0.5) * j.w, rnd(-0.5, 0.5) * j.h);
+      if (on) {
+        const k = smooth(since / 0.8), many = dt * (since < 5 ? 11 : 6);
+        shine(x, "255,214,120", pl.c[0], pl.c[1] - 5 * px, (16 + 1.5 * Math.sin(t * 2.6)) * px, 0.3 * k);
+        for (let i = 0; i < many + Math.random() - 0.5; i++) { const [a, b] = any(), [color, halo] = pick(GEMS), far = Math.random() < 0.35; swarm.add({ x: a, y: b, vx: far ? rnd(-7, 7) * px : 0, vy: far ? rnd(-22, -9) * px : 0, size: rnd(1.5, 3.9) * px, life: rnd(0.45, far ? 1.6 : 0.95), color, halo, wide: 2, glow: 0.45, spin: rnd(-1.2, 1.2) }); }
+      } else if (t > next) { next = t + rnd(3, 6); const [a, b] = any(); swarm.add({ x: a, y: b, size: 5 * px, life: 1.1, spin: 0.8, halo: "255,236,190" }); }
+      swarm.draw(x, dt);
+    }, { name: "jewels" });
+  }
+
+  // Eevee uses Charm: hearts
+  _charm(a, pl) {
+    const swarm = new Swarm(), PINK = ["#ff4f7f", "#ff7aa0", "#ff9dbb", "#ff3768"];
+    let owed = 0;
+    this._film([pl.c[0] - 260, pl.c[1] - 480, 520, 560], (x, t, dt, px) => {
+      const on = this._acting(a.name), [since, off] = this._course(a.name);
+      if (on && since < (a.secs || 6) - 1) {
+        owed += dt * (since < 0.4 ? 22 : 7);
+        for (; owed > 1; owed--) swarm.add({ x: pl.c[0] + rnd(-13, 13) * px, y: pl.c[1] + rnd(-19, -8) * px, vx: rnd(-15, 15) * px, vy: rnd(-46, -24) * px, g: 7 * px, sway: rnd(1, 3.6) * px, size: rnd(3.4, 8) * px, life: rnd(1.5, 2.7), color: pick(PINK), shape: "heart", spin: rnd(-0.3, 0.3), turn: rnd(-0.3, 0.3), halo: Math.random() < 0.35 ? "255,150,185" : null });
+      }
+      return swarm.draw(x, dt) || !!on || (off ?? 99) < 0.1;
+    }, { name: "charm" }).on = false;
+  }
+
+  // The dehumidifier at work: dry air rises from its grille
+  _dryer(pl, it) {
+    const runs = () => it && this._st(it.entity)?.state === "on" && !this._full(it), film = this._film([pl.c[0] - 90, pl.c[1] - 150, 180, 190], (x, t, dt, px) => {
+      if (!runs()) return false;
+      const unit = Math.hypot(...pl.u), tall = Math.max(46 * unit, 17 * px), wide = Math.max(9 * unit, 5 * px);
+      x.lineCap = "round";
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 12; j++) {
+        const f = (j / 12 + t * 0.32 + i * 0.13) % 1, g = f + 0.085, p = (h) => [pl.c[0] + (i - 1) * wide + Math.sin(h * 7 - t * 2.4 + i) * wide * 0.32 * (0.4 + h), pl.c[1] - h * tall];
+        x.globalAlpha = 0.62 * Math.sin(Math.min(1, f) * Math.PI); x.strokeStyle = "#dff3ff"; x.lineWidth = Math.max(1.3 * px, 2); x.beginPath(); x.moveTo(...p(f)); x.lineTo(...p(Math.min(1, g))); x.stroke();
+      }
+    }, { name: "air" });
+    this._marks.push(() => { if (!film.on && runs()) { film.on = true; this._roll(); } });
+  }
+
   _startFx() {
     for (const t of this._timers) clearInterval(t);
     this._timers = [];
     if (!cards.has(this)) return;
     const tick = () => { for (const f of this._ticks || []) f(); };
     tick();
+    const key = `cheered ${new Date().toDateString()}`;
+    for (const a of this._acts()) if (a.how === "cheer" && a.today && this._plays(a.today) && memory.get("cheered") !== key) this._timers.push(setTimeout(() => { if (!document.hidden && !this._acting(a.name)) { memory.set("cheered", key); this._perform(a.name); } }, 1800));
     if (this._ticks?.length) this._timers.push(setInterval(tick, 1000));
     this._watchGlow();
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    this._roll(true);
+    if (still.matches) return;
+    if (this._films.length && this._acts().some((a) => a.how === "bath")) {      // it fills by itself soon after the room opens, and every few minutes
+      const run = () => { if (!document.hidden && !this._away && !this._acting("bath")) this._perform("bath", 38); };
+      this._timers.push(setTimeout(run, 9000), setInterval(run, 180000));
+    }
     for (const p of this._pulses()) if (p.every) {   // soon after the room opens, then every so often
       const now = () => { if (!document.hidden && !this._glowing(p)) this._glow(p); };
       this._timers.push(setTimeout(now, 5000), setInterval(now, p.every * 1000));
@@ -1651,6 +2886,7 @@ class IsoRoomCard extends HTMLElement {
   _hit(e, p) {
     const { z, x, y } = this._zoom, k = (this._fit.w * z) / this._scene.size[0], q = [(p[0] - x) / k, (p[1] - y) / k], mouse = e.pointerType === "mouse";
     const under = e.composedPath().find((n) => n._act)?._act || null, top = this._areas.find((a) => a.act === under), own = (a) => Math.min(1, (a.broad * k) / 34);
+    if (under?.first) return under;      // a face that asks for something lies on top of everything
     let best = under, low = top && !mouse ? own(top) : 1;
     const offer = (act, s) => { if (s < low) { low = s; best = act; } };
     for (const b of [...this._bulbs, ...this._eyes]) {
@@ -1662,6 +2898,7 @@ class IsoRoomCard extends HTMLElement {
       if (r.width && (mouse ? el._act === under : d < 25)) offer(el._act, mouse ? d / 25 : d / 25 - 0.25);
     }
     if (!mouse) for (const a of this._areas) {
+      if (a.act.off) continue;
       const o = own(a), d = apart(q, a.poly) * k, reach = Math.min(15, (34 - a.broad * k) / 2);
       if (a.act === under || a.broad < 4 || d >= reach || (!d && top && o > own(top) / 2)) continue;   // on top already, seen from its edge, too far away, behind what the finger is on
       offer(a.act, o + (d / reach) * (1 - o));
@@ -1699,7 +2936,7 @@ class IsoRoomCard extends HTMLElement {
 
   // Names that would lie on each other or stick out of the picture move apart; one that had to go far keeps a line to its spot
   _spread() {
-    const s = this._stage.getBoundingClientRect(), W = this._world.getBoundingClientRect(), k = this._scene.size[0] / W.width, top = this._fit.phone ? this._house.offsetHeight : 0, tags = [...this._ui.querySelectorAll(".tag")];
+    const s = this._stage.getBoundingClientRect(), W = this._world.getBoundingClientRect(), k = this._scene.size[0] / W.width, top = this._fit.phone ? this._house.offsetHeight : 0, tags = [...this._ui.querySelectorAll(".tag")].filter((el) => el.style.display !== "none");
     this._hot.querySelectorAll(".lead").forEach((l) => l.remove());
     for (const el of tags) el.style.translate = "";
     const all = tags.map((el) => { const b = el.getBoundingClientRect(), x = b.x + b.width / 2 - s.x, y = b.y + b.height / 2 - s.y; return { el, x, y, x0: x, y0: y, w: b.width / 2 + 2, h: b.height / 2 + 1.5 }; }).filter((t) => t.x > -t.w && t.x < s.width + t.w && t.y > top - 10 && t.y < s.height + 10);
@@ -1802,9 +3039,11 @@ class IsoRoomCard extends HTMLElement {
   // options: [[icon, what it does, function, small print]]
   _menu(title, options) {
     const d = this._dialog;
+    if (d.className) return d.addEventListener("close", () => setTimeout(() => this._menu(title, options)), { once: true });
     d.innerHTML = `<p>${esc(title)}</p><div class="pick">${options.map(([icon, label, , small]) => `<button class="btn" type="button"><ha-icon icon="${esc(icon)}"></ha-icon><span>${esc(label)}</span>${small ? `<small>${esc(small)}</small>` : ""}</button>`).join("")}</div><div class="row"><button class="btn no" type="button">Cancel</button></div>`;
     d.querySelectorAll(".pick .btn").forEach((b, i) => b.addEventListener("click", () => { d.close(); this._haptic(); options[i][2](); }));
     d.querySelector(".no").addEventListener("click", () => d.close());
+    this._opened = performance.now();
     d.onclick = (e) => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close(); };   // beside the window
     if (!d.open) d.showModal();
   }
@@ -1815,6 +3054,258 @@ class IsoRoomCard extends HTMLElement {
   _askSwitch(it, p) {
     const name = it.name || it.entity, on = ACTIVE.includes(this._st(it.entity)?.state);
     this._menu(name, [["mdi:power", on ? "Switch it off" : "Switch it on", () => this._call("homeassistant", on ? "turn_off" : "turn_on", it.entity)], ["mdi:tune", "Controls", () => this._more(it.entity)], ...this._noteHere(p, name)]);
+  }
+
+  // One of a few things, as big buttons side by side (at work: busy, safe to come in, free)
+  _choose(it) {
+    const name = it.name || it.entity, now = this._st(it.entity)?.state;
+    if (GONE.includes(now)) return this._toast(`${name} is offline`);
+    this._menu(name, it.choose.map((c) => [c.icon, c.name || c.option, () => { this._wishFor(it.entity, { state: c.option }); this._call("input_select", "select_option", it.entity, { option: c.option }); this._toast(`${name}: ${(c.name || c.option).toLowerCase()}`); }, c.small]));
+    const box = this._dialog.querySelector(".pick");
+    box?.classList.add("big");
+    box?.querySelectorAll(".btn").forEach((b, i) => { const c = it.choose[i]; b.style.setProperty("--c", c.color || "#9cd0ff"); b.setAttribute("aria-pressed", String(c.option === now)); if (c.option === now) b.focus(); });
+  }
+
+  // ---------------------------------------------------------------- the washing machine
+  // Whose turn it is to hang the washing out: {id, name, pic}. Nothing: it is done. An automation writes a person in there ("anyone": nobody was at home)
+  _turnOf(id) {
+    const v = this._st(id)?.state;
+    if (!v || GONE.includes(v)) return null;
+    const s = this._hass.states[v];
+    return { id: v, name: s ? s.attributes.friendly_name || v.slice(7) : "", pic: s?.attributes.entity_picture };
+  }
+
+  _washes(it) { const v = this._st(it.entity)?.state; return !GONE.includes(v) && v !== "off"; }
+
+  _washing(it) {
+    const s = this._st(it.entity), a = s?.attributes || {}, turn = it.wash.turn && this._turnOf(it.wash.turn), [h, m] = String(a.remain_time || "0:0").split(":").map(Number);
+    if (this._washes(it)) return [a.run_state && a.run_state !== "-" ? a.run_state : "On", h + m > 0 && `${[h && `${h} h`, m && `${m} min`].filter(Boolean).join(" ")} left`].filter(Boolean).join(" · ");
+    return turn ? `Done · ${turn.name ? `${turn.name} hangs it out` : "to be hung out"}` : GONE.includes(s?.state) ? "offline" : "Off";
+  }
+
+  _hungOut(it) {
+    const id = it.wash.turn, t = this._turnOf(id);
+    if (!t) return;
+    this._haptic("medium");
+    this._wishFor(id, { state: "" }, 6000);
+    this._call("input_text", "set_value", id, { value: "" });
+    this._toast(t.name ? `Thank you, ${t.name}! The washing is hanging` : "Thank you! The washing is hanging", 4000);
+  }
+
+  // Its buttons. Most of them only answer while the machine is on
+  _washer(it) {
+    const w = it.wash, can = (id) => id && this._st(id) && this._st(id).state !== "unavailable", turn = w.turn && this._turnOf(w.turn), runs = this._washes(it), press = (id) => () => this._call("button", "press", id);
+    this._menu(`${it.name || "Washing machine"}: ${this._washing(it).replace(/^./, (c) => c.toLowerCase()).replace(" · ", ", ")}`, [
+      ...(turn && !runs ? [["mdi:hanger", turn.name ? `${turn.name} has hung it out` : "It is hung out", () => this._hungOut(it)]] : []),
+      ...(can(w.pause) && runs ? [["mdi:pause", "Pause", press(w.pause)]] : []),
+      ...(can(w.start) ? [["mdi:play", "Start", press(w.start)]] : []),
+      ...(can(w.course) ? [["mdi:tune-vertical-variant", "Choose a programme", () => this._more(w.course)]] : []),
+      ...(can(w.power) && this._st(w.power).state === "on" ? [["mdi:power", "Switch it off", () => this._call("switch", "turn_off", w.power)]] : []),
+      ["mdi:washing-machine", "Everything about it", () => this._more(it.entity), runs ? "" : "Press its own power button first: while it is off it can't be started from here"]]);
+  }
+
+  // Behind its glass: water, and clothes that tumble, faster while it spins. And the time it still takes on its small display
+  _tumble(it, pl, panel) {
+    const R = 15.6, ends = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => this._on(pl, p * R, q * R)), [l, t0, r, b] = [Math.min, Math.max].flatMap((f) => [0, 1].map((i) => f(...ends.map((e) => e[i]))));
+    const COL = ["#e8525a", "#f4f1ea", "#3f8fd8", "#f5c542", "#58b98a", "#8d6fd0", "#f0f3f7", "#ef8f4b"], load = COL.map((c, i) => ({ c, a: (i / COL.length) * TAU, r: 5 + (i % 3) * 3.1, s: 4.3 + ((i * 5) % 4) * 0.8, n: i })), suds = Array.from({ length: 16 }, (_, i) => ({ u: Math.sin(i * 7.3), q: (i * 0.37) % 1, s: 0.5 + ((i * 3) % 4) * 0.28 }));
+    let turn = 0;
+    const film = this._film([l - 3, t0 - 3, r - l + 6, b - t0 + 6], (x, t, dt) => {
+      if (!this._washes(it)) return false;
+      const spin = /spin/i.test(this._st(it.entity)?.attributes.run_state || ""), way = spin ? 1 : Math.sin(t * 0.42) > 0 ? 1 : -1, ease = spin ? 1 : smooth(Math.min(1, Math.abs(Math.sin(t * 0.42)) * 4));
+      turn += dt * (still.matches ? 0 : spin ? 15 : 2.5 * way * ease);
+      x.save(); x.transform(pl.u[0], pl.u[1], -pl.v[0], -pl.v[1], ...pl.c);
+      x.beginPath(); x.arc(0, 0, R, 0, TAU); x.clip();
+      x.fillStyle = "rgba(20,32,46,.82)"; x.fillRect(-R, -R, 2 * R, 2 * R);
+      x.strokeStyle = "rgba(190,205,220,.24)"; x.lineWidth = 0.5;      // the holes and ribs of the drum
+      for (let i = 0; i < 3; i++) { const a = turn + (i * TAU) / 3; x.beginPath(); x.moveTo(Math.cos(a) * 9, Math.sin(a) * 9); x.lineTo(Math.cos(a) * R, Math.sin(a) * R); x.stroke(); }
+      for (const q of load) {
+        const a = q.a + turn, out = spin ? 11.2 : q.r, fall = spin ? 0 : 3.4, cx = Math.cos(a) * out, cy = Math.sin(a) * out * 0.92 + fall - (spin ? 0 : 2.2 * Math.max(0, Math.sin(a + 2)));
+        x.save(); x.translate(cx, cy); x.rotate(spin ? a : a * 1.6 + Math.sin(t * 2.2 + q.n) * 0.4); x.globalAlpha = spin ? 0.8 : 1; x.fillStyle = q.c;
+        x.beginPath(); const S = q.s * (spin ? 0.9 : 1.12), wob = Math.sin(t * 3 + q.n * 2) * 0.16;
+        x.moveTo(-S, -S * 0.3); x.bezierCurveTo(-S * 0.7, -S * (1.05 + wob), S * 0.5, -S * (0.75 - wob), S, -S * 0.35); x.bezierCurveTo(S * (1.15 + wob), S * 0.3, S * 0.3, S * (0.85 + wob), -S * 0.25, S * 0.7); x.bezierCurveTo(-S * 0.9, S * (0.85 - wob), -S * 1.1, S * 0.2, -S, -S * 0.3); x.fill();
+        x.strokeStyle = "rgba(20,26,40,.28)"; x.lineWidth = 0.55; x.beginPath(); x.moveTo(-S * 0.6, -S * 0.1); x.quadraticCurveTo(0, S * 0.35, S * 0.6, -S * 0.1); x.stroke();
+        x.restore();
+      }
+      if (!spin) {
+        const lie = (u) => 5.4 + Math.sin(u * 0.32 + t * 2.6) * 0.8 - u * 0.1 * way * ease;
+        x.fillStyle = "rgba(120,190,235,.42)"; x.beginPath(); x.moveTo(-R, R); for (let u = -R; u <= R; u += 2) x.lineTo(u, lie(u)); x.lineTo(R, R); x.fill();
+        x.fillStyle = "rgba(255,255,255,.85)"; for (const s of suds) { const u = s.u * 13, v = lie(u) - 0.4 + Math.sin(t * 1.7 + s.q * 9) * 0.5; x.beginPath(); x.arc(u, v, s.s * 1.5, 0, TAU); x.fill(); }
+      }
+      x.fillStyle = "rgba(255,255,255,.13)"; x.beginPath(); x.ellipse(-5.5, -7.5, 7.5, 3.4, -0.7, 0, TAU); x.fill();      // the shine on the glass
+      x.restore();
+    }, { name: "wash", fps: 30, dim: true });
+    this._marks.push(() => { if (!film.on && this._washes(it)) { film.on = true; this._roll(); } });
+  }
+
+  // "Go Pies!": black and white streamers and confetti over the whole room, a few footballs, and the words for a moment. On the day of a game once by itself
+  _cheer(a) {
+    const [W, H] = this._scene.size, swarm = new Swarm(), P = this._scene.planes?.[a.region]?.c || [W / 2, H / 3], ribbons = [], balls = [];
+    let begun = 0, thrown = 0;
+    this._film([0, 0, W, H], (x, t, dt, px) => {
+      const p = this._acting(a.name), [on] = p ? this._course(a.name) : [0], big = clamp(px, 1, 3.4);
+      if (p && begun !== p.since) {
+        begun = p.since; thrown = 0; ribbons.length = balls.length = 0;
+        for (let i = 0; i < 30; i++) ribbons.push({ x: rnd(0.04, 0.96) * W, y: rnd(-900, -60), v: rnd(190, 330), l: rnd(150, 300), w: rnd(5, 9) * Math.sqrt(big), at: rnd(0, 7), dark: i % 2 });
+        for (let i = 0; i < 4; i++) balls.push({ at: 0.5 + i * 2.1, from: i % 2 ? W * 1.04 : -W * 0.04, to: i % 2 ? -W * 0.05 : W * 1.05, high: rnd(0.3, 0.52) * H, base: rnd(0.62, 0.78) * H });
+      }
+      if (p && on < 9) for (thrown += dt * 34; thrown > 1; thrown--) swarm.add({ x: rnd(0, W), y: rnd(-30, 20), vy: rnd(130, 230), vx: rnd(-20, 20), sway: rnd(8, 26), spin: rnd(-6, 6), turn: rnd(0, 6), size: rnd(4, 7.5) * big, life: rnd(4, 6), color: pick(["#15161a", "#f7f6f1", "#15161a", "#f7f6f1", "#c9ccd2"]), shape: "dot" });
+      let live = swarm.draw(x, dt);
+      x.lineCap = "round"; x.lineJoin = "round";
+      for (const r of ribbons) {
+        r.y += r.v * dt;
+        if (r.y - r.l > H) continue;
+        live = true;
+        for (const [w, c] of [[r.w + 2.4, r.dark ? "rgba(255,255,255,.55)" : "rgba(0,0,0,.4)"], [r.w, r.dark ? "#141519" : "#faf9f4"]]) { x.strokeStyle = c; x.lineWidth = w; x.beginPath(); for (let i = 0; i <= 18; i++) { const q = i / 18; x.lineTo(r.x + Math.sin(r.at + t * 2.4 - q * 9) * (12 + 22 * q), r.y - q * r.l); } x.stroke(); }
+      }
+      for (const b of balls) {
+        const q = span(on, b.at, b.at + 2.3);
+        if (!p || q <= 0 || q >= 1) continue;
+        live = true;
+        const s = 17 * big; x.save(); x.translate(lerp(b.from, b.to, q), b.base - 4 * b.high * q * (1 - q)); x.rotate(t * 9);
+        x.fillStyle = "#b3301f"; x.strokeStyle = "#5e150d"; x.lineWidth = s * 0.09; x.beginPath(); x.ellipse(0, 0, s * 1.5, s, 0, 0, TAU); x.fill(); x.stroke();
+        x.strokeStyle = "#fbf7ee"; x.lineWidth = s * 0.11; x.beginPath(); x.moveTo(-s * 0.62, -s * 0.42); x.lineTo(s * 0.62, -s * 0.42); for (const k of [-0.4, 0, 0.4]) { x.moveTo(k * s, -s * 0.62); x.lineTo(k * s, -s * 0.22); } x.stroke(); x.restore();
+      }
+      if (p && on < 6.5) {
+        live = true;
+        const size = clamp(W * 0.085, 60, 64 * big), k = smooth(on / 0.35) * smooth((6.5 - on) / 0.6), word = "GO PIES!", cx = clamp(P[0], size * 2.6, W - size * 2.6), cy = P[1] + size * 0.3;
+        x.save(); x.globalAlpha = k; x.font = `900 ${size}px Roboto, Arial, sans-serif`; x.textAlign = "left"; x.textBaseline = "middle"; x.lineJoin = "round";
+        let u = cx - x.measureText(word).width / 2;
+        [...word].forEach((c, i) => { const v = cy - Math.abs(Math.sin(on * 4.2 - i * 0.45)) * size * 0.34; x.lineWidth = size * 0.2; x.strokeStyle = i % 2 ? "#faf9f4" : "#131418"; x.strokeText(c, u, v); x.fillStyle = i % 2 ? "#131418" : "#faf9f4"; x.fillText(c, u, v); u += x.measureText(c).width; });
+        x.restore();
+      }
+      return live || !!p;
+    }, { name: "cheer" });
+  }
+
+  // The next event of a calendar is today
+  _plays(id) { const s = this._st(id)?.attributes, t = s?.start_time && new Date(String(s.start_time).replace(" ", "T")); return !!t && t.toDateString() === new Date().toDateString(); }
+
+  // A heater in the room itself: on or off, or its thermostat
+  _askClimate(p) {
+    const c = this._config.climate, name = c.name || "Heater", { s, on } = this._climate(), heat = list(s?.attributes.hvac_modes).find((m) => m !== "off") || "heat", to = on ? "off" : heat;
+    if (GONE.includes(s?.state)) return this._toast(`${name} is offline`);
+    this._menu(`${name}: ${this._climateText().replace(" → ", ", set to ").replace(" · ", ", ")}`, [["mdi:power", on ? "Turn it off" : "Turn it on", () => { this._wishFor(c.entity, { state: to }); this._call("climate", "set_hvac_mode", c.entity, { hvac_mode: to }); }], ["mdi:thermometer", "Set the temperature", () => this._more(c.entity)], ...this._noteHere(p, name)]);
+  }
+
+  // The remote control of a TV, over the room: what is on at the top, then what gets pressed most. Arrows and volume repeat while they are held, a finger can also swipe across the round field,
+  // and on a PC the keyboard works: arrows, Enter, Backspace (back), Home, space (play or pause), + and -
+  _remote(it) {
+    const r = it.remote, d = this._dialog, name = it.name || "TV", tv = this._tvOf(it), say = () => this._watching(tv), on = () => ACTIVE.includes(this._st(it.entity)?.state);
+    const send = (command, hold) => {
+      this._haptic();
+      const way = /^VOLUME/.test(command) ? list(r.volume).find((id) => { const s = this._st(id); return s && ![...GONE, "off", "standby"].includes(s.state); }) : null;      // a player that turns the sound up and down itself, as long as it can be reached
+      if (way) return this._call("media_player", command.toLowerCase(), way, command === "VOLUME_MUTE" ? { is_volume_muted: !this._st(way).attributes.is_volume_muted } : {});
+      if (!/^VOLUME/.test(command)) this._lookSoon(tv);
+      return this._call("remote", "send_command", r.send, { command, ...(hold ? { hold_secs: hold } : {}) });
+    };
+    const key = (cls, icon, label, cmd, words = "") => `<button class="key ${cls}" type="button" title="${label}" aria-label="${label}" data-k="${cmd}"><ha-icon icon="${icon}"></ha-icon>${words ? `<span>${words}</span>` : ""}</button>`;
+    d.className = "tv";
+    d.innerHTML = `<div class="screen"><svg class="sign" viewBox="-80 -45 160 90" preserveAspectRatio="xMidYMid slice"></svg><img alt=""><div class="now"><img class="poster" alt=""><div><b></b><small></small></div></div><i></i><button class="key x" type="button" title="Close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button><div class="said" role="status"></div></div>
+      <div class="keys"><button class="key power" type="button"><ha-icon icon="mdi:power"></ha-icon><span></span></button>${list(r.apps).map((a, i) => `<button class="key app" type="button" data-app="${i}" title="${esc(a.name)}" style="--c:${esc(a.color || "#5b6b86")}"><ha-icon icon="${esc(a.icon || "mdi:apps")}"></ha-icon><span>${esc(a.name)}</span></button>`).join("")}</div>
+      <div class="field"><div class="col">${key("", "mdi:volume-plus", "Louder", "VOLUME_UP")}${key("", "mdi:volume-minus", "Quieter", "VOLUME_DOWN")}${key("", "mdi:volume-off", "Sound off or on", "VOLUME_MUTE")}</div>
+        <div class="pad" tabindex="0" role="group" aria-label="Arrows and OK"><ha-icon icon="mdi:chevron-up"></ha-icon><ha-icon icon="mdi:chevron-right"></ha-icon><ha-icon icon="mdi:chevron-down"></ha-icon><ha-icon icon="mdi:chevron-left"></ha-icon><b>OK</b></div>
+        <div class="col">${key("", "mdi:arrow-left", "Back", "BACK")}${key("", "mdi:home", "Home", "HOME")}${key("", "mdi:play-pause", "Play or pause", "MEDIA_PLAY_PAUSE")}</div></div>
+      <div class="extras">${list(r.extras).map((e, i) => `<button class="key${e.hold ? " holds" : ""}" type="button" data-extra="${i}"><ha-icon icon="${esc(e.icon)}"></ha-icon><span>${esc(e.name)}</span>${e.hold ? `<small>${esc(e.hold.label)}</small>` : ""}</button>`).join("")}</div>`;
+    const q = (s) => d.querySelector(s), adb = (command) => this._call("androidtv", "adb_command", r.screen, { command });
+    let was;
+    const show = () => {
+      const w = say(), f = this._progress(tv);
+      this._look(tv);
+      d.classList.toggle("off", !on());
+      q(".power span").textContent = on() ? "Off" : "On";
+      q(".screen > i").style.width = `${(f || 0) * 100}%`;
+      list(r.extras).forEach((e, i) => {
+        const b = q(`[data-extra="${i}"]`), left = e.hold?.timer && this._left(e.hold.timer);
+        if (e.entity) { const yes = this._st(e.entity)?.state === "on"; b.classList.toggle("on", yes); b.setAttribute("aria-pressed", yes); }
+        if (e.hold?.timer) { b.classList.toggle("runs", !!left); b.querySelector("small").textContent = left ? `${left} left` : e.hold.label; }
+      });
+      if (was === (was = JSON.stringify([w, on()]))) return;
+      const pic = q(".screen > img"), art = q(".poster"), head = !w ? (on() ? "On" : `${name} is off`) : w.title || (w.sign ? (w.plays ? "Playing" : w.rests ? "Paused" : "") : w.app);
+      q(".sign").innerHTML = w?.sign ? signOf(w.sign) : "";
+      pic.style.display = w?.url ? "" : "none"; if (w?.url) pic.src = w.url;
+      art.style.display = w?.poster ? "" : "none"; if (w?.poster) art.src = w.poster;
+      q(".now").classList.toggle("over", !!(w?.url || w?.sign)); q(".now").classList.toggle("bare", !!w?.sign); q(".now").style.display = head ? "" : "none";
+      q(".now b").textContent = head; q(".now small").textContent = w?.title ? w.sub || w.app || "" : "";
+      d.querySelectorAll(".app").forEach((b, i) => { const a = r.apps[i], here = !!w && (a.package === w.id || String(a.name).toLowerCase() === String(w.app).toLowerCase()); b.classList.toggle("here", here); b.toggleAttribute("aria-current", here); });
+    };
+    show();
+    this._tiles.push(show);      // brought up to date like the list, as long as it is open
+    const tick = setInterval(show, 1000), end = [];
+    const over = () => { clearInterval(tick); stop(); this._tiles = this._tiles.filter((f) => f !== show); d.className = ""; for (const f of end) f(); };
+    d.addEventListener("close", over, { once: true });
+    // held: once, then again and again
+    let again = 0;
+    const stop = () => { clearTimeout(again); again = 0; }, repeat = (command) => { stop(); const next = () => { send(command); again = setTimeout(next, 170); }; send(command); again = setTimeout(next, 480); };
+    for (const b of d.querySelectorAll("[data-k]")) {
+      const k = b.dataset.k, more = /VOLUME_(UP|DOWN)/.test(k);
+      b.addEventListener("pointerdown", (e) => { if (e.button > 0) return; if (more) repeat(k); });
+      for (const n of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(n, stop);
+      b.addEventListener("click", (e) => { if (!more || !e.detail) send(k); });
+    }
+    q(".x").addEventListener("click", () => d.close());
+    q(".power").addEventListener("click", () => { const now = on(); this._haptic("medium"); this._wishFor(it.entity, { state: now ? "off" : "on" }, 9000); this._call("media_player", now ? "turn_off" : "turn_on", it.entity); });
+    d.querySelectorAll("[data-app]").forEach((b) => b.addEventListener("click", async () => { const a = r.apps[b.dataset.app]; this._haptic(); if (!on()) { this._wishFor(it.entity, { state: "on" }, 9000); await this._call("media_player", "turn_on", it.entity); await new Promise((f) => setTimeout(f, 2500)); } if (a.key) send(a.key); else { adb(a.command); this._lookSoon(tv, 2500); } }));
+    // how long to count down, over the lower half of the remote. While it runs it can also be stopped
+    const ask = (h, down) => {
+      q(".choose")?.remove();
+      liftQuietly(down);
+      const box = div("choose", d), left = this._left(h.timer), shut = () => { box.remove(); pad.focus({ preventScroll: true }); };
+      box.innerHTML = `<p>${esc(h.title)}</p>${left ? `<button class="key stop" type="button"><span>Stop it</span></button>` : ""}<div>${list(h.minutes).map((m) => `<button class="key" type="button" data-min="${m}"><b>${m}</b><span>min</span></button>`).join("")}</div><button class="key no" type="button"><span>Not now</span></button>`;
+      box.querySelector(".no").addEventListener("click", shut);
+      box.querySelector(".stop")?.addEventListener("click", () => { shut(); this._haptic(); this._call("timer", "cancel", h.timer); this._toast("The countdown is off the TV"); });
+      box.querySelectorAll("[data-min]").forEach((b) => b.addEventListener("click", () => { const m = +b.dataset.min; shut(); this._haptic("medium"); this._call("timer", "start", h.timer, { duration: `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}:00` }); this._toast(on() ? `Counting down ${m} minutes on ${name === "TV" ? "the TV" : name}` : `Counting down ${m} minutes. It shows once the TV is on`, 4000); }));
+    };
+    const does = (e, held, down) => {
+      const h = e.hold;
+      this._haptic(held ? "medium" : "light");
+      if (held && h.timer) return ask(h, down);
+      if (held) { if (!on()) return this._toast(h.off || `${name} is off. Switch it on first`, 4000); this._call("script", "turn_on", h.script); return h.said && this._toast(h.said, 4000); }
+      if (e.command) { adb(e.command); return e.said && this._toast(e.said, 4000); }
+      this._wishFor(e.entity, { state: this._st(e.entity)?.state === "on" ? "off" : "on" }); this._call("homeassistant", "toggle", e.entity);
+    };
+    d.querySelectorAll("[data-extra]").forEach((b) => {
+      const e = r.extras[b.dataset.extra];
+      let done = false, down = false, off;      // done: this press was a hold, so the click that ends it doesn't count
+      const hold = () => { off?.(); if (done) return; done = true; does(e, true, down); };
+      b.addEventListener("pointerdown", (ev) => { done = false; down = true; if (e.hold && !ev.button) off = after(550, hold); });
+      for (const n of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(n, () => { down = false; off?.(); });
+      b.addEventListener("contextmenu", (ev) => { ev.preventDefault(); if (e.hold) hold(); });      // on a PC the right button does the same
+      b.addEventListener("click", (ev) => { if (!(ev.detail && done)) does(e); });
+    });
+    // the round field: a tap on one of its sides, in the middle, or a swipe
+    const pad = q(".pad"), ARROW = ["RIGHT", "DOWN", "LEFT", "UP"], flash = (n) => { pad.dataset.on = n; clearTimeout(pad._t); pad._t = setTimeout(() => { delete pad.dataset.on; }, 160); };
+    let p = null;
+    const arrow = (dx, dy) => ARROW[(Math.round(Math.atan2(dy, dx) / (Math.PI / 2)) + 4) % 4];
+    pad.addEventListener("pointerdown", (e) => {
+      if (e.button > 0) return;
+      e.preventDefault(); pad.focus({ preventScroll: true }); pad.setPointerCapture?.(e.pointerId);
+      const b = pad.getBoundingClientRect(), x = e.clientX - b.x - b.width / 2, y = e.clientY - b.y - b.height / 2, ok = Math.hypot(x, y) < b.width * 0.2;
+      p = { x: e.clientX, y: e.clientY, ok, dir: ok ? "CENTER" : arrow(x, y) };
+      p.stop = after(ok ? 600 : 420, () => { p.held = true; flash(p.dir); if (ok) send("DPAD_CENTER", 0.6); else repeat(`DPAD_${p.dir}`); });      // holding OK opens the menu of what is chosen
+    });
+    pad.addEventListener("pointermove", (e) => {
+      if (!p || p.held) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (Math.hypot(dx, dy) < (p.swipe ? 38 : 24)) return;
+      p.stop(); p.swipe = true; p.x = e.clientX; p.y = e.clientY;
+      const a = arrow(dx, dy); flash(a); send(`DPAD_${a}`);
+    });
+    const up = (e) => { if (!p) return; const o = p; p = null; o.stop(); stop(); if (!o.held && !o.swipe && e.type === "pointerup") { flash(o.dir); send(`DPAD_${o.dir}`); } };
+    for (const n of ["pointerup", "pointercancel"]) pad.addEventListener(n, up);
+    const no = (e) => e.preventDefault();
+    d.addEventListener("contextmenu", no); end.push(() => d.removeEventListener("contextmenu", no));
+    const typed = (e) => {
+      const k = { ArrowUp: "DPAD_UP", ArrowDown: "DPAD_DOWN", ArrowLeft: "DPAD_LEFT", ArrowRight: "DPAD_RIGHT", Enter: "DPAD_CENTER", Backspace: "BACK", Home: "HOME", " ": "MEDIA_PLAY_PAUSE", "+": "VOLUME_UP", "=": "VOLUME_UP", "-": "VOLUME_DOWN" }[e.key];
+      e.stopPropagation();
+      if (q(".choose")) { if (e.key === "Escape") { e.preventDefault(); q(".choose").remove(); } return; }
+      if (!k || (["Enter", " "].includes(e.key) && e.composedPath()[0].tagName === "BUTTON")) return;
+      e.preventDefault(); flash(k.replace("DPAD_", "")); send(k);
+    };
+    d.addEventListener("keydown", typed); end.push(() => d.removeEventListener("keydown", typed));
+    const born = performance.now();
+    d.onclick = (e) => { const b = d.getBoundingClientRect(); if (e.target === d && e.detail && performance.now() - born > 450 && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); };
+    d.showModal();
+    pad.focus({ preventScroll: true });
   }
 
   _askCover(cv, p) {
@@ -1838,6 +3329,16 @@ class IsoRoomCard extends HTMLElement {
     const ev = new Event("hass-more-info", { bubbles: true, composed: true });
     ev.detail = { entityId };
     this.dispatchEvent(ev);
+  }
+
+  // What is drawn across this way just now (the curtains in front of the glass door)
+  _barred(d) { return this._acts().find((a) => a.blocks && list(d.region).includes(a.blocks) && this._acting(a.name)); }
+
+  _through(d) {
+    const a = this._barred(d);
+    if (!a) return this._go(d.path, d.side);
+    this._perform(a.name);
+    this._toast(a.freed || "That was closed. Now you can go through", 3600);
   }
 
   _go(path, side) {
@@ -1904,10 +3405,11 @@ class IsoRoomCard extends HTMLElement {
   }
 
   _toast(msg, ms = 2600) {
-    this._toastEl.textContent = msg;
-    this._toastEl.classList.add("show");
+    const el = (this._dialog.open && this._dialog.querySelector(".said")) || this._toastEl;      // on the remote while that is open: it covers the rest
+    el.textContent = msg;
+    el.classList.add("show");
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => this._toastEl.classList.remove("show"), ms);
+    this._toastTimer = setTimeout(() => el.classList.remove("show"), ms);
   }
 
   // ---------------------------------------------------------------- state -> picture
@@ -1937,13 +3439,20 @@ class IsoRoomCard extends HTMLElement {
     }
     const next = this._wanted();
     this._animate(next);
+    this._schedule();
   }
 
   _applies(v) {
     const d = new Date();
+    if (v.cycle) {
+      const q = (this._turns[v.name] ||= { on: false, at: +d });
+      if (!still.matches && d - q.at >= v.cycle[q.on ? 1 : 0] * 1000) { q.on = !q.on; q.at = +d; }
+      return q.on;
+    }
+    if (v.act) { const p = this._acting(v.act), on = !!p && (!v.beat || ((d - p.since) / 1000) % (v.beat[0] + v.beat[1]) < v.beat[0]); if (on || !v.entity) return on; }
     if (v.months && !list(v.months).includes(d.getMonth() + 1)) return false;
     if (v.days && !list(v.days).includes(d.getDay())) return false;
-    if (v.today) { const s = this._st(v.entity)?.attributes, t = s?.start_time && new Date(String(s.start_time).replace(" ", "T")); return !!t && t.toDateString() === d.toDateString(); }
+    if (v.today) return this._plays(v.entity);
     const s = v.entity && this._st(v.entity);
     if (v.entity && this._charge(v.entity) <= 5) return false;
     if (v.minutes && Date.now() - new Date(s?.last_changed || 0) > v.minutes * 60000) return false;
@@ -1981,9 +3490,11 @@ class IsoRoomCard extends HTMLElement {
       t[`g ${p.layer}`] = on ? 1 : 0;
       if (on && g.asked) t.hush = 1;
     }
+    for (const g of this._extras("glows")) if (this._layers[g.layer]) t[`g ${g.layer}`] = this._acting(g.act) && this._has([g.layer]) ? 1 : 0;
     for (const v of this._extras("variants")) {
       if (!this._layers[`v_${v.name}_base_day`]) continue;
-      const on = this._applies(v), need = [t.night < 1 && `v_${v.name}_base_day`, t.night > 0 && `v_${v.name}_base_night`, ...(on ? [...lamps(`v_${v.name}_`), ...glows(`v_${v.name}_`)] : [])].filter((n) => n && this._layers[n]);
+      const on = this._applies(v), pre = `v_${v.name}_`, need = [t.night < 1 && `v_${v.name}_base_day`, t.night > 0 && `v_${v.name}_base_night`, ...(on ? [...lamps(pre), ...glows(pre)] : [])].filter((n) => n && this._layers[n]);
+      if (v.slide && !still.matches) need.push(...[`drape_${v.name}`, ...need.map((n) => n.replace("v_", "clean_"))].filter((n) => this._layers[n]));
       t[`v ${v.name}`] = on && this._has(need) ? 1 : on ? cur[`v ${v.name}`] || 0 : 0;
     }
     for (const o of c.overlays) {
@@ -1999,15 +3510,18 @@ class IsoRoomCard extends HTMLElement {
     }
     const all = [...list(c.cover), ...c.covers];   // daylight fades as the blinds come down, also seen from the side where they don't show
     t.dim = all.length ? 1 - 0.42 * (1 - all.reduce((a, cv) => a + (t[`c ${cv.layer_prefix || "blind_"}`] ?? this._position(cv.entity)), 0) / 100 / all.length) : 1;
+    for (const a of this._acts()) if (a.shade && this._acting(a.name)) t.dim *= 1 - a.shade;      // curtains take a little of it too
     return t;
   }
 
   _animate(to) {
     cancelAnimationFrame(this._raf);
+    this._aim = to;
     const from = this._cur, turn = Math.max(0, ...Object.keys(to).filter((k) => from && k.startsWith("c ")).map((k) => Math.abs(to[k] - (from[k] ?? to[k]))));
     if (!from || document.hidden || !this.isConnected || Object.values(this._wish).some((w) => w.live && w.attributes?.current_position != null)) { this._cur = to; return this._paint(); }   // nothing to glide from, nobody watching (no frames then either), or a shutter that hangs on a finger
     if (Object.keys(to).every((k) => from[k] === to[k])) { this._cur = to; return this._paint(); }
-    const t0 = performance.now(), quick = Object.values(this._wish).some((w) => w.attributes?.brightness != null), slow = Object.keys(to).some((k) => /^(g |hush)/.test(k) && Math.abs((from[k] ?? 0) - to[k]) > 0.02), dur = slow ? 1500 : quick ? 90 : 420 + turn * 9;   // a shutter takes its time
+    const t0 = performance.now(), quick = Object.values(this._wish).some((w) => w.attributes?.brightness != null), slow = Object.keys(to).some((k) => /^(g |hush)/.test(k) && Math.abs((from[k] ?? 0) - to[k]) > 0.02), asked = (v) => Math.max(this._play[v.act]?.since || 0, this._play[v.act]?.end || 0) > Date.now() - 4000, own = this._extras("variants").find((v) => (v.beat || v.cycle || (v.slide && asked(v))) && (from[`v ${v.name}`] ?? 0) !== to[`v ${v.name}`]), dur = own ? (own.beat ? 150 : own.slide && still.matches ? 400 : own.slide ? 1700 : 1600) : slow ? 1500 : quick ? 90 : 420 + turn * 9;   // a shutter takes its time, two pictures that take turns even more
+    this._slides = own?.slide ? own.name : "";      // curtains only run along their rail after a tap: what was drawn when the room is opened simply is
     const step = (now) => {
       const p = clamp((now - t0) / dur, 0, 1), e = p * p * (3 - 2 * p);
       this._cur = Object.fromEntries(Object.entries(to).map(([k, v]) => [k, lerp(from[k] ?? (/^([kpvog] |hush)/.test(k) ? 0 : v), v, e)]));
@@ -2053,8 +3567,18 @@ class IsoRoomCard extends HTMLElement {
     const shine = (prefix) => c.power.filter((pw) => cur[`p ${pw.layer}`] > 0.004 && ok(prefix + pw.layer)).map((pw) => [L[prefix + pw.layer], [1, 1, 1].map(() => quiet * cur[`p ${pw.layer}`] * (pw.gain ?? 1) * lerp(pw.day_gain ?? 1, 1, n)), 0]);
     room.push(...shine(""));
     for (const pl of this._pulses()) if (cur[`g ${pl.layer}`] > 0.004 && ok(pl.layer)) room.push([L[pl.layer], [1, 1, 1].map(() => cur[`g ${pl.layer}`] * (pl.gain ?? 1)), 0]);
+    for (const g of this._extras("glows")) if (cur[`g ${g.layer}`] > 0.004 && ok(g.layer)) room.push([L[g.layer], [1, 1, 1].map(() => cur[`g ${g.layer}`] * (g.gain ?? 1) * lerp(0.6, 1, n)), 0]);
     const groups = [{ k: 1, draws: room }];
-    for (const v of this._extras("variants")) if (cur[`v ${v.name}`] > 0.004) groups.push({ k: cur[`v ${v.name}`], draws: [...lit(`v_${v.name}_base_day`, `v_${v.name}_base_night`, lamps(`v_${v.name}_`)), ...shine(`v_${v.name}_`)] });
+    // cloth on its way: how far it is, and its hem comes a little behind
+    const drape = (v, draws) => {
+      const at = cur[`v ${v.name}`], pl = v.slide && sc.planes?.[v.slide.plane], own = new Map(Object.keys(L).filter((n) => n.startsWith(`clean_${v.name}_`) && ok(n)).map((n) => [L[n.replace("clean_", "v_")], L[n]]));
+      if (!pl || at > 0.998 || still.matches || this._slides !== v.name || !ok(`drape_${v.name}`) || draws.some(([l]) => !own.has(l))) return null;
+      return { ...v.slide, ...pl, mask: L[`drape_${v.name}`], clean: (l) => own.get(l), at, lag: v.slide.h * 0.075 * Math.sin(Math.PI * at) * Math.sign((this._aim?.[`v ${v.name}`] ?? at) - at) };
+    };
+    for (const v of this._extras("variants")) if (cur[`v ${v.name}`] > 0.004) {
+      const draws = [...lit(`v_${v.name}_base_day`, `v_${v.name}_base_night`, lamps(`v_${v.name}_`)), ...shine(`v_${v.name}_`)];
+      groups.push({ k: cur[`v ${v.name}`], drape: drape(v, draws), draws });
+    }
     for (const cv of this._covers()) {
       const sh = this._shutter(cv.layer_prefix), shade = this._shades().map(([name, , ...how]) => [`${cv.layer_prefix}0_${name}`, ...how]);
       if (sh) { groups.push({ k: 1, shutter: { ...sh, down: this._down(sh, cur[`c ${cv.layer_prefix}`]) }, draws: lit(`${cv.layer_prefix}0`, null, shade) }); continue; }
