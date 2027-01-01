@@ -85,7 +85,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.9.0";
+const ISO_VERSION = "0.9.1";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -1176,6 +1176,7 @@ const STYLE = `
   @media (hover: hover) { .sp .k:hover { background: rgba(255,255,255,.16); } } .sp .k:active { transform: scale(.96); background: rgba(255,255,255,.24); } .sp .k:focus-visible { outline: 2px solid #9cd0ff; outline-offset: 2px; } .sp .k[hidden], .sp [hidden] { display: none !important; }
   .sp .k.on { background: #ffd9ae; color: #2a2118; } .sp .k.go { background: #9cd0ff; color: #10202e; } .sp .two .k { justify-content: flex-start; min-height: 56px; min-width: 0; } .sp .two .k.all { grid-column: 1 / -1; } .sp .k > span { min-width: 0; } .sp .two .k b, .sp .two .k small { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sp .two .k small { font-size: 11.5px; font-weight: 400; color: rgba(255,255,255,.7); }
   .sp .music .k ha-icon { color: #e5a00d; } .sp .book .k ha-icon { color: #8ce8a6; } .sp .keys { justify-content: center; margin-top: 4px; } .sp .keys .k { flex: 1; } .sp .k ha-icon { flex: none; }
+  .sp .book .none { margin: 0 2px; font-size: 13px; color: rgba(255,255,255,.72); }
   .sp .where .k { min-height: 38px; padding: 4px 13px; border-radius: 19px; } .sp .where { margin-top: 2px; } .sp .loud { margin-top: 10px; } .sp .loud .k { padding: 0; width: 46px; flex: none; }
   .sp input[type=range] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: #ffd9ae; touch-action: none; } .sp .loud output { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
   .sp input[type=text] { flex: 1; min-width: 0; height: 46px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(255,255,255,.22); background: rgba(0,0,0,.25); color: #fff; font: inherit; font-size: 16px; padding: 0 13px; outline: none; } .sp input[type=text]:focus { border-color: #9cd0ff; }
@@ -2904,7 +2905,7 @@ class IsoRoomCard extends HTMLElement {
     });
     const up = (e) => {
       if (!down.delete(e.pointerId)) return;
-      if (pinch) { pinch = null; const p = [...down.values()][0]; pan = p ? { p, ...this._zoom } : null; if (this._zoom.z < 1.06) this._frame(true, false); return; }
+      if (pinch) { pinch = null; const p = [...down.values()][0]; pan = p ? { p, ...this._zoom, trail: [] } : null; if (this._zoom.z < 1.06) this._frame(true, false); return; }
       const q = press, last = pan?.trail?.[0], dt = last ? e.timeStamp - last.t : 0;
       if (!q && dt > 12 && dt < 140 && e.type === "pointerup") {   // let go while moving: it runs on a little
         const [vx, vy] = at(e).map((v, i) => (v - last.p[i]) / dt);
@@ -3413,8 +3414,8 @@ class IsoRoomCard extends HTMLElement {
       <div class="body"><div class="line keys" hidden>${k('data-do="media_previous_track" title="Back" aria-label="Back"', "mdi:skip-previous")}${k('data-do="media_play_pause" title="Play or pause" aria-label="Play or pause"', "mdi:pause")}${k('data-do="media_next_track" title="Next" aria-label="Next"', "mdi:skip-next")}${k('data-do="turn_off" title="Stop" aria-label="Stop"', "mdi:stop")}</div>
         <div class="line loud">${k('data-vol="-1" title="Quieter" aria-label="Quieter"', "mdi:volume-minus")}<input type="range" min="0" max="100" step="1" aria-label="Volume">${k('data-vol="1" title="Louder" aria-label="Louder"', "mdi:volume-plus")}<output></output></div>
         ${places.length > 1 ? `<h4>Play it</h4><div class="chips where">${places.map((p, i) => k(`data-to="${i}"`, "", p.name)).join("")}</div>` : ""}
-        ${list(o.books).length ? `<div class="book"><h4>Audiobook</h4><div class="two">${o.books.map((b, i) => k(`data-book="${i}"`, "mdi:book-play", `Continue ${b.name}'s`, "")).join("")}${k('data-books=""', "mdi:bookshelf", "Another book", null, "all")}</div></div>` : ""}
-        ${list(o.music).length ? `<h4>Music</h4><div class="two music">${o.music.map((m, i) => k(`data-music="${i}"`, m.icon || "mdi:music", m.name)).join("")}${k('data-more=""', "mdi:playlist-music", "More from Plex", null, "all")}</div>` : ""}
+        ${list(o.books).length ? `<div class="book"><h4>Audiobook</h4><div class="two">${o.books.map((b, i) => k(`data-book="${i}"`, "mdi:book-play", `Continue ${b.name}'s`, "")).join("")}${k('data-books=""', "mdi:bookshelf", "Another book", null, "all")}</div><p class="none"></p></div>` : ""}
+        ${list(o.music).length ? `<h4>Music</h4><div class="two music">${o.music.map((m, i) => k(`data-music="${i}"`, m.icon || "mdi:music", m.name)).join("")}${k('data-more=""', "mdi:playlist-music", "More from Plex", null, o.music.length % 2 ? "" : "all")}</div>` : ""}
         ${say ? `<div class="say"><h4>Say something</h4><div class="chips phrases"></div><form class="line"><input type="text" maxlength="250" placeholder="Type what it should say" aria-label="What it should say" enterkeyhint="send" autocomplete="off">${k('data-say="" title="Say it" aria-label="Say it"', "mdi:bullhorn", "", null, "go")}</form>${list(say.languages).length > 1 ? `<div class="chips lang">${say.languages.map((l, i) => k(`data-lang="${i}"`, "", l.name)).join("")}</div>` : ""}</div>` : ""}
         ${list(o.sounds).length ? `<h4>Sounds</h4><div class="chips">${o.sounds.map((s, i) => k(`data-sound="${i}"`, s.icon, s.name)).join("")}</div>` : ""}</div><div class="said" role="status"></div>`;
     const q = (s) => d.querySelector(s), all = (s, f) => d.querySelectorAll(s).forEach(f), st = () => this._st(to.entity), here = () => (to === places[0] ? name : to.name), range = q("input[type=range]"), input = q("input[type=text]");
@@ -3423,7 +3424,7 @@ class IsoRoomCard extends HTMLElement {
     const speak = (text) => {
       if (!text || gone()) return false;
       this._haptic("medium"); this._toast(`${here()} says: ${text}`, 4000);
-      this._call("script", say.script, to.entity, { message: text, ...(tongue() ? { language: tongue().code } : {}) });
+      this._call(say.domain || "script", say.service || say.script, to.entity, { message: text, ...(tongue() ? { language: tongue().code } : {}) });
       return true;
     };
     const phrases = () => { const box = q(".phrases"); if (!box) return; const t = [...own(), ...list(say.phrases)]; box.innerHTML = [...new Set(t)].map((x) => k("", "", x)).join(""); box.querySelectorAll(".k").forEach((b) => b.addEventListener("click", () => speak(b.textContent))); };
@@ -3441,7 +3442,7 @@ class IsoRoomCard extends HTMLElement {
       const s = st(), a = s?.attributes || {}, plays = ["playing", "paused", "buffering"].includes(s?.state);
       if (!drags) { const v = a.volume_level; range.value = v == null ? 0 : Math.round(v * 100); q("output").textContent = v == null ? "–" : `${range.value}%`; range.style.opacity = v == null ? 0.45 : ""; }
       list(o.books).forEach((b, i) => { const e = q(`[data-book="${i}"]`), x = list(this._st(b.entity)?.attributes.books); e.hidden = !x.length; if (x.length) e.querySelector("small").textContent = [x[0].title, x[0].left].filter(Boolean).join(" · "); });
-      const box = q(".book"); if (box) { box.hidden = !box.querySelector("[data-book]:not([hidden])"); const seen = box.querySelectorAll("[data-book]:not([hidden])"); seen.forEach((e) => e.classList.toggle("all", seen.length === 1)); q("[data-books]").hidden = !o.books.some((b) => list(this._st(b.entity)?.attributes.books).length > 1); }
+      const box = q(".book"); if (box) { const idle = o.books.filter((b) => Array.isArray(this._st(b.entity)?.attributes.books) && !this._st(b.entity).attributes.books.length), some = box.querySelector("[data-book]:not([hidden])"), note = q(".book .none"); box.hidden = !some && !idle.length; note.hidden = !!some || !idle.length; note.textContent = idle.length ? `No book started yet by ${idle.map((b) => b.name).join(" or ")}. Start one once in Audiobookshelf, then it goes on from here.` : ""; const seen = box.querySelectorAll("[data-book]:not([hidden])"); seen.forEach((e) => e.classList.toggle("all", seen.length === 1)); q("[data-books]").hidden = !o.books.some((b) => list(this._st(b.entity)?.attributes.books).length > 1); }
       if (was === (was = JSON.stringify([to.entity, s?.state, a.media_title, a.media_artist, a.media_album_name, a.app_name, a.entity_picture]))) return;
       const pic = plays && a.entity_picture ? `url(${JSON.stringify(a.entity_picture)})` : "";
       d.classList.toggle("plays", !!pic); q(".blur").style.backgroundImage = pic; q(".art").style.backgroundImage = pic; q(".art ha-icon").style.display = pic ? "none" : "";
@@ -3464,6 +3465,7 @@ class IsoRoomCard extends HTMLElement {
     all("[data-to]", (b, i) => b.addEventListener("click", () => { to = places[i]; clearTimeout(drags); drags = 0; this._haptic(); show(); }));
     all("[data-music]", (b, i) => b.addEventListener("click", async () => {
       const m = o.music[i], words = `${m.name} on ${here()}`;
+      if (m.id) return play(m.id, m.type || "music", words);
       if (m.title) return play(`plex://${JSON.stringify({ playlist_name: m.title, ...(m.shuffle ? { shuffle: 1 } : {}) })}`, "playlist", words);
       if (gone()) return;
       this._toast("Asking Plex…", 8000);
