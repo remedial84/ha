@@ -23,6 +23,7 @@
  *                                  A variant with slide {plane, h, ends: [[fixed edge, width when drawn, width when pushed together]]} (cm from the middle of `plane`) is cloth on a rail: it slides, folds
  *                                  and all. drape_<variant>: where it shows once it is drawn, without what stands in front of it. clean_<variant>_<layer>: that cloth by itself
  *   scene.fx.koi / baths / flows / sparks / twinkle        water with fish in it, water that rises, power on its way, a wand, jewels: where they are. `flows` needs the option of that name
+ *                                  how: "drums" (planes dr_*, kit: {drum: [u, v, w, radius]}), "piano" (plane over the keys), "worship": heard as well, on the phone or computer that was tapped
  *   scene.portals                  doorways without a door: their whole opening can be tapped, a small arrow says so
  *   scene.parts                    {region: [polygon]}: the same thing in a second place (a room's other window, round the corner)
  *   scene.fx.shutters              [{prefix, plane, h, rest, slat, rail}]: roller shutters drawn once, all the way down, as <prefix>0. As much of one shows as hangs down (cm; plane = middle of the
@@ -37,6 +38,8 @@
  *             tap: controls. A shutter has a handle on its lower edge: drag it up or down (or hold the window, then drag); a tap on the handle stops it while it moves
  *   power:    [{layer, region, entity, state_entity, name, gain, day_gain}]   glow while on (TV, PC, lit windows; day_gain: how much of it shows by day). tap: controls, hold: asks what to do (switch, controls, note)
  *   overlays: [{entity, prefix}]
+ *   clips:    {camera}      this page plays a clip of Frigate when its address ends in ?clip=<event id> (for messages on a phone). camera: what "Camera now" opens
+ *   acts:     [{name, title, icon, how: "feed", region, day, fed}]     day: a sensor that is on when the fish should be fed: it glows then. fed: an input_datetime with the day somebody last did
  *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path, words: [off, on], battery}]     path: a tap opens that page
  *             hold: "toggle": holding asks first, then switches
  *             button: true gives something small a floating button of its own beside it, with a dashed line to it (cameras have one by themselves; false: no button)
@@ -87,7 +90,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.9.2";
+const ISO_VERSION = "0.9.3";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -601,6 +604,83 @@ class Swarm {
     return this.all.length > 0;
   }
 }
+
+// Sounds, made here from nothing, for the phone or the computer that was tapped. Each gives the samples of one stroke, -1 to 1
+const INSTRUMENTS = {
+  piano(sr, m) {
+    const f = 440 * 2 ** ((m - 69) / 12), n = Math.round(sr * clamp(2.6 - (m - 48) * 0.022, 1.1, 2.6)), out = new Float32Array(n), slow = 1.5 * 2 ** (-(m - 60) / 26);
+    for (let k = 1; k <= 12; k++) {
+      const g = f * k * Math.sqrt(1 + 0.00035 * k * k), a = (0.42 * Math.abs(Math.sin((Math.PI * k) / 7.3))) / k ** 1.05;
+      if (g > sr * 0.42) break;
+      for (const cent of [-0.0002, 0.0002]) {      // two strings, a hair apart
+        const w = (TAU * g * (1 + cent)) / sr, c = 2 * Math.cos(w), fade = Math.exp(-(1 + 0.42 * k) / (slow * sr));
+        let y1 = -Math.sin(w), y2 = -Math.sin(2 * w), e = a;
+        for (let i = 0; i < n; i++) { const y = c * y1 - y2; y2 = y1; y1 = y; out[i] += y * e; e *= fade; }
+      }
+    }
+    let low = 0;
+    for (let i = 0; i < n; i++) { const t = i / sr; low += (rnd(-1, 1) - low) * 0.12; out[i] = (out[i] + low * 0.5 * Math.exp(-t * 90)) * Math.min(1, t / 0.002) * Math.min(1, (n - i) / (sr * 0.12)); }
+    return out;
+  },
+  kick: (sr) => stroke(sr, 0.5, (t, s) => { s.p += (TAU * (46 + 125 * Math.exp(-t * 32))) / sr; return Math.sin(s.p) * Math.exp(-t * 8.5) * 1.05 + rnd(-1, 1) * 0.25 * Math.exp(-t * 220); }),
+  snare: (sr) => stroke(sr, 0.34, (t, s) => { const x = rnd(-1, 1), y = x - s.a; s.a = x; s.p += (TAU * (182 + 60 * Math.exp(-t * 60))) / sr; return y * 0.4 * Math.exp(-t * 15) + (Math.sin(s.p) * 0.55 + Math.sin(s.p * 1.78) * 0.25) * Math.exp(-t * 24); }),
+  tom: (sr, f) => stroke(sr, 0.7, (t, s) => { s.p += (TAU * f * (1 + 0.55 * Math.exp(-t * 24))) / sr; return (Math.sin(s.p) + 0.22 * Math.sin(s.p * 1.59)) * 0.8 * Math.exp(-t * 6.2) + rnd(-1, 1) * 0.16 * Math.exp(-t * 90); }),
+  cymbal: (sr, long) => stroke(sr, long ? 2.4 : 0.5, (t, s) => { let m = 0; for (const f of [317, 421, 553, 799, 1049, 1381]) m += (t * f * 3.1) % 1 < 0.5 ? 1 : -1; const x = m / 6 * 0.6 + rnd(-1, 1) * 0.7, y = x - s.a, z = y - s.b; s.a = x; s.b = y; return z * (long ? 0.6 * Math.exp(-t * 2.1) : 0.34 * Math.exp(-t * 9)); }),
+  roar(sr) {
+    const T = 2.7, form = [[1, 0.15], [0.75, 0.17], [0.4, 0.2]].map(([g, q]) => ({ g, q, a: 0, b: 0 }));
+    let ph = 0, slow = 0, breath = 0;
+    return stroke(sr, T, (t) => {
+      const up = smooth(t / 0.32), down = smooth((t - 1.25) / 1.3), open = up * (1 - 0.75 * down);
+      slow += (rnd(-1, 1) - slow) * 0.004; breath += (rnd(-1, 1) - breath) * 0.35;
+      ph += ((68 + 72 * open) * (1 + 1.1 * slow + 0.03 * Math.sin(t * 34))) / sr;
+      const saw = (q) => 1 - 2 * (q % 1), rough = 0.62 + 0.38 * Math.sin(TAU * 27 * t + 5 * Math.sin(t * 9)), src = (saw(ph) * 0.7 + saw(ph / 2) * 0.55) * rough + breath * (0.35 + 0.5 * down);
+      let y = 0;
+      [300 + 420 * open, 780 + 420 * open, 2300].forEach((f, i) => { const o = form[i], w = 2 * Math.sin((Math.PI * f) / sr); o.a += w * o.b; const high = src - o.a - o.q * 2.2 * o.b; o.b += w * high; y += o.b * o.g; });      // throat and mouth
+      return Math.tanh(y * 2.4) * Math.min(1, t / 0.07) * smooth((T - t) / 0.75);
+    });
+  },
+};
+const stroke = (sr, secs, f) => { const out = new Float32Array(Math.round(sr * secs)), s = { p: 0, a: 0, b: 0 }, n = out.length; for (let i = 0; i < n; i++) out[i] = f(i / sr, s) * Math.min(1, (n - i) / (sr * 0.02)); return out; };
+let hall = null;      // one for all cards: {ctx, out, made}
+// strokes: [{t, play: [instrument, what], v}] t in seconds. -> {at: when it began (performance.now), stop}. Called straight from a tap: browsers allow no sound otherwise
+const perform = (strokes, loud = 0.8) => {
+  let from = performance.now() + 120;
+  const show = { at: () => from, stop() {}, sound: false };
+  try {
+    if (!hall) {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(), out = ctx.createDynamicsCompressor(), room = ctx.createConvolver(), wet = ctx.createGain(), n = Math.round(ctx.sampleRate * 1.1), ir = ctx.createBuffer(2, n, ctx.sampleRate);
+      for (const c of [0, 1]) { const d = ir.getChannelData(c); let low = 0; for (let i = 0; i < n; i++) { low += (rnd(-1, 1) - low) * 0.4; d[i] = low * Math.exp((-5.5 * i) / n); } }
+      room.buffer = ir; wet.gain.value = 0.16; out.threshold.value = -9; out.ratio.value = 5; out.connect(ctx.destination); room.connect(wet).connect(out);
+      hall = { ctx, out, room, made: {} };
+    }
+    const { ctx, out, room, made } = hall, all = ctx.createGain();
+    ctx.resume?.()?.catch?.(() => {});
+    all.gain.value = loud; all.connect(out); all.connect(room);
+    for (const s of strokes) { const k = s.play.join(" "); if (!made[k]) { const d = INSTRUMENTS[s.play[0]](ctx.sampleRate, s.play[1]), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.getChannelData(0).set(d); made[k] = b; } }
+    const begin = ctx.currentTime + 0.12, nodes = strokes.map((s) => { const n = ctx.createBufferSource(), g = ctx.createGain(); n.buffer = made[s.play.join(" ")]; g.gain.value = s.v ?? 1; n.connect(g).connect(all); n.start(begin + s.t); return n; });
+    const late = (ctx.outputLatency || ctx.baseLatency || 0) * 1000, t0 = performance.now() + (begin - ctx.currentTime) * 1000 + late;
+    from = t0; show.sound = true;
+    show.at = () => (ctx.state === "running" ? (from = lerp(from, performance.now() + (begin - ctx.currentTime) * 1000 + late, 0.05)) : from);      // the picture keeps time with what is heard
+    show.stop = () => { const t = ctx.currentTime; all.gain.setValueAtTime(loud, t); all.gain.linearRampToValueAtTime(0, t + 0.15); for (const n of nodes) try { n.stop(t + 0.2); } catch {} setTimeout(() => all.disconnect(), 400); };
+  } catch (e) { console.warn("iso-room-card: no sound", e); }
+  return show;
+};
+// The drums: [beat, drum, how hard]. R and L: which stick
+const GROOVE = (() => {
+  const B = 60 / 118, out = [], hit = (b, on, v = 1, hand = "") => out.push({ t: b * B, on, v, hand, play: on === "cymbal" ? ["cymbal", v > 0.9 ? 1 : 0] : on.startsWith("tom") || on === "floor" ? ["tom", { tom1: 168, tom2: 132, floor: 88 }[on]] : [on] });
+  for (let bar = 0; bar < 3; bar++) { const b = bar * 4; for (let i = 0; i < 8; i++) hit(b + i / 2, "cymbal", i % 2 ? 0.45 : 0.75, "R"); for (const k of bar === 1 ? [0, 1.5, 2.5] : [0, 2, 2.5]) hit(b + k, "kick"); for (const k of [1, 3]) hit(b + k, "snare", 1, "L"); if (bar) hit(b + 3.75, "snare", 0.4, "L"); }
+  ["snare", "tom1", "tom2", "floor"].forEach((d, n) => { for (let i = 0; i < 4; i++) hit(12 + n + i / 4, d, 0.7 + 0.1 * i, i % 2 ? "L" : "R"); });
+  for (const k of [12, 13, 14, 15]) hit(k, "kick", 0.7);
+  hit(16, "cymbal", 1, "R"); hit(16, "kick"); hit(16, "snare", 0.8, "L"); hit(17, "snare", 0.8, "L"); hit(17.5, "floor", 0.9, "L"); hit(18, "cymbal", 1, "R"); hit(18, "kick");
+  return out.sort((a, b) => a.t - b.t);
+})();
+// Fuer Elise, as far as everybody knows it. Per bar of six: right hand, left hand ("." nothing)
+const ELISE = (() => {
+  const S = 0.18, N = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, num = (s) => 12 * (+s.slice(-1) + 1) + N[s[0]] + (s[1] === "#" ? 1 : 0), A = ["E5 D#5 E5 B4 D5 C5|. . . . . .", "A4 . . C4 E4 A4|A2 E3 A3 . . .", "B4 . . E4 G#4 B4|E2 E3 G#3 . . .", "C5 . . E4 E5 D#5|A2 E3 A3 . . .", "E5 D#5 E5 B4 D5 C5|. . . . . .", "A4 . . C4 E4 A4|A2 E3 A3 . . .", "B4 . . E4 C5 B4|E2 E3 G#3 . . ."];
+  const bars = [". . . . E5 D#5|. . . . . .", ...A, "A4 . . B4 C5 D5|A2 E3 A3 . . .", "E5 . . G4 F5 E5|C3 G3 C4 . . .", "D5 . . F4 E5 D5|G2 G3 B3 . . .", "C5 . . E4 D5 C5|A2 E3 A3 . . .", "B4 . E4 E5 E5 D#5|E2 E3 . . . .", ...A, "A4 . . . . .|A2 E3 A3 . . ."], out = [];
+  bars.forEach((b, n) => b.split("|").forEach((h, hand) => h.split(" ").forEach((s, i) => { if (s !== ".") out.push({ t: ((n - 1) * 6 + i + 2) * S + (n > 17 ? i * 0.05 : 0), key: num(s), v: hand ? 0.5 : i ? 0.72 : 0.85, play: ["piano", num(s)] }); })));
+  return out.sort((a, b) => a.t - b.t);
+})();
 
 // Koi: how long (cm), body and fins, and patches of another colour: [where along the body (0 nose, 1 tail), how far to the side (-1 to 1), half its length, half its width (parts of the fish), colour]
 const KOI = [
@@ -1164,6 +1244,7 @@ const STYLE = `
 
   /* a speaker's window */
   dialog.sp { width: min(430px, calc(100vw - 16px)); max-height: min(780px, calc(100dvh - 24px)); padding: 0; border-radius: 26px; overflow: hidden; background: linear-gradient(#262b38, #1b1f29); box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.09); }
+  .clip video { display: block; width: 100%; max-height: 62dvh; background: #000; aspect-ratio: 16 / 9; object-fit: contain; } .clip p { margin: 0; padding: 12px 18px 0; color: #dfe6f2; text-align: center; } .clip p:empty { display: none; } .clip .row { padding: 14px 16px 16px; } dialog.clip { width: min(760px, calc(100vw - 16px)); }
   dialog.sp[open] { display: flex; flex-direction: column; animation: come .26s ease-out; }
   @media (max-width: 700px) { dialog.sp { margin: auto auto calc(8px + env(safe-area-inset-bottom, 0px)); } }
   .sp .top { position: relative; flex: none; display: flex; align-items: center; gap: 13px; padding: 14px 62px 12px 14px; overflow: hidden; }
@@ -1272,7 +1353,7 @@ class IsoRoomCard extends HTMLElement {
     });
     c.doors = c.doors.map((d) => ({ region: `door_${last(d.path, "/")}`, ...d }));
     const at = c.house.flatMap((h) => [h.entity, h.grid, h.when?.entity, h.zones, Object.values(h.busy || {}), list(h.bins).map((b) => b.entity), list(h.groups).map((g) => g.lights)]).flat(2);
-    this._ids = [...new Set([c.sun, ...at, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...c.acts.flatMap((a) => [a.day, a.today]), ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
+    this._ids = [...new Set([c.sun, ...at, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...c.acts.flatMap((a) => [a.day, a.fed, a.today]), ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
       ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.doors, c.clocks, c.screens, c.signs, c.sprays].flat().map((x) => x.entity), ...c.flows.flatMap((f) => [f.sun, f.grid]), ...c.screens.flatMap((x) => [x.picture, x.plex]),
       ...c.info.flatMap((x) => [x.full?.entity, x.remote?.screen, x.remote?.plex, x.remote?.send, ...list(x.remote?.volume).map((v) => v.entity || v), x.wash?.turn, ...list(x.remote?.extras).map((e) => e.entity)]), ...[...c.info, ...c.variants, ...c.doors, ...c.house].map((x) => x.battery)].flat().filter(Boolean))];
     this._stop();
@@ -1303,6 +1384,7 @@ class IsoRoomCard extends HTMLElement {
     this._startFx();
     const side = this._asked();
     if (side != null && side !== this._sideNow) this._turn();
+    this._clip();
   }
 
   // Home Assistant keeps every view you visit: give the big pictures back while this one is off screen
@@ -1316,6 +1398,7 @@ class IsoRoomCard extends HTMLElement {
     cancelAnimationFrame(this._raf);
     cancelAnimationFrame(this._rolling); this._rolling = 0;
     this._page?.close();
+    if (this._show_) { this._show_.stop(); this._show_ = null; for (const a of this._acts()) if (["drums", "piano", "worship"].includes(a.how) && this._play[a.name]) this._play[a.name].end ||= Date.now(); }
     clearTimeout(this._beat);
     for (const t of this._timers || []) clearInterval(t);
     this._timers = [];
@@ -1362,7 +1445,8 @@ class IsoRoomCard extends HTMLElement {
     if (ask != null) memory.set(`side ${key}`, ask);
     const saved = ask == null ? memory.get(`side ${key}`) : String(ask), side = c.turn_path && (saved == null ? c.start_turned : saved === "1") ? 1 : 0;
     const canvas = this._canvas;
-    this._show(side).then(() => this._hello(key)).catch((e) => {
+    if (c.clips) window.addEventListener("location-changed", () => this._clip());
+    this._show(side).then(() => { this._hello(key); this._clip(); }).catch((e) => {
       if (canvas !== this._canvas) return;   // set up again meanwhile: that one no longer matters
       q(".loading").textContent = `Couldn't load this room: ${e.message}`;
       console.error("iso-room-card", e);
@@ -1654,7 +1738,7 @@ class IsoRoomCard extends HTMLElement {
       if (a.button && made[a.region]) { small.push({ it: a, r: made[a.region], tap: () => this._perform(a.name) }); continue; }      // something else already happens where it is tapped
       const r = region(a.region, a.say?.[0] || a.title || a.name, () => this._perform(a.name));
       if (a.button && r) small.push({ it: a, r, tap: () => this._perform(a.name) });
-      if (r && a.day) this._marks.push(() => r.el.classList.toggle("due", this._st(a.day)?.state === "on"));
+      if (r && a.day) this._marks.push(() => r.el.classList.toggle("due", this._hungry(a)));
       if (r && a.say?.[1]) this._marks.push(() => r.call(a.say[this._acting(a.name) ? 1 : 0]));
       const r2 = a.shut && region(a.shut, a.say?.[1] || a.title || a.name, () => this._perform(a.name));      // a curtain drawn across a door is in front of it
       if (r2) this._marks.push(() => { const on = !!this._acting(a.name); r2.hide(!on); for (const w of [r, ...ways.filter((w) => w.key === a.blocks)]) w?.hide(on); });
@@ -1833,7 +1917,7 @@ class IsoRoomCard extends HTMLElement {
     for (const p of c.pulses) if (p.name) rest.push([{ icon: p.icon || "mdi:creation", name: p.name, tap: () => { this._stage.scrollIntoView({ block: this._fit?.phone ? "start" : "nearest", behavior: "smooth" }); this._glow(p, true); } },
       (t) => { const on = !!this._glowing(p); this._fill(t, on, 0, [255, 212, 116], list(p.words)[on ? 1 : 0] || ""); }]);
     for (const a of c.acts) if (a.icon) rest.push([{ icon: a.icon, name: a.title || a.name, tap: () => { this._stage.scrollIntoView({ block: this._fit?.phone ? "start" : "nearest", behavior: "smooth" }); this._perform(a.name); } },
-      (t) => { const on = !!this._acting(a.name), say = this._acts().find((x) => x.name === a.name)?.say || []; this._fill(t, on, 0, [255, 212, 150], a.day && this._st(a.day)?.state === "on" ? "Feeding day today" : (on && say[1]) || say[0] || ""); }]);
+      (t) => { const on = !!this._acting(a.name), say = this._acts().find((x) => x.name === a.name)?.say || []; this._fill(t, on, 0, [255, 212, 150], this._hungry(a) ? "Feeding day today" : (on && say[1]) || say[0] || ""); }]);
     if (rest.length) {
       const g = section("Also here");
       for (const [o, update] of rest) { const t = this._tile(g, o); this._tiles.push(() => update(t)); }
@@ -2371,6 +2455,7 @@ class IsoRoomCard extends HTMLElement {
     if (a.how === "wedding") return this._story(a);
     if (a.how === "paint") return this._easel(a);
     if (a.how === "feed") return this._feed(a);
+    if (["drums", "piano", "worship"].includes(a.how)) return this._concert(a);
     const now = Date.now(), was = this._acting(name), long = secs ?? a.secs;
     for (const v of this._extras("variants")) if (v.act === name && v.cycle) { const q = this._turns[v.name]; if (q) { q.on = !q.on; q.at = now; } }
     this._play[name] = was && a.say?.[1] ? { ...was, end: now } : { since: now, until: long ? now + long * 1000 : 0, end: 0 };
@@ -2406,9 +2491,153 @@ class IsoRoomCard extends HTMLElement {
     for (const n of ["pointerdown", "pointerup", "pointermove"]) box.addEventListener(n, (e) => e.stopPropagation());
   }
 
+  // Something that is heard as well as seen: a tap starts it, with the sound on this phone or computer, another one stops it
+  _concert(a) {
+    const now = Date.now(), on = this._acting(a.name);
+    this._show_?.stop(); this._show_ = null;
+    if (on) { this._play[a.name] = { ...on, end: now }; this._nearer(); this._changed(); return; }
+    for (const b of this._acts()) if (["drums", "piano", "worship"].includes(b.how) && this._acting(b.name)) this._play[b.name].end = now;
+    this._show_ = perform(a.how === "drums" ? GROOVE : a.how === "piano" ? ELISE : [0.35, 3.7].map((t) => ({ t, play: ["roar"] })), { worship: 1, piano: 0.5, drums: 0.45 }[a.how]);
+    this._play[a.name] = { since: now, until: now + a.secs * 1000, end: 0 };
+    const pl = this._scene.planes?.[{ drums: "dr_snare", piano: "piano", worship: "monkey" }[a.how]];
+    if (pl) this._nearer(a.how === "drums" ? this._kit(a)(0, 0, 50) : pl.c, a);
+    if (a.how === "worship" && !still.matches) for (const t of [350, 3700]) this._timers.push(setTimeout(() => this._acting(a.name) && this._stage.animate(Array.from({ length: 26 }, (_, i) => { const k = 5 * Math.sin((Math.PI * Math.min(i + 3, 25)) / 25); return { transform: `translate(${rnd(-k, k)}px,${rnd(-k, k)}px)` }; }).concat({ transform: "none" }), { duration: 1500 }), t + 100));
+    this._changed(); this._roll(true);
+  }
+
+  // The view goes closer to a spot for as long as an act takes, and back again unless somebody has moved it. Without a spot: back now
+  _nearer(at, a) {
+    const back = () => { const c = this._closer; this._closer = null; if (c && c.mine === this._zoom && cards.has(this)) this._setZoom(c.was.z, c.was.x, c.was.y, true); };
+    if (!at) return back();
+    const { phone, area, w } = this._fit, k = w / this._scene.size[0], z = phone ? 3.4 : 1.9, was = this._closer?.was || { ...this._zoom }, since = this._play[a.name].since;
+    if (still.matches || (this._zoom.z >= z && !this._closer)) return;
+    this._setZoom(z, (area[0] + area[2]) / 2 - at[0] * k * z, (area[1] + area[3]) / 2 - at[1] * k * z, true); this._closer = { was, mine: this._zoom };
+    this._timers.push(setTimeout(() => { if (this._play[a.name]?.since === since && !this._play[a.name].end) back(); }, a.secs * 1000));
+  }
+
+  // From centimetres in the drum kit's own room (u to the right, v to the front, w up) to the picture
+  _kit(a) {
+    const pl = this._scene.planes.dr_snare, [u0, v0, w0] = a.kit.snare, up = Math.sqrt(Math.max(0, pl.u[0] ** 2 + pl.v[0] ** 2 - pl.u[1] ** 2 - pl.v[1] ** 2));
+    return (u, v, w) => [pl.c[0] + pl.u[0] * (u - u0) - pl.v[0] * (v - v0), pl.c[1] + pl.u[1] * (u - u0) - pl.v[1] * (v - v0) - up * (w - w0)];
+  }
+
+  // Two sticks that play by themselves, skins that ripple, and notes
+  _drums(a) {
+    const P = this._scene.planes, at = this._kit(a), swarm = new Swarm(), C = at(0, 0, 60), unit = Math.hypot(P.dr_snare.u[0], P.dr_snare.v[0]), R = 200 * unit, hands = ["R", "L"].map((h) => GROOVE.filter((g) => g.hand === h)), home = { R: [-24, -72, 98], L: [-2, -76, 98] }, WOOD = ["#8a5a2c", "#e9c48c", "#fbe6c0"];
+    let told = -1;
+    this._film([C[0] - R, C[1] - R * 1.1, 2 * R, 1.9 * R], (x, t, dt, px) => {
+      const p = this._acting(a.name), s = this._show_, now = s ? (performance.now() - s.at()) / 1000 : -1;
+      if (!p || !s) { told = -1; return swarm.draw(x, dt); }
+      for (const g of GROOVE) {
+        const age = now - g.t, pl = P[`dr_${g.on}`], r = a.kit[g.on][3];
+        if (age < 0 || age > 0.5) continue;
+        if (g.t > told) { told = g.t; if (g.v > 0.6) { const c = at(...a.kit[g.on]); swarm.add({ x: c[0] + rnd(-8, 8) * unit, y: c[1] - 6 * unit, vx: rnd(-26, 26) * px, vy: rnd(-85, -50) * px, g: 20 * px, sway: 2 * px, size: rnd(5, 9) * px, life: rnd(0.9, 1.5), color: pick(["#ffd166", "#7fd8ff", "#ff8fab", "#b8f28c"]), shape: pick(["note", "note", "star"]), turn: rnd(-0.3, 0.3) }); } }
+        if (!pl) continue;
+        x.globalCompositeOperation = "lighter";
+        for (const q of [0, 0.09]) {      // rings that run out over the skin
+          const f = (age - q) / 0.38; if (f < 0 || f > 1) continue;
+          const d = r * (0.15 + 0.85 * f); x.beginPath(); for (let i = 0; i <= 30; i++) x.lineTo(...this._on(pl, d * Math.cos((i * TAU) / 30), d * Math.sin((i * TAU) / 30)));
+          x.globalAlpha = (1 - f) * 0.75 * g.v; x.lineWidth = Math.max(1.4 * px, 1.2 * unit); x.strokeStyle = g.on === "cymbal" ? "#ffe2a0" : "#bff3ff"; x.stroke();
+          if (!q) { x.globalAlpha *= 0.28; x.fillStyle = x.strokeStyle; x.fill(); }
+        }
+        x.globalCompositeOperation = "source-over";
+      }
+      hands.forEach((H, n) => {
+        const i = H.findIndex((g) => g.t > now), next = H[i], last = i < 0 ? H[H.length - 1] : H[i - 1], rest = [n ? -26 : -40, -24, 84], spot = (g) => { const k = a.kit[g.on], side = g.on === "cymbal" ? [8, -4] : [n ? 3.5 : -3.5, -2]; return [k[0] + side[0], k[1] + side[1], k[2]]; };
+        const from = last ? spot(last) : rest, to = next ? spot(next) : rest, t0 = last?.t ?? -0.6, t1 = next?.t ?? t0 + 0.9, f = clamp((now - t0) / (t1 - t0), 0, 1), e = smooth(f), lift = (next ? clamp((t1 - t0) * 42, 7, 24) : 0) * Math.sin(Math.PI * f ** 1.35);
+        const tip = from.map((q, j) => lerp(q, to[j], e) + (j === 2 ? lift + 0.8 : 0)), h = home[n ? "L" : "R"], d = Math.hypot(...h.map((q, j) => q - tip[j])), end = tip.map((q, j) => q + ((h[j] - q) / d) * 41 + (j === 2 ? lift * 0.35 : 0)), A = at(...tip), B = at(...end), L = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1, nx = -(B[1] - A[1]) / L, ny = (B[0] - A[0]) / L, w = Math.max(0.95 * unit, 1.2 * px);
+        x.globalAlpha = smooth((now + 0.5) / 0.4) * smooth((a.secs - 0.4 - now) / 0.8);
+        const g = x.createLinearGradient(A[0] - nx * w, A[1] - ny * w, A[0] + nx * w, A[1] + ny * w); WOOD.forEach((c, j) => g.addColorStop([0, 0.45, 1][j], c));
+        x.fillStyle = g; x.beginPath(); x.moveTo(A[0] + nx * w * 0.5, A[1] + ny * w * 0.5); x.lineTo(B[0] + nx * w, B[1] + ny * w); x.lineTo(B[0] - nx * w, B[1] - ny * w); x.lineTo(A[0] - nx * w * 0.5, A[1] - ny * w * 0.5); x.fill();
+        x.beginPath(); x.arc(B[0], B[1], w, 0, TAU); x.fill(); x.beginPath(); x.ellipse(A[0], A[1], w * 1.5, w * 0.95, Math.atan2(B[1] - A[1], B[0] - A[0]), 0, TAU); x.fill();
+      });
+      x.globalAlpha = 1;
+      swarm.draw(x, dt);
+      return true;
+    }, { name: "drums" }).on = false;
+  }
+
+  // The keys go down and light up by themselves, and the notes fly off
+  _pianist(a, pl) {
+    const swarm = new Swarm(), unit = Math.hypot(pl.u[0], pl.v[0]), R = 90 * unit, W = 66 / 36, LOW = 36, IN = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6], DARK = [1, 3, 6, 8, 10];
+    const key = (m) => { const k = (m - LOW) % 12, i = Math.floor((m - LOW) / 12) * 7 + IN[k], dark = DARK.includes(k), u = -33 + (i + (dark ? 1 : 0.5)) * W; return { u, w: dark ? 0.55 : W / 2 - 0.08, lo: dark ? -1.5 : -6.5, hi: dark ? 6.5 : -1.5, dark }; };
+    let told = -1;
+    this._film([pl.c[0] - R, pl.c[1] - R * 1.5, 2 * R, 2 * R], (x, t, dt, px) => {
+      const p = this._acting(a.name), s = this._show_, now = s ? (performance.now() - s.at()) / 1000 : -1;
+      if (!p || !s) { told = -1; return swarm.draw(x, dt); }
+      for (const g of ELISE) {
+        const age = now - g.t; if (age < 0 || age > 0.55) continue;
+        const k = key(g.key), f = 1 - smooth((age - 0.16) / 0.38), hue = (g.key * 29) % 360, q = [[-1, k.lo], [1, k.lo], [1, k.hi], [-1, k.hi]].map(([a_, v]) => this._on(pl, k.u + a_ * k.w, v)), mid = this._on(pl, k.u, (k.lo + k.hi) / 2);
+        if (g.t > told) { told = g.t; swarm.add({ x: mid[0], y: mid[1] - 2 * unit, vx: rnd(-14, 14) * px, vy: rnd(-62, -42) * px, g: 6 * px, sway: rnd(2, 5) * px, size: rnd(6.5, 9.5) * px, life: rnd(1.6, 2.4), color: `hsl(${hue} 90% 74%)`, shape: "note", turn: rnd(-0.2, 0.2), halo: "255,236,190" }); }
+        x.globalAlpha = f; x.fillStyle = `hsl(${hue} 95% ${k.dark ? 58 : 66}%)`; x.beginPath(); q.forEach((c) => x.lineTo(...c)); x.closePath(); x.fill();
+        x.globalCompositeOperation = "lighter"; x.globalAlpha = 0.5 * f; shine(x, "255,214,140", mid[0], mid[1], Math.max(7 * unit, 9 * px)); x.globalCompositeOperation = "source-over";
+      }
+      x.globalAlpha = 1;
+      swarm.draw(x, dt);
+      return true;
+    }, { name: "piano" }).on = false;
+  }
+
+  // The giant monkey is a god: golden light round it, and a roar that can be seen
+  _worship(a, pl) {
+    const swarm = new Swarm(), up = Math.hypot(...pl.v), C = [pl.c[0], pl.c[1]], R = 120 * up;
+    let owed = 0;
+    this._film([C[0] - R, C[1] - R, 2 * R, 1.8 * R], (x, t, dt, px) => {
+      const p = this._acting(a.name), [since] = this._course(a.name), s = this._show_;
+      if (!p) return swarm.draw(x, dt);
+      const now = s ? (performance.now() - s.at()) / 1000 : since, k = smooth(since / 0.6) * smooth((a.secs - since) / 0.9);
+      x.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 16; i++) {      // rays, only from outside the monkey on
+        const at = (i * TAU) / 16 + t * 0.22, w = 0.075, r0 = 27 * up, r1 = (62 + 14 * Math.sin(t * 2.3 + i * 2.1)) * up, g = x.createRadialGradient(...C, r0, ...C, r1);
+        g.addColorStop(0, "rgba(255,214,110,0)"); g.addColorStop(0.15, "rgba(255,214,110,.5)"); g.addColorStop(1, "rgba(255,190,70,0)");
+        x.globalAlpha = k; x.fillStyle = g; x.beginPath(); x.moveTo(C[0] + r0 * Math.cos(at), C[1] + r0 * Math.sin(at)); x.lineTo(C[0] + r1 * Math.cos(at - w), C[1] + r1 * Math.sin(at - w)); x.lineTo(C[0] + r1 * Math.cos(at + w), C[1] + r1 * Math.sin(at + w)); x.fill();
+      }
+      const m = [C[0], C[1] + 2 * up];
+      for (const from of [0.35, 3.7]) for (let i = 0; i < 9; i++) {      // what is roared
+        const f = (now - from - i * 0.2) / 0.85; if (f <= 0 || f >= 1) continue;
+        x.globalAlpha = k * 0.85 * (1 - f) ** 1.3; x.strokeStyle = i % 2 ? "#ffd27a" : "#fff3d0"; x.lineWidth = (1 + 2.2 * f) * Math.max(px, 0.8 * up);
+        x.beginPath(); x.ellipse(m[0], m[1], (7 + 74 * f) * up, (5 + 50 * f) * up, 0, 0, TAU); x.stroke();
+      }
+      x.globalCompositeOperation = "source-over"; x.globalAlpha = 1;
+      if (since < a.secs - 1.4) for (owed += dt * 11; owed > 1; owed--) { const q = rnd(0, TAU), r = rnd(22, 46) * up; swarm.add({ x: C[0] + r * Math.cos(q), y: C[1] + r * Math.sin(q), vy: rnd(-22, -9) * px, size: rnd(2.6, 5.6) * px, life: rnd(0.7, 1.4), color: pick(["#fff6d8", "#ffdf8a", "#ffc94d"]), shape: "star", spin: rnd(-1, 1), halo: "255,214,120" }); }
+      swarm.draw(x, dt);
+      return true;
+    }, { name: "worship" }).on = false;
+  }
+
+  // ---------------------------------------------------------------- a clip of the camera: a message on a phone leads here (?clip=...), because the app plays no bare films
+  _clip() {
+    const c = this._config.clips, id = new URLSearchParams(location.search).get("clip"), d = this._dialog;
+    if (!c || !id || !this.isConnected || !this._hass) return;
+    history.replaceState(history.state, "", location.pathname);      // once: not again when somebody comes back to this page
+    if (!/^[\w.-]{6,60}$/.test(id)) return;
+    if (d.open) d.close();
+    setTimeout(() => {
+      const base = `/api/frigate/notifications/${id}/`; let n = 0, t = 0;
+      d.className = "sp clip";
+      d.innerHTML = `<video controls autoplay muted playsinline poster="${base}snapshot.jpg"></video><p></p><div class="row">${c.camera ? '<button class="btn live" type="button"><ha-icon icon="mdi:cctv"></ha-icon><span>Camera now</span></button>' : ""}<button class="btn no" type="button">Close</button></div>`;
+      const v = d.querySelector("video"), p = d.querySelector("p"), load = () => { if (!d.open) return; v.src = `${base}clip.mp4${n ? `?try=${n}` : ""}`; };
+      v.addEventListener("loadeddata", () => { p.textContent = ""; });
+      v.addEventListener("error", () => { if (!v.getAttribute("src")) return; p.textContent = ++n > 10 ? "The clip isn't there (any more)" : "The clip is still being made…"; if (n <= 10) t = setTimeout(load, 4000); });      // the message comes while it is still being filmed
+      d.querySelector(".no").addEventListener("click", () => d.close());
+      d.querySelector(".live")?.addEventListener("click", () => { d.close(); this._more(c.camera); });
+      d.addEventListener("close", () => { clearTimeout(t); v.pause(); v.removeAttribute("src"); v.load(); d.className = ""; d.innerHTML = ""; }, { once: true });
+      d.onclick = (e) => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close(); };
+      d.showModal(); load();
+    }, 60);
+  }
+
+  // A feeding day, and nobody has fed them yet
+  _hungry(a) {
+    if (!a.day || this._st(a.day)?.state !== "on") return false;
+    const n = new Date(), p = (v) => String(v).padStart(2, "0");
+    return !a.fed || String(this._st(a.fed)?.state).slice(0, 10) !== `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`;
+  }
+
   // Food for the fish: on a phone the picture goes closer to the pond meanwhile, and back again unless somebody has moved it
   async _feed(a) {
-    const day = a.day && this._st(a.day)?.state === "on", said = day ? a.reminds || "It's feeding day: the real ones are hungry too" : "";
+    const day = this._hungry(a), said = day ? (a.fed ? "Noted: the fish are fed today" : a.reminds || "It's feeding day: the real ones are hungry too") : "";
+    if (day && a.fed) { const n = new Date(), p = (v) => String(v).padStart(2, "0"), today = `${n.getFullYear()}-${p(n.getMonth() + 1)}-${p(n.getDate())}`; this._wishFor(a.fed, { state: today }); this._call("input_datetime", "set_datetime", a.fed, { date: today }); }
     await this._water?.ready;
     const at = !still.matches && this._water?.feed();
     if (!at) return this._toast(said || "The fish come for their food");
@@ -2552,6 +2781,7 @@ class IsoRoomCard extends HTMLElement {
     for (const s of list(fx.sparks)) if (P[s.plane]) this._wand(s, P[s.plane], P[s.tip] || P[s.plane]);
     for (const j of list(fx.twinkle)) if (P[j.plane]) this._jewels(j, P[j.plane]);
     for (const a of this._acts()) if (a.how === "charm" && P[a.region]) this._charm(a, P[a.region]);
+    for (const a of this._acts()) { if (a.how === "drums" && P.dr_snare && a.kit) this._drums(a); if (a.how === "piano" && P[a.region]) this._pianist(a, P[a.region]); if (a.how === "worship" && P[a.region]) this._worship(a, P[a.region]); }
     for (const d of list(fx.dehumidifiers)) if (P[d.plane]) this._dryer(P[d.plane], this._config.info.find((it) => it.full));
   }
 
