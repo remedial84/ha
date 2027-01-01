@@ -38,7 +38,7 @@
  *             tap: controls. A shutter has a handle on its lower edge: drag it up or down (or hold the window, then drag); a tap on the handle stops it while it moves
  *   power:    [{layer, region, entity, state_entity, name, gain, day_gain}]   glow while on (TV, PC, lit windows; day_gain: how much of it shows by day). tap: controls, hold: asks what to do (switch, controls, note)
  *   overlays: [{entity, prefix}]
- *   clips:    {camera}      this page plays a clip of Frigate when its address ends in ?clip=<event id> (for messages on a phone). camera: what "Camera now" opens
+ *   clips:    {camera}      this page plays a clip of Frigate when its address ends in ?clip=<event id> (for messages on a phone). camera: what "Camera now" shows, in the same window
  *   acts:     [{name, title, icon, how: "feed", region, day, fed}]     day: a sensor that is on when the fish should be fed: it glows then. fed: an input_datetime with the day somebody last did
  *   info:     [{entity, region, name, icon, kind: "media"|"status"|"days" (days: next event of a calendar), tap: "toggle", hold: "toggle", path, words: [off, on], battery}]     path: a tap opens that page
  *             hold: "toggle": holding asks first, then switches
@@ -46,7 +46,7 @@
  *             remote: {send, screen, plex, live, names, apps: [{name, icon, color, command, package}], extras: [{entity | command, name, icon, said, hold}]}     a TV: a tap opens a remote control. send: the remote entity, screen: the player that has a
  *                     picture of what is on the TV (also shown on the TV in the room, `picture` of `screens`), plex: the player that knows what Plex plays, command: for the TV's own command line, through `screen`
  *                     names: {package: name} for apps the card doesn't know. hold: {label, script, said} runs a script, {label, title, timer, minutes: [...]} asks how long and starts that timer (or stops it)
- *                     live: {command, from, to, url}   also in `screens`: a look at the screen itself, every ten seconds while somebody has it in view and nothing plays, once after a film has begun. command: makes a
+ *                     live: {command, from, to, url}   also in `screens`: a look at the screen itself, every ten seconds (`every` beside it: another number) while somebody has it in view and nothing plays, once after a film has begun. command: makes a
  *                     picture or a clip of one second on the TV, from: where that is, to: where Home Assistant puts it, url: where it is read from then (/media/local/...)
  *             full: {entity, below, after}      a dehumidifier: on, but using less than so many watts (after so many seconds) means that its tank is full
  *             battery: the sensor with this sensor's charge. Once empty it repeats what it saw last, so the list and the picture say so instead, and its variants stay away (a variant can name the battery too)
@@ -90,7 +90,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.9.3";
+const ISO_VERSION = "0.9.4";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -1244,7 +1244,7 @@ const STYLE = `
 
   /* a speaker's window */
   dialog.sp { width: min(430px, calc(100vw - 16px)); max-height: min(780px, calc(100dvh - 24px)); padding: 0; border-radius: 26px; overflow: hidden; background: linear-gradient(#262b38, #1b1f29); box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.09); }
-  .clip video { display: block; width: 100%; max-height: 62dvh; background: #000; aspect-ratio: 16 / 9; object-fit: contain; } .clip p { margin: 0; padding: 12px 18px 0; color: #dfe6f2; text-align: center; } .clip p:empty { display: none; } .clip .row { padding: 14px 16px 16px; } dialog.clip { width: min(760px, calc(100vw - 16px)); }
+  .clip [hidden] { display: none !important; } .clip video, .clip img.now { display: block; width: 100%; max-height: 62dvh; background: #000; aspect-ratio: 16 / 9; object-fit: contain; } .clip p { margin: 0; padding: 12px 18px 0; color: #dfe6f2; text-align: center; } .clip p:empty { display: none; } .clip .row { padding: 14px 16px 16px; } dialog.clip { width: min(760px, calc(100vw - 16px)); }
   dialog.sp[open] { display: flex; flex-direction: column; animation: come .26s ease-out; }
   @media (max-width: 700px) { dialog.sp { margin: auto auto calc(8px + env(safe-area-inset-bottom, 0px)); } }
   .sp .top { position: relative; flex: none; display: flex; align-items: center; gap: 13px; padding: 14px 62px 12px 14px; overflow: hidden; }
@@ -1685,7 +1685,7 @@ class IsoRoomCard extends HTMLElement {
       const r = region(d.region, d.name, () => this._through(d), d.entity && more(d.entity), d.entity && more(d.entity));
       if (r) ways.push(r);
       if (r && d.at) {      // the way out also gets a button on the empty ground outside
-        const at = d.at.map((v, i) => v * sc.size[i]), el = div("bulb way", this._ui, `<ha-icon icon="${esc(d.icon || "mdi:tree")}"></ha-icon>`);
+        const at = d.at.map((v, i) => v * sc.size[i]), el = div("bulb way", this._ui, `<ha-icon icon="${esc(d.icon || "mdi:pine-tree")}"></ha-icon>`);
         el.style.cssText = r.tag.style.cssText = this._pct(at); r.tag.classList.add("under"); el.title = d.name;
         this._hook(el, d.name, () => this._through(d)); this._eyes.push({ el, at });
       }
@@ -1781,7 +1781,7 @@ class IsoRoomCard extends HTMLElement {
     // The way to a place that is not in this picture (the garden, from a floor): a button on the empty ground where it lies
     for (const lk of c.links) {
       if (!lk.at || sc.links?.[lk.room]) continue;
-      const name = lk.name || lk.room, at = lk.at.map((v, i) => v * sc.size[i]), el = div("bulb way", this._ui, `<ha-icon icon="${esc(lk.icon || "mdi:tree")}"></ha-icon>`);
+      const name = lk.name || lk.room, at = lk.at.map((v, i) => v * sc.size[i]), el = div("bulb way", this._ui, `<ha-icon icon="${esc(lk.icon || "mdi:pine-tree")}"></ha-icon>`);
       el.style.cssText = this._pct(at);
       el.title = name;
       div("tag under", this._ui, esc(name)).style.cssText = this._pct(at);
@@ -2387,7 +2387,7 @@ class IsoRoomCard extends HTMLElement {
     if (L.key !== key) { if (pic.url) URL.revokeObjectURL(pic.url); L.due = Math.min(L.due, done + 300); return; }      // another app by now
     if (pic.dark) L.dark[w.id] = done + 600e3; else delete L.dark[w.id];
     const old = L.url;
-    Object.assign(L, { url: pic.url, id: w.id, at: done, plays: w.plays, due: w.plays ? Infinity : done + (pic.dark ? 60e3 : 7500) });
+    Object.assign(L, { url: pic.url, id: w.id, at: done, plays: w.plays, due: w.plays ? Infinity : done + (pic.dark ? 60e3 : (tv.every || 7.5) * 1000) });
     if (old) setTimeout(() => URL.revokeObjectURL(old), 4000);
     this._renewed();
   }
@@ -2609,19 +2609,38 @@ class IsoRoomCard extends HTMLElement {
   _clip() {
     const c = this._config.clips, id = new URLSearchParams(location.search).get("clip"), d = this._dialog;
     if (!c || !id || !this.isConnected || !this._hass) return;
-    history.replaceState(history.state, "", location.pathname);      // once: not again when somebody comes back to this page
+    const { dialog, ...kept } = history.state || {};      // a mark left by a closed window of Home Assistant would keep it from opening any other
+    history.replaceState(history.state && kept, "", location.pathname);      // once: not again when somebody comes back to this page
     if (!/^[\w.-]{6,60}$/.test(id)) return;
     if (d.open) d.close();
     setTimeout(() => {
-      const base = `/api/frigate/notifications/${id}/`; let n = 0, t = 0;
+      const base = `/api/frigate/notifications/${id}/`; let n = 0, t = 0, live = 0;
       d.className = "sp clip";
-      d.innerHTML = `<video controls autoplay muted playsinline poster="${base}snapshot.jpg"></video><p></p><div class="row">${c.camera ? '<button class="btn live" type="button"><ha-icon icon="mdi:cctv"></ha-icon><span>Camera now</span></button>' : ""}<button class="btn no" type="button">Close</button></div>`;
+      d.innerHTML = `<video controls autoplay muted playsinline poster="${base}snapshot.jpg"></video><img class="now" alt="" hidden><p></p><div class="row">${c.camera ? '<button class="btn eye" type="button"><ha-icon icon="mdi:cctv"></ha-icon><span>Camera now</span></button>' : ""}<button class="btn no" type="button">Close</button></div>`;
       const v = d.querySelector("video"), p = d.querySelector("p"), load = () => { if (!d.open) return; v.src = `${base}clip.mp4${n ? `?try=${n}` : ""}`; };
       v.addEventListener("loadeddata", () => { p.textContent = ""; });
-      v.addEventListener("error", () => { if (!v.getAttribute("src")) return; p.textContent = ++n > 10 ? "The clip isn't there (any more)" : "The clip is still being made…"; if (n <= 10) t = setTimeout(load, 4000); });      // the message comes while it is still being filmed
+      v.addEventListener("error", () => { if (live || !v.getAttribute("src")) return; p.textContent = ++n > 10 ? "The clip isn't there (any more)" : "The clip is still being made…"; if (n <= 10) t = setTimeout(load, 4000); });      // the message comes while it is still being filmed
       d.querySelector(".no").addEventListener("click", () => d.close());
-      d.querySelector(".live")?.addEventListener("click", () => { d.close(); this._more(c.camera); });
-      d.addEventListener("close", () => { clearTimeout(t); v.pause(); v.removeAttribute("src"); v.load(); d.className = ""; d.innerHTML = ""; }, { once: true });
+      // The camera now: one picture after the other, which gets through everywhere
+      const look = (run) => {
+        if (run !== live || !d.open) return;
+        const url = this._st(c.camera)?.attributes.entity_picture, again = (ms) => { if (run === live) t = setTimeout(look, ms, run); }, lost = () => { if (run !== live) return; p.textContent = "The camera doesn't answer, trying again…"; again(2500); };
+        if (document.hidden) return again(1000);
+        if (!url) return lost();
+        const i = new Image(); i.className = "now"; i.alt = "The camera now";
+        i.onload = () => { if (run !== live) return; d.querySelector("img.now").replaceWith(i); v.hidden = true; p.textContent = ""; again(500); };
+        i.onerror = lost;
+        i.src = `${url}${url.includes("?") ? "&" : "?"}at=${Date.now()}`;
+      };
+      let runs = 0;
+      d.querySelector(".eye")?.addEventListener("click", (e) => {
+        const b = e.currentTarget, on = !live; clearTimeout(t); live = on ? ++runs : 0;
+        b.querySelector("span").textContent = on ? "Back to the clip" : "Camera now"; b.querySelector("ha-icon").setAttribute("icon", on ? "mdi:filmstrip" : "mdi:cctv");
+        if (on) { v.pause(); p.textContent = "Looking…"; return look(live); }
+        d.querySelector("img.now").hidden = true; v.hidden = false; p.textContent = "";
+        if (v.error || !v.readyState) { n = 0; load(); } else v.play()?.catch(() => {});
+      });
+      d.addEventListener("close", () => { clearTimeout(t); live = 0; v.pause(); v.removeAttribute("src"); v.load(); d.className = ""; d.innerHTML = ""; }, { once: true });
       d.onclick = (e) => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close(); };
       d.showModal(); load();
     }, 60);
