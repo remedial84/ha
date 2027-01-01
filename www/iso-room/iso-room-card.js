@@ -77,7 +77,9 @@
  *             {kind: "people", entity: a group, busy: {person: entity}}        round pictures, those who are out in grey; visitors at home as well; a red dot while `busy` says "Busy"
  *             {kind: "lights", groups: [{name, lights: [...]}]}                how many are on; tap: which, and switch them off
  *             {kind: "weather", entity}    {kind: "climate", entity, zones: [...], path}    {kind: "power", entity: solar, grid: meter (below 0: from the grid)}
- *             {kind: "bins", bins: [{entity, color, name}]}  who is next to go out     {kind: "playing", entity: [...], path}  what plays where, only while something does
+ *             {kind: "bins", bins: [{entity, color, name}]}  who is next to go out     {kind: "playing", entity: [...], path}  what plays where, only while something does. With sound: {from} (see info) a tap opens that speaker's window; books: [speakers that read books], remotes: {player: {entity, name, remote}} for a TV
+ *             people, more: photos: {sensor: "sensor.photos_", folder: "/media/local/people/"}   a tap shows the person with these photos: the sensor of each has the attribute photos: [{file, date, place, age, with, face: [x, y, size], ratio}]
+ *                 charge: {person: the battery of the phone}, choose: [{option, name, icon}] the buttons for `busy`
  *   notes:    a to-do list: hold a spot (or press Note) to write something down about it
  *   start_turned: true                open on the turned side (each device remembers the side used last)
  *   lamp_day / lamp_night / moon      strength of the lamps by day and night, and of the light at night without lamps
@@ -85,7 +87,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.9.1";
+const ISO_VERSION = "0.9.2";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -1197,6 +1199,17 @@ const STYLE = `
   .pn .past { display: grid; grid-template-columns: auto 1fr auto; gap: 7px 12px; font-size: 13.5px; } .pn .past > * { color: rgba(255,255,255,.72); } .pn .past b { color: #fff; font-weight: 500; } .pn .past time { font-variant-numeric: tabular-nums; } .pn .past p { grid-column: 1 / -1; margin: 0; }
   @media (prefers-reduced-motion: reduce) { .pn .charge .glow { animation: none; } }
   @media (prefers-reduced-motion: reduce) { dialog.sp, .sp .more-list { animation: none !important; } }
+  /* somebody's window: the photo opens out from the face; a tap shows all of it */
+  .who-is .hero { height: min(54dvh, 430px); background: #0c0f16; cursor: zoom-in; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .who-is .hero .ph { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; opacity: 0; transition: opacity .45s, transform .85s cubic-bezier(.2,.75,.2,1); -webkit-user-drag: none; will-change: transform; } .who-is .ph.in { opacity: 1; } .who-is .held .ph { transition: opacity .45s; }
+  .who-is .hero.out { animation: outof .95s cubic-bezier(.2,.75,.2,1); } @keyframes outof { from { clip-path: circle(56px at 50% 50%); } to { clip-path: circle(100% at 50% 50%); } }
+  .who-is .shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgba(10,13,20,.66), transparent 27%, transparent 52%, rgba(10,13,20,.84)); transition: opacity .3s; }
+  .who-is .cap { position: absolute; left: 18px; right: 18px; bottom: 15px; pointer-events: none; text-shadow: 0 1px 7px rgba(10,13,20,.9); } .who-is .cap b { display: block; font-size: 16px; font-weight: 600; } .who-is .cap small { display: block; margin-top: 2px; font-size: 13px; color: rgba(255,255,255,.86); }
+  .who-is .dots { display: flex; gap: 5px; margin-top: 9px; } .who-is .dots i { flex: 1; max-width: 42px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.34); } .who-is .dots i.on { background: #fff; }
+  .who-is .step { position: absolute; top: 50%; width: 44px; height: 44px; margin-top: -22px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(10,13,20,.42); color: #fff; } .who-is .step.b { left: 8px; } .who-is .step.f { right: 8px; }
+  dialog.who-is.full { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border-radius: 0; background: #07090d; } .who-is.full .hero { height: 100%; flex: 1; cursor: zoom-out; } .who-is.full .body, .who-is.full .head { display: none; } .who-is.full .cap { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); } .who-is.full.near :is(.cap, .shade, .step) { opacity: 0; } .who-is.full .x { top: calc(10px + env(safe-area-inset-top, 0px)); }
+  .who-is .x { z-index: 2; } .who-is .choose { display: flex; gap: 8px; margin-top: 14px; } .who-is .choose .k { flex: 1; flex-direction: column; gap: 3px; min-height: 62px; } .who-is .choose .k.on { background: var(--c); color: #14202c; } .who-is .choose small { font-size: 11px; font-weight: 500; opacity: .75; } .who-is .map { width: 100%; margin: 14px 0 0; aspect-ratio: auto; }
+  @media (prefers-reduced-motion: reduce) { .who-is .hero.out { animation: none; } .who-is .hero .ph { transition: none; } }
   .hot polygon.due { fill: rgba(255,210,122,.1); stroke: #ffd27a; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; animation: due 2.8s ease-in-out infinite; } @keyframes due { 50% { stroke-opacity: .25; fill-opacity: .2; } }
 
   /* the remote control: from the bottom on a phone, in the middle of a PC */
@@ -1858,7 +1871,7 @@ class IsoRoomCard extends HTMLElement {
         el.title = r.long;
         el.setAttribute("aria-label", r.long);
       });
-      const more = () => this._more(it.kind === "power" && !(parseFloat(this._st(it.entity)?.state) >= 30) ? it.grid : list(it.entity || it.bins?.[0].entity)[0]);
+      const more = () => this._more(it.kind === "playing" ? list(it.entity).find((id) => this._st(id)?.state === "playing") : it.kind === "power" && !(parseFloat(this._st(it.entity)?.state) >= 30) ? it.grid : list(it.entity || it.bins?.[0].entity)[0]);
       el.addEventListener("pointerdown", (e) => { held = false; if (!e.button) stop = after(550, () => { held = true; liftQuietly(true); this._haptic("medium"); more(); }); });
       for (const n of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(n, () => stop?.());
       el.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1866,6 +1879,7 @@ class IsoRoomCard extends HTMLElement {
         if (held) { held = false; return; }
         this._haptic();
         if (it.panel) return this._about(it);
+        if (it.kind === "playing" && it.sound) return this._askPlaying(it);
         if (it.path) return this._go(it.path, it.side);
         if (it.kind === "lights") return this._askLights(it);
         if (it.kind === "bins") return this._toast(this._chip(it).say);
@@ -1894,7 +1908,7 @@ class IsoRoomCard extends HTMLElement {
         b.setAttribute("aria-label", b.title);
         b.textContent = p.name[0].toUpperCase();
         if (p.pic) { const img = new Image(); img.alt = ""; img.draggable = false; img.onerror = () => img.remove(); img.src = p.pic; b.appendChild(img); }
-        b.addEventListener("click", () => { this._haptic(); this._more(p.id); });
+        b.addEventListener("click", () => { this._haptic(); this._person(it, p.id); });
         return b;
       }));
     });
@@ -3564,6 +3578,130 @@ class IsoRoomCard extends HTMLElement {
     d.showModal();
   }
 
+  // What plays: the window of that speaker (or the remote of that TV); in several rooms it asks which one first
+  _askPlaying(it) {
+    const on = list(it.entity).filter((id) => this._st(id)?.state === "playing"), name = (id) => it.names?.[id] || this._st(id).attributes.friendly_name || id;
+    const show = (id) => { const tv = it.remotes?.[id]; if (!tv) return this._speaker({ entity: id, name: name(id), sound: { ...it.sound, without: list(it.books).includes(id) ? [] : ["books"] } }); for (const x of JSON.stringify(tv).match(/"(media_player|remote|timer|input_boolean)\.\w+"/g) || []) { const e = x.slice(1, -1); if (!this._ids.includes(e)) this._ids.push(e); } this._remote(tv); };
+    if (on.length < 2) return on.length ? show(on[0]) : undefined;
+    this._menu("Playing now", on.map((id) => [it.remotes?.[id] ? "mdi:television" : "mdi:speaker", name(id), () => setTimeout(() => show(id)), this._st(id).attributes.media_title || ""]));
+  }
+
+  // Somebody: photos from all the years on top (they open out from the face), then where they are, how full the phone is, and when they came and went
+  _person(it, id) {
+    if (this._dialog.open) return;
+    const d = this._dialog, still = matchMedia("(prefers-reduced-motion: reduce)").matches, me = () => this._st(id), slug = id.slice(7), name = me()?.attributes.friendly_name || slug, hour = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const round = { url: me()?.attributes.entity_picture, face: [0.5, 0.5, 0.9], ratio: 1 }, found = it.photos ? list(this._st(it.photos.sensor + slug)?.attributes.photos).filter((p) => p?.file && p.ratio > 0) : [], pics = found.length ? found.map((p) => ({ ...p })) : [round];
+    const upd = [], ids = new Set([id]), st = (e) => { ids.add(e); return this._st(e); }, place = (v) => (v === "home" ? "At home" : v === "not_home" ? "Out and about" : GONE.includes(v) ? "Nobody knows where" : `At ${v}`);
+    d.className = "sp pn who-is";
+    d.innerHTML = `<div class="hero"><div class="shade"></div><div class="cap"><b></b><small></small><div class="dots">${pics.length > 1 ? pics.map(() => "<i></i>").join("") : ""}</div></div>${pics.length > 1 ? `<button class="step b" type="button" title="Photo before" aria-label="Photo before"><ha-icon icon="mdi:chevron-left"></ha-icon></button><button class="step f" type="button" title="Next photo" aria-label="Next photo"><ha-icon icon="mdi:chevron-right"></ha-icon></button>` : ""}</div><div class="what head"><b>${esc(name)}</b><small></small></div><button class="x" type="button" title="Close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button><div class="body"></div><div class="said" role="status"></div>`;
+    const q = (s) => d.querySelector(s), hero = q(".hero"), body = q(".body");
+
+    // --- the photo. v: how wide it is drawn and which spot of it (0..1) is in the middle
+    let at = -1, img = null, v = null, turn = 0;
+    const box = () => [hero.clientWidth || 1, hero.clientHeight || 1], full = () => d.classList.contains("full"), whole = (p) => { const [w, h] = box(); return Math.min(w, h * p.ratio); }, cover = (p) => { const [w, h] = box(); return Math.max(w, h * p.ratio); };
+    const put = (n) => {
+      const p = pics[at], [w, h] = box(), width = clamp(n.w, whole(p), Math.max(cover(p), whole(p) * 7)), high = width / p.ratio, mid = (c, size, room) => (size <= room ? 0.5 : clamp(c, room / 2 / size, 1 - room / 2 / size));
+      v = { w: width, x: mid(n.x, width, w), y: mid(n.y, high, h) };
+      img.style.width = `${w}px`; img.style.height = `${w / p.ratio}px`;
+      img.style.transform = `translate(${w / 2 - v.x * width}px, ${h / 2 - v.y * high}px) scale(${width / w})`;
+      d.classList.toggle("near", full() && width > whole(p) * 1.03);
+    };
+    const rest = () => { const p = pics[at]; put(full() ? { w: whole(p), x: 0.5, y: 0.5 } : { w: cover(p), x: p.face[0], y: p.face[1] + 0.04 }); };
+    const near = (p) => ({ w: Math.max(cover(p), Math.min((130 / p.face[2]) * Math.min(1, p.ratio), whole(p) * 7)), x: p.face[0], y: p.face[1] });
+    const link = (p) => (p.link ||= p.url ? Promise.resolve(p.url) : this._hass.callWS({ type: "auth/sign_path", path: it.photos.folder + p.file, expires: 3600 }).then((r) => (this._hass.hassUrl ? this._hass.hassUrl(r.path) : r.path)));
+    const load = (p) => (p.ready ||= link(p).then((url) => new Promise((yes, no) => { const i = new Image(); i.onload = () => yes(i); i.onerror = no; i.src = url; })));
+    const ago = (date) => {
+      const [y, m, day] = date.split("-").map(Number), now = new Date(), days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(y, m - 1, day)) / 864e5), months = (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m - (now.getDate() < day ? 1 : 0), years = Math.floor(months / 12);
+      return days < 1 ? "today" : days === 1 ? "yesterday" : days < 60 ? `${days} days ago` : months < 24 ? `${months} months ago` : `${years} years ago${m === now.getMonth() + 1 && day === now.getDate() ? " today" : ""}`;
+    };
+    const words = (p) => {
+      const date = p.date && new Date(`${p.date}T12:00`).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }), w = list(p.with);
+      q(".cap b").textContent = [p.place, !p.place && date].filter(Boolean).join("");
+      q(".cap small").textContent = [p.place && date, p.date && ago(p.date), p.age && `${p.age} old`.replace(/^(\d+) old$/, (_, n) => `${n} years old`), w.length && `with ${w.length > 1 ? `${w.slice(0, -1).join(", ")} and ${w.at(-1)}` : w[0]}`].filter(Boolean).join(" · ");
+      d.querySelectorAll(".dots i").forEach((e, i) => e.classList.toggle("on", i === at));
+    };
+    const go = async (n) => {
+      const mine = ++turn, to = (n + pics.length) % pics.length, p = pics[to];
+      let i;
+      try { i = await load(p); } catch {      // a photo that can't be had: the next one, and the round picture when there is none at all
+        if (mine !== turn || !d.open) return;
+        p.bad = true; const good = pics.findIndex((x, k) => !x.bad && k !== at);
+        if (good >= 0) return go(good);
+        if (at < 0 && round.url && p !== round) { pics.splice(0, pics.length, round); q(".dots").replaceChildren(); d.querySelectorAll(".step").forEach((b) => b.remove()); return go(0); }
+        return;
+      }
+      if (mine !== turn || !d.open || to === at) return;
+      const before = img, first = at < 0;
+      at = to; img = i; img.className = "ph"; img.alt = ""; img.draggable = false;
+      hero.insertBefore(img, q(".shade"));
+      if (before) { before.classList.remove("in"); setTimeout(() => before.remove(), 480); }
+      words(p);
+      if (!still && !full()) { img.style.transition = "none"; put(near(p)); img.getBoundingClientRect(); img.style.transition = ""; if (first) { hero.classList.add("out"); hero.addEventListener("animationend", () => hero.classList.remove("out"), { once: true }); } }
+      rest(); img.classList.add("in");
+      if (pics.length > 1) load(pics[(at + 1) % pics.length]).catch(() => {});
+    };
+    const open = (yes) => { d.classList.toggle("full", yes); if (img) { hero.classList.add("held"); rest(); img.getBoundingClientRect(); hero.classList.remove("held"); } };
+    q(".step.b")?.addEventListener("click", () => { this._haptic(); go(at - 1); });
+    q(".step.f")?.addEventListener("click", () => { this._haptic(); go(at + 1); });
+
+    // --- fingers: a tap shows all of it, a swipe the next one; then two fingers zoom and one moves it
+    const down = new Map(); let from = null, moved = false;
+    const begin = () => { const p = [...down.values()]; from = p.length ? { p, v: { ...v } } : null; };
+    hero.addEventListener("pointerdown", (e) => { if (e.button || !img || e.target.closest(".step")) return; if (!down.size) moved = false; down.set(e.pointerId, [e.clientX, e.clientY]); try { hero.setPointerCapture(e.pointerId); } catch {} begin(); });
+    hero.addEventListener("pointermove", (e) => {
+      if (!down.has(e.pointerId) || !from) return;
+      down.set(e.pointerId, [e.clientX, e.clientY]);
+      const p = [...down.values()], a = from.p, high = (w) => w / pics[at].ratio;
+      if (p.length === 1) {
+        const dx = p[0][0] - a[0][0], dy = p[0][1] - a[0][1];
+        if (!moved && Math.hypot(dx, dy) < 9) return;
+        moved = true;
+        if (d.classList.contains("near")) { hero.classList.add("held"); put({ w: from.v.w, x: from.v.x - dx / from.v.w, y: from.v.y - dy / high(from.v.w) }); }
+      } else if (full()) {
+        moved = true; hero.classList.add("held");
+        const r = hero.getBoundingClientRect(), far = (x) => Math.max(20, Math.hypot(x[0][0] - x[1][0], x[0][1] - x[1][1])), mid = (x) => [(x[0][0] + x[1][0]) / 2 - r.x - r.width / 2, (x[0][1] + x[1][1]) / 2 - r.y - r.height / 2], m0 = mid(a), m1 = mid(p), w = clamp(from.v.w * (far(p) / far(a)), whole(pics[at]), whole(pics[at]) * 7);
+        put({ w, x: from.v.x + m0[0] / from.v.w - m1[0] / w, y: from.v.y + m0[1] / high(from.v.w) - m1[1] / high(w) });
+      }
+    });
+    const up = (e) => {
+      if (!down.has(e.pointerId)) return;
+      const n = down.size, a = from?.p[0], dx = e.clientX - (a?.[0] ?? e.clientX), dy = e.clientY - (a?.[1] ?? e.clientY);
+      down.delete(e.pointerId); hero.classList.remove("held"); begin();
+      if (e.type === "pointercancel" || n > 1) { if (n > 1) moved = "pinch"; return; }
+      if (!moved) { this._haptic(); return open(!full()); }
+      if (moved === true && !d.classList.contains("near") && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3 && pics.length > 1) { this._haptic(); go(at + (dx < 0 ? 1 : -1)); }
+      else if (moved === true && !full() && Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx)) body.scrollBy({ top: -dy, behavior: still ? "auto" : "smooth" });
+    };
+    hero.addEventListener("pointerup", up); hero.addEventListener("pointercancel", up);
+    hero.addEventListener("wheel", (e) => { if (!full() || !img) return; e.preventDefault(); const r = hero.getBoundingClientRect(), mx = e.clientX - r.x - r.width / 2, my = e.clientY - r.y - r.height / 2, p = pics[at], w = clamp(v.w * Math.exp(-e.deltaY / 400), whole(p), whole(p) * 7); put({ w, x: v.x + mx / v.w - mx / w, y: v.y + (my / v.w - my / w) * p.ratio }); }, { passive: false });
+    const keys = (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { if (pics.length > 1) go(at + (e.key === "ArrowLeft" ? -1 : 1)); } else if (e.key === "Escape" && full()) { e.preventDefault(); open(false); } else return; e.stopPropagation(); };
+    const size = new ResizeObserver(() => { if (img && !down.size) rest(); });
+    d.addEventListener("keydown", keys); size.observe(hero);
+
+    // --- the rest
+    upd.push(() => { const s = me(), t = s?.last_changed && new Date(s.last_changed), today = t && t.toDateString() === new Date().toDateString(); q(".head small").textContent = `${place(s?.state)}${t && !GONE.includes(s.state) ? ` since ${today ? hour(t) : `${t.toLocaleDateString([], { weekday: "long" })}`}` : ""}`; });
+    const job = it.busy?.[id], phone = it.charge?.[id];
+    if (job && list(it.choose).length) {
+      const c = div("choose", body);
+      for (const o of it.choose) { const b = document.createElement("button"); b.type = "button"; b.className = "k"; b.style.setProperty("--c", o.color || "#9cd0ff"); b.innerHTML = `<ha-icon icon="${esc(o.icon)}"></ha-icon><span>${esc(o.name || o.option)}</span><small>${esc(o.small || "")}</small>`; c.appendChild(b); b.addEventListener("click", () => { this._haptic(); this._wishFor(job, { state: o.option }); this._call("input_select", "select_option", job, { option: o.option }); }); upd.push(() => { const on = st(job)?.state === o.option; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); }
+    }
+    if (phone) { const e = div("tiles", body, `<div><small><ha-icon icon="mdi:cellphone"></ha-icon><span>Phone</span></small><b></b></div>`); upd.push(() => { const s = st(phone); e.querySelector("b").textContent = GONE.includes(s?.state) ? "–" : `${Math.round(s.state)}%`; }); }
+    const h = document.createElement("h4"); h.textContent = "Coming and going"; body.appendChild(h);
+    this._past(div("past", body, "<p>Looking back…</p>"), { hours: 72, none: me()?.state === "home" ? "At home for the last three days" : "Nothing in the last three days", of: [{ entity: id, word: (x) => (x === "home" ? "Came home" : x === "not_home" ? "Out and about" : `At ${x}`) }] }, upd, st);
+    const map = document.createElement("button"); map.type = "button"; map.className = "k map"; map.innerHTML = `<ha-icon icon="mdi:map-marker"></ha-icon><span>On the map</span>`; body.appendChild(map);
+    map.addEventListener("click", () => { d.close(); this._more(id); });
+    const show = () => upd.forEach((f) => f());
+    show();
+    for (const e of ids) if (!this._ids.includes(e)) this._ids.push(e);
+    this._tiles.push(show);
+    d.addEventListener("close", () => { turn++; size.disconnect(); d.removeEventListener("keydown", keys); this._tiles = this._tiles.filter((f) => f !== show); d.className = ""; }, { once: true });
+    q(".x").addEventListener("click", () => (full() ? open(false) : d.close()));
+    this._opened = performance.now();
+    d.onclick = (e) => { const b = d.getBoundingClientRect(); if (e.target === d && e.detail && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); };
+    d.showModal();
+    go(0);
+  }
+
   // What happened lately, from Home Assistant's history: {hours, of: [{entity, span: "Charger on"} | {entity, words: {on: "Came home"}}]}
   _past(box, r, upd, st) {
     let was, t;
@@ -3575,12 +3713,12 @@ class IsoRoomCard extends HTMLElement {
       for (const x of r.of) {
         const steps = list(h?.[x.entity]).map((e) => ({ v: e.s, at: (e.lc ?? e.lu) * 1000 })).filter((e) => !GONE.includes(e.v)).filter((e, i, a) => !i || e.v !== a[i - 1].v);      // gone and back again with the same state is no news
         steps.forEach((e, i) => {
-          if (x.span) { if (e.v !== "on") return; const end = steps[i + 1]?.at, m = Math.round(((end ?? Date.now()) - e.at) / 6e4); rows.push({ at: e.at, what: x.span, when: `${i ? clock(e.at) : "…"} – ${end ? clock(end) : "now"}`, long: !i ? "" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }); } else if (i && x.words[e.v]) rows.push({ at: e.at, what: x.words[e.v], when: clock(e.at), long: "" });
+          if (x.span) { if (e.v !== "on") return; const end = steps[i + 1]?.at, m = Math.round(((end ?? Date.now()) - e.at) / 6e4); rows.push({ at: e.at, what: x.span, when: `${i ? clock(e.at) : "…"} – ${end ? clock(end) : "now"}`, long: !i ? "" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min` }); } else if (i && (x.word?.(e.v) ?? x.words?.[e.v])) rows.push({ at: e.at, what: x.word?.(e.v) ?? x.words[e.v], when: clock(e.at), long: "" });
         });
       }
       rows.sort((a, b) => b.at - a.at);
       let last_;
-      box.innerHTML = rows.slice(0, 14).map((e) => `${last_ === (last_ = day(e.at)) ? "" : `<p>${last_}</p>`}<time>${esc(e.when)}</time><b>${esc(e.what)}</b><span>${e.long}</span>`).join("") || `<p>Nothing in the last ${r.hours} hours</p>`;
+      box.innerHTML = rows.slice(0, 14).map((e) => `${last_ === (last_ = day(e.at)) ? "" : `<p>${last_}</p>`}<time>${esc(e.when)}</time><b>${esc(e.what)}</b><span>${e.long}</span>`).join("") || `<p>${esc(r.none || `Nothing in the last ${r.hours} hours`)}</p>`;
     };
     upd.push(() => { const n = r.of.map((x) => st(x.entity)?.state).join(); if (n === was) return; clearTimeout(t); t = setTimeout(() => box.isConnected && look(), was == null ? 0 : 1500); was = n; });
   }
