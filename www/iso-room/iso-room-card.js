@@ -65,7 +65,7 @@
  *             {name, title, icon, region, how: "feed", button: true, at, day}     food for the fish: a button of its own beside the pond (at: [x, y], parts of the picture). day: lights up while that entity is on
  *             how: "cheer": streamers and confetti over the room. button: true: a button of its own. today: a calendar; on the day of its next event it happens once by itself
  *             an easel (how: "paint" in the picture) needs art: a file {paints, pots, pictures: [{name, strokes: [[paint, width, [x, y, ...]]]}]} on a sheet of 440 x 660; each tap paints the next one
- *   in info:  choose: [{option, name, icon, color, small}]   an input_select as big buttons side by side.  remote.volume: [players] that turn the sound up and down themselves, before the remote is asked to
+ *   in info:  choose: [{option, name, icon, color, small}]   an input_select as big buttons side by side.  remote.volume: [players, or {entity: a remote, VOLUME_UP, VOLUME_DOWN, VOLUME_MUTE: its names for these keys}] that turn the sound up and down themselves, before the remote is asked to
  *             wash: {turn, pause, start, course, power}      a washing machine: clothes tumble on the flat spot with the region's name while it runs, a tap opens its buttons. turn: an input_text with the person who
  *             hangs it out ("" nobody): their picture flashes above the machine until it is tapped
  *   house:    [chip, ...]           the whole house at a glance, on the picture itself: on a phone above it, on a PC in its emptiest corner
@@ -82,7 +82,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.8.4";
+const ISO_VERSION = "0.8.5";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -1217,7 +1217,7 @@ class IsoRoomCard extends HTMLElement {
     const at = c.house.flatMap((h) => [h.entity, h.grid, h.when?.entity, h.zones, Object.values(h.busy || {}), list(h.bins).map((b) => b.entity), list(h.groups).map((g) => g.lights)]).flat(2);
     this._ids = [...new Set([c.sun, ...at, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...c.acts.flatMap((a) => [a.day, a.today]), ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
       ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.doors, c.clocks, c.screens, c.signs, c.sprays].flat().map((x) => x.entity), ...c.flows.flatMap((f) => [f.sun, f.grid]), ...c.screens.flatMap((x) => [x.picture, x.plex]),
-      ...c.info.flatMap((x) => [x.full?.entity, x.remote?.screen, x.remote?.plex, x.remote?.send, ...list(x.remote?.volume), x.wash?.turn, ...list(x.remote?.extras).map((e) => e.entity)]), ...[...c.info, ...c.variants, ...c.doors, ...c.house].map((x) => x.battery)].flat().filter(Boolean))];
+      ...c.info.flatMap((x) => [x.full?.entity, x.remote?.screen, x.remote?.plex, x.remote?.send, ...list(x.remote?.volume).map((v) => v.entity || v), x.wash?.turn, ...list(x.remote?.extras).map((e) => e.entity)]), ...[...c.info, ...c.variants, ...c.doors, ...c.house].map((x) => x.battery)].flat().filter(Boolean))];
     this._stop();
     this._built = this._ready = false;
   }
@@ -3193,7 +3193,8 @@ class IsoRoomCard extends HTMLElement {
     const r = it.remote, d = this._dialog, name = it.name || "TV", tv = this._tvOf(it), say = () => this._watching(tv), on = () => ACTIVE.includes(this._st(it.entity)?.state);
     const send = (command, hold) => {
       this._haptic();
-      const way = /^VOLUME/.test(command) ? list(r.volume).find((id) => { const s = this._st(id); return s && ![...GONE, "off", "standby"].includes(s.state); }) : null;      // a player that turns the sound up and down itself, as long as it can be reached
+      const way = /^VOLUME/.test(command) ? list(r.volume).find((v) => { const s = this._st(v.entity || v); return s && ![...GONE, "off", "standby"].includes(s.state); }) : null;      // a player that turns the sound up and down itself, as long as it can be reached
+      if (way?.entity) return this._call("remote", "send_command", way.entity, { command: way[command] });      // a remote of its own, with the names its keys have there
       if (way) return this._call("media_player", command.toLowerCase(), way, command === "VOLUME_MUTE" ? { is_volume_muted: !this._st(way).attributes.is_volume_muted } : {});
       if (!/^VOLUME/.test(command)) this._lookSoon(tv);
       return this._call("remote", "send_command", r.send, { command, ...(hold ? { hold_secs: hold } : {}) });
