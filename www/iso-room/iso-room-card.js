@@ -82,7 +82,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.8.6";
+const ISO_VERSION = "0.8.7";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -1131,7 +1131,7 @@ const STYLE = `
   }
 
   @container iso (min-width: 760px) {
-    .big { display: none !important; }
+    .btn.big { display: none !important; }
     .view.col .house { flex-direction: column; align-items: flex-start; } .view.up .house { flex-direction: column-reverse; }     /* up: from a lower corner upwards, who is home at the bottom */
     .view.row .house { position: relative; flex-wrap: wrap; justify-content: center; padding: 10px 8px 2px; } .view.line .house { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; pointer-events: auto; } .view.line .house > * { flex: none; }
     .page { grid-template-columns: minmax(0, 1fr) clamp(236px, 27cqw, 310px); column-gap: 6px; }
