@@ -1,0 +1,57 @@
+# "Who is it?": naming somebody on the camera by hand, and marking visitors as home or gone.
+# Used by the window of the House dashboard. Takes the place of the Things page "Who Is It?".
+
+script:
+  who_is_it:
+    alias: "Presence: Who is it?"
+    description: >-
+      Gives a sighting of the camera its name in Frigate, and marks who came or left. A name nobody has yet becomes a new person.
+      Chris and Mon are only named: their phones know better where they are.
+    icon: mdi:account-question
+    mode: queued
+    fields:
+      names:
+        description: One name or a list of names
+        required: true
+        example: Lisa
+      location:
+        description: home (arrived), not_home (left), or nothing to only give the name
+        example: home
+        selector: {select: {options: [home, not_home]}}
+      event:
+        description: Frigate's id of the sighting
+        example: 1798800000.123456-abcdef
+    sequence:
+      - variables:
+          everybody: "{{ ([names] if names is string else names | default([])) | map('trim') | reject('eq', '') | list }}"
+          way: "{{ location | default('', true) }}"
+      - if: "{{ event | default('', true) != '' and everybody | count > 0 }}"
+        then:
+          - action: pyscript.name_sighting
+            continue_on_error: true
+            data: {event_id: "{{ event }}", name: "{{ everybody | join(', ') }}"}
+      - repeat:
+          for_each: "{{ everybody if way in ['home', 'not_home'] else [] }}"
+          sequence:
+            - variables:
+                name: "{{ repeat.item }}"
+                known: "{{ states.person | selectattr('attributes.friendly_name', 'eq', repeat.item) | map(attribute='entity_id') | list | first | default('') }}"
+                slug: "{{ known.split('.')[1] if known else repeat.item | slugify }}"
+            - if: "{{ slug not in ['', 'chris', 'mon'] }}"
+              then:
+                - action: script.presence_set
+                  data: {who: "{{ slug }}", location: "{{ way }}"}
+                - if: "{{ known == '' }}"
+                  then:
+                    - action: shell_command.create_person_ws
+                      data: {name: "{{ name }}", token: !secret ha_rest_token, trackers: "device_tracker.presence_{{ slug }}"}
+                    - delay: 1
+                  else:
+                    - if: "{{ ('device_tracker.presence_' ~ slug) not in (state_attr(known, 'device_trackers') or []) }}"
+                      then:
+                        - action: person.add_device_tracker
+                          continue_on_error: true
+                          target: {entity_id: "{{ known }}"}
+                          data: {device_tracker: "device_tracker.presence_{{ slug }}"}
+                - event: person_presence_changed
+                  event_data: {person: "person.{{ slug }}", friendly_name: "{{ name }}", direction: "{{ way }}"}

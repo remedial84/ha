@@ -1,0 +1,90 @@
+# Tells Chris when a motion or door sensor needs new batteries (Hue motion sensors: two AAA each).
+# They go on for months on their last bit, so the message waits until a battery says 0 %, or a sensor has been silent for
+# 6 hours. One message for all of them; again on Saturday morning while any still waits. It goes away once all are fine.
+# The House page shows a small battery sign where the sensor is.
+automation:
+  - id: motion_sensor_batteries
+    alias: "System: Alert sensor battery — Empty or silent"
+    description: "One message naming every motion and door sensor that needs new batteries. Add a sensor: in both lists below."
+    mode: restart
+    triggers:
+      - trigger: numeric_state
+        id: low
+        entity_id: &batteries
+          - sensor.hallway_motion_battery
+          - sensor.upstairs_motion_battery
+          - sensor.downstairs_motion_battery
+          - sensor.pantry_motion_battery
+          - sensor.rumpus_store_battery
+          - sensor.storage_motion_battery
+          - sensor.front_steps_1_battery
+          - sensor.front_steps_2_battery
+          - sensor.front_door_battery
+          - sensor.fridge_door_battery
+          - sensor.freezer_door_battery
+        below: 1
+        for: "00:10:00"
+      - trigger: state
+        id: silent
+        entity_id: *batteries
+        to: unavailable
+        for: "06:00:00"
+      - trigger: numeric_state
+        id: fine
+        entity_id: *batteries
+        above: 1
+        for: "00:01:00"
+      - trigger: time
+        id: reminder
+        at: "10:00:00"
+        weekday: sat
+    actions:
+      # Batteries often give up in the cold of the night: the message waits for the morning
+      - if: "{{ trigger.id | default('') in ['low', 'silent'] and not 8 <= now().hour < 21 }}"
+        then:
+          - wait_for_trigger:
+              - trigger: time
+                at: "08:00:00"
+      - variables:
+          sensors:
+            sensor.hallway_motion_battery: [Hallway, hallway]
+            sensor.upstairs_motion_battery: [Entrance (above the stairs), entrance]
+            sensor.downstairs_motion_battery: [Stairwell, stairwell]
+            sensor.pantry_motion_battery: [Pantry, pantry]
+            sensor.rumpus_store_battery: [Rumpus Store, rumpus_store]
+            sensor.storage_motion_battery: [Store Room, store]
+            sensor.front_steps_1_battery: ["Front steps sensor 1 (under the porch eave)", stairwell_up]
+            sensor.front_steps_2_battery: ["Front steps sensor 2 (high up, right of the front window)", stairwell_up]
+            sensor.front_door_battery: [Front door, entrance]
+            sensor.fridge_door_battery: [Fridge door, kitchen]
+            sensor.freezer_door_battery: [Freezer door, kitchen]
+          doors: [sensor.front_door_battery, sensor.fridge_door_battery, sensor.freezer_door_battery]
+          gone: "{{ sensors | select('is_state', 'unavailable') | list }}"
+          low: >
+            {% set ns = namespace(l=[]) %}
+            {% for s in sensors if is_number(states(s)) and states(s) | float < 1 %}{% set ns.l = ns.l + [s] %}{% endfor %}
+            {{ ns.l }}
+          all_gone: "{{ gone | reject('in', doors) | list | count == sensors | count - doors | count }}"
+          todo: "{{ low + gone }}"
+      - choose:
+          - conditions: "{{ todo | count == 0 }}"
+            sequence:
+              - action: notify.mobile_app_pixel_9_pro_xl
+                data:
+                  message: clear_notification
+                  data:
+                    tag: motion_batteries
+          # One of several is fine again: nothing to say about the others, that has been said already
+          - conditions: "{{ trigger.id | default('') != 'fine' }}"
+            sequence:
+              - action: notify.mobile_app_pixel_9_pro_xl
+                data:
+                  title: "{{ 'Motion sensors are silent' if all_gone else 'New batteries needed' }}"
+                  message: >
+                    {% if all_gone %}None of the motion sensors answers, so it is probably the Hue bridge and not their batteries.
+                    {% else %}{% set ns = namespace(l=[]) %}{% for s in todo %}{% set ns.l = ns.l + [sensors[s][0] ~ (': no signal' if s in gone else ': ' ~ states(s) | int ~ '%') ~ ('' if s in doors else ', takes 2 × AAA')] %}{% endfor %}{{ ns.l | join('\n') }}{% endif %}
+                  data:
+                    tag: motion_batteries
+                    channel: Batteries
+                    notification_icon: mdi:battery-alert-variant-outline
+                    clickAction: "{{ '/lovelace-house-v2/' ~ sensors[todo[0]][1] }}"

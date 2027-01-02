@@ -1,0 +1,37 @@
+# Party mode. The switch is input_boolean.party_mode; everything happens in pyscript/party.py.
+# It writes down what it changes, and puts exactly that back when the party is over.
+
+input_select:
+  party_lights:
+    name: Party lights
+    icon: mdi:palette
+    options: [Rainbow, Colour dance, Fire, Ocean, Space]
+  party_where:
+    name: Party where
+    icon: mdi:home-group
+    options: [Party rooms, Upstairs, Rumpus, Whole house]
+
+input_number:
+  party_volume:
+    name: Party volume
+    icon: mdi:volume-high
+    min: 5
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+
+input_boolean:
+  party_surprises:
+    name: Party surprises
+    icon: mdi:party-popper
+
+script:
+  party_show_off:
+    alias: "Party: Show off"
+    description: The house says hello and plays with its lights for a minute. Only during a party.
+    icon: mdi:star-shooting
+    sequence: [{action: pyscript.party_show}]
+  party_next_song:
+    alias: "Party: Next song"
+    icon: mdi:skip-next
+    sequence: [{action: media_player.media_next_track, target: {entity_id: media_player.better_speakers}}]

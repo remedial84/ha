@@ -20,7 +20,7 @@
         "id": "a43dd1dc6e064d3bb7d065be343be575"
       },
       {
-        "url": "/local/community/config-template-card/config-template-card.js?v=172177543-2.4.0",
+        "url": "/local/community/config-template-card/config-template-card.js?v=172177543-2.4.1",
         "type": "module",
         "id": "f3557ea612a040f5b8705cf15d78c127"
       },
@@ -58,11 +58,6 @@
         "url": "/local/community/floor3d-card/floor3d-card.js?v=361776538153",
         "type": "module",
         "id": "922210f2b0e0479bb532b3c78dd4911b"
-      },
-      {
-        "url": "/local/community/platinum-weather-card/platinum-weather-card.js?v=488086721105",
-        "type": "module",
-        "id": "6ef7efc5f8d742b98c69ec5d537fdfb5"
       },
       {
         "url": "/local/community/lovelace-xiaomi-vacuum-map-card/xiaomi-vacuum-map-card.js?v=193372044241",

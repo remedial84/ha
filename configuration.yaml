@@ -5,8 +5,12 @@ homeassistant:
   packages:
     watchdog: !include packages/watchdog.yaml
     media_groups: !include packages/media_groups.yaml
-    media_panel: !include packages/media_panel.yaml
     office_pc: !include packages/office_pc.yaml
+    voice: !include packages/voice.yaml
+    batteries: !include packages/batteries.yaml
+    presence: !include packages/presence.yaml
+    party: !include packages/party.yaml
+    who_is_it: !include packages/who_is_it.yaml
 # Configure a default setup of Home Assistant (frontend, api, etc)
 default_config:
 
@@ -99,6 +103,55 @@ google_assistant:
         - Veggie Patch
         - Irrigation
         - Back Fence
+
+    # ─── VOICE SCRIPTS (packages/voice.yaml): "Hey Google, activate kitchen jukebox" ───
+    script.voice_jukebox_kitchen:
+      name: "Kitchen Jukebox"
+      room: Kitchen
+      expose: true
+      aliases:
+        - "Jukebox in the kitchen"
+    script.voice_jukebox_living_room:
+      name: "Living Room Jukebox"
+      room: Living Room
+      expose: true
+      aliases:
+        - "Lounge Jukebox"
+    script.voice_jukebox_rumpus:
+      name: "Rumpus Jukebox"
+      room: Rumpus
+      expose: true
+      aliases:
+        - "Downstairs Jukebox"
+    script.voice_jukebox_deck:
+      name: "Deck Jukebox"
+      room: Deck
+      expose: true
+      aliases:
+        - "Outside Jukebox"
+    script.voice_jukebox_office:
+      name: "Office Jukebox"
+      room: Office
+      expose: true
+    script.voice_jukebox_party:
+      name: "Party Jukebox"
+      room: Living Room
+      expose: true
+      aliases:
+        - "Party Music"
+    script.voice_valeries_book:
+      name: "Valerie's Book"
+      room: Valerie
+      expose: true
+      aliases:
+        - "Val's Book"
+        - "Valerie's Story"
+    script.voice_dinner_time:
+      name: "Dinner Time"
+      room: Kitchen
+      expose: true
+      aliases:
+        - "Dinner Is Ready"
 
     # ─── LIGHTS ──────────────────────────────────────────────────────────────
     # Strategy: expose Hue group entities only, hide individual bulbs.
@@ -451,14 +504,6 @@ template:
         {% else %}
           home
         {% endif %}
-    - name: "Stable State Snapshot"
-      unique_id: sensor.stable_state_snapshot
-      state: "{{ 'loaded' if states('sensor.stable_state_snapshot') != 'unavailable' else 'none' }}"
-      attributes:
-        data: >
-          {% if not is_state('sensor.stable_state_snapshot', 'unavailable') %}
-            {{ states('sensor.stable_state_snapshot') }}
-          {% endif %}
     # ─────────────────────────────────────────────────────────────────────────────
     # CLIMATE AUTOMATION — Template sensors
     # Add these into the existing `template:` block in configuration.yaml
@@ -591,6 +636,16 @@ template:
           {{ state_attr('media_player.shield', 'media_artist') or '' }}
         app_name: >
           {{ state_attr('media_player.shield', 'app_name') or '' }}
+    # Sensor 2 sees the open sky, sensor 1 takes over while it is away (flat battery). With both away the
+    # sun decides, so that a missing sensor never counts as "dark" in the daytime.
+    - name: "Front Steps Brightness"
+      unique_id: sensor.front_steps_brightness
+      unit_of_measurement: lx
+      device_class: illuminance
+      state: >
+        {% set two = states('sensor.front_steps_2_illuminance') %}
+        {% set one = states('sensor.front_steps_1_illuminance') %}
+        {{ two if is_number(two) else one if is_number(one) else 1000 if is_state('sun.sun', 'above_horizon') else 0 }}
     - name: "Office Cover Target Position"
       unique_id: sensor.office_cover_target_position
       unit_of_measurement: "%"
@@ -787,43 +842,8 @@ template:
 shell_command:
   create_person_ws: 'python3 /config/python_scripts/create_person_ws.py "{{ name }}" "{{ token }}" "{{ trackers }}"'
   setup_climate_helpers: 'python3 /config/python_scripts/create_climate_helpers.py --url "{{ url }}" --token "{{ token }}"'
-  system_write_json: 'python3 /config/python_scripts/write_json.py "{{ filename }}" "{{ snapshot | replace("\"", "\\\"") }}"'
-  system_write_stable_state_automations: "echo '{{ snapshot }}' > /config/.stable_state_automations.json"
-  system_write_stable_state_booleans:    "echo '{{ snapshot }}' > /config/.stable_state_booleans.json"
-  system_write_stable_state_climate:     "echo '{{ snapshot }}' > /config/.stable_state_climate.json"
-  system_write_stable_state_meta:        "echo '{{ snapshot }}' > /config/.stable_state_meta.json"
   frigate_to_nas: sh /config/frigate_to_nas.sh
  
-command_line:
-  - sensor:
-      name: "Stable State Automations"
-      unique_id: sensor.stable_state_automations
-      command: "cat /config/.stable_state_automations.json 2>/dev/null || echo '{\"data\": {}}'"
-      # We put the actual data in an attribute called 'data'
-      value_template: "{{ 'OK' if value_json.data is defined else 'Error' }}"
-      json_attributes:
-        - data
-
-  - sensor:
-      name: "Stable State Booleans"
-      unique_id: sensor.stable_state_booleans
-      command: "cat /config/.stable_state_booleans.json 2>/dev/null || echo '{\"data\": {}}'"
-      value_template: "{{ 'OK' if value_json.data is defined else 'Error' }}"
-      json_attributes:
-        - data
-
-  - sensor:
-      name: "Stable State Climate"
-      unique_id: sensor.stable_state_climate
-      command: "cat /config/.stable_state_climate.json 2>/dev/null || echo '{\"status\": \"off\"}'"
-      value_template: "{{ value_json.status }}"
-
-  - sensor:
-      name: "Stable State Meta"
-      unique_id: sensor.stable_state_meta
-      command: "cat /config/.stable_state_meta.json 2>/dev/null || echo '{\"saved_at\": \"never\"}'"
-      value_template: "{{ value_json.saved_at }}"
-
 pyscript:
   allow_all_imports: true
   apps:

@@ -8,7 +8,7 @@
         {
           "title": "Upstairs",
           "path": "upstairs",
-          "icon": "mdi:home-floor-1",
+          "icon": "mdi:stairs-up",
           "type": "panel",
           "cards": [
             {
@@ -17,6 +17,26 @@
               "manifest": "/local/iso/house2/manifest.json",
               "notes": "todo.house_notes",
               "title": "Upstairs",
+              "screens": [
+                {
+                  "plane": "tv",
+                  "entity": "media_player.shield_2",
+                  "picture": "media_player.android_tv_192_168_14_239",
+                  "plex": "media_player.living_room_plex_plex_for_android_tv_shield",
+                  "live": {
+                    "command": "cd /data/local/tmp; screenrecord --size 960x540 --bit-rate 2000000 --time-limit 1 house_tv.mp4 >/dev/null 2>&1",
+                    "url": "/media/local/house_dashboard/tv.mp4",
+                    "to": "/media/house_dashboard/tv.mp4",
+                    "from": "/data/local/tmp/house_tv.mp4"
+                  },
+                  "names": {
+                    "com.remedial.tvhome": "Home screen"
+                  },
+                  "w": 153.2,
+                  "h": 86.5,
+                  "every": 30
+                }
+              ],
               "lights": [
                 {
                   "entity": "light.cooking",
@@ -156,7 +176,7 @@
                   "room": "outside",
                   "path": "/lovelace-house-v2/outside",
                   "name": "Front yard",
-                  "icon": "mdi:tree",
+                  "icon": "mdi:pine-tree",
                   "side": 0,
                   "at": [
                     0.87,
@@ -167,7 +187,7 @@
                   "room": "outside",
                   "path": "/lovelace-house-v2/outside",
                   "name": "Back yard",
-                  "icon": "mdi:tree",
+                  "icon": "mdi:pine-tree",
                   "side": 1,
                   "at": [
                     0.16,
@@ -183,7 +203,36 @@
                   "busy": {
                     "person.chris": "input_select.chris_work_status",
                     "person.mon": "input_select.mon_work_status"
-                  }
+                  },
+                  "choose": [
+                    {
+                      "option": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "color": "#ff7b72",
+                      "small": "Don't come in"
+                    },
+                    {
+                      "option": "Safe",
+                      "icon": "mdi:door-open",
+                      "color": "#8fd14f",
+                      "small": "Come on in"
+                    },
+                    {
+                      "option": "Free",
+                      "icon": "mdi:auto-fix",
+                      "color": "#5ec3f5",
+                      "small": "Automatic"
+                    }
+                  ],
+                  "charge": {
+                    "person.chris": "sensor.pixel_9_pro_xl_battery_level",
+                    "person.mon": "sensor.mon_pixel_9_pro_fold_battery_level"
+                  },
+                  "photos": {
+                    "sensor": "sensor.photos_",
+                    "folder": "/media/local/people/"
+                  },
+                  "mark": "script.who_is_it"
                 },
                 {
                   "kind": "weather",
@@ -199,7 +248,10 @@
                     "climate.valerie",
                     "climate.wesley"
                   ],
-                  "path": "/lovelace-things/climate"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "climate"
+                  }
                 },
                 {
                   "kind": "lights",
@@ -299,7 +351,8 @@
                 {
                   "kind": "power",
                   "entity": "sensor.solaredge_i1_ac_power",
-                  "grid": "sensor.solaredge_i1_m1_ac_power"
+                  "grid": "sensor.solaredge_i1_m1_ac_power",
+                  "path": "/energy"
                 },
                 {
                   "kind": "bins",
@@ -335,7 +388,10 @@
                     "charging",
                     "connected"
                   ],
-                  "path": "/lovelace-things/car"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "car"
+                  }
                 },
                 {
                   "entity": "script.climate_home_soon_preheat",
@@ -360,49 +416,42 @@
                   "path": "/lovelace-house-v2/entrance"
                 },
                 {
-                  "entity": "switch.popups_station",
-                  "name": "Lawn sprinklers",
-                  "icon": "mdi:sprinkler",
-                  "when": {
-                    "state": "on"
-                  },
-                  "words": [
-                    "Off",
-                    "On"
+                  "kind": "water",
+                  "entity": [
+                    "binary_sensor.popup_station_running",
+                    "binary_sensor.veggie_patch_station_running",
+                    "binary_sensor.tap_station_running"
                   ],
-                  "short": "Lawn",
-                  "path": "/lovelace-things/gardening",
-                  "color": "#7cc8ff"
-                },
-                {
-                  "entity": "switch.veggie_patch_station",
-                  "name": "Veggie patch water",
-                  "icon": "mdi:sprout",
-                  "when": {
-                    "state": "on"
-                  },
-                  "words": [
-                    "Off",
-                    "On"
+                  "valves": [
+                    {
+                      "entity": "binary_sensor.popup_station_running",
+                      "status": "sensor.popup_station_status",
+                      "name": "Lawn sprinklers",
+                      "short": "Lawn",
+                      "icon": "mdi:sprinkler",
+                      "color": "#bfe3ff"
+                    },
+                    {
+                      "entity": "binary_sensor.veggie_patch_station_running",
+                      "status": "sensor.veggie_patch_station_status",
+                      "name": "Veggie patch",
+                      "short": "Veggies",
+                      "icon": "mdi:sprout",
+                      "color": "#ffe066"
+                    },
+                    {
+                      "entity": "binary_sensor.tap_station_running",
+                      "status": "sensor.tap_station_status",
+                      "name": "Back yard tap",
+                      "short": "Tap",
+                      "icon": "mdi:water-pump",
+                      "color": "#4fe0a8"
+                    }
                   ],
-                  "short": "Veggies",
-                  "path": "/lovelace-things/gardening",
-                  "color": "#7cc8ff"
-                },
-                {
-                  "entity": "switch.tap_station",
-                  "name": "Garden tap",
-                  "icon": "mdi:water-pump",
-                  "when": {
-                    "state": "on"
-                  },
-                  "words": [
-                    "Off",
-                    "On"
-                  ],
-                  "short": "Tap",
-                  "path": "/lovelace-things/gardening",
-                  "color": "#7cc8ff"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "water"
+                  }
                 },
                 {
                   "entity": "sensor.washer",
@@ -412,6 +461,12 @@
                     "not": "off"
                   },
                   "left": "remain_time",
+                  "path": "/lovelace-house-v2/laundry"
+                },
+                {
+                  "kind": "turn",
+                  "entity": "input_text.washing_turn",
+                  "name": "Hang out the washing",
                   "path": "/lovelace-house-v2/laundry"
                 },
                 {
@@ -442,7 +497,106 @@
                     "media_player.rumpus_speaker": "Rumpus",
                     "media_player.kitchenette_speaker": "Kitchenette"
                   },
-                  "path": "/lovelace-things/media"
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json"
+                  },
+                  "books": [
+                    "media_player.valerie_speaker"
+                  ],
+                  "remotes": {
+                    "media_player.shield_2": {
+                      "entity": "media_player.shield_2",
+                      "name": "TV",
+                      "remote": {
+                        "send": "remote.shield",
+                        "volume": [
+                          {
+                            "entity": "remote.whitefall_2",
+                            "VOLUME_UP": "NRC_VOLUP-ONOFF",
+                            "VOLUME_DOWN": "NRC_VOLDOWN-ONOFF",
+                            "VOLUME_MUTE": "NRC_MUTE-ONOFF"
+                          }
+                        ],
+                        "screen": "media_player.android_tv_192_168_14_239",
+                        "plex": "media_player.living_room_plex_plex_for_android_tv_shield",
+                        "live": {
+                          "command": "cd /data/local/tmp; screenrecord --size 960x540 --bit-rate 2000000 --time-limit 1 house_tv.mp4 >/dev/null 2>&1",
+                          "url": "/media/local/house_dashboard/tv.mp4",
+                          "to": "/media/house_dashboard/tv.mp4",
+                          "from": "/data/local/tmp/house_tv.mp4"
+                        },
+                        "names": {
+                          "com.remedial.tvhome": "Home screen"
+                        },
+                        "apps": [
+                          {
+                            "name": "Plex",
+                            "icon": "mdi:plex",
+                            "color": "#e5a00d",
+                            "package": "com.plexapp.android",
+                            "command": "monkey -p com.plexapp.android -c android.intent.category.LEANBACK_LAUNCHER 1"
+                          },
+                          {
+                            "name": "iview",
+                            "icon": "mdi:alpha-i-circle",
+                            "color": "#2fc6c0",
+                            "package": "au.net.abc.iview",
+                            "command": "monkey -p au.net.abc.iview -c android.intent.category.LEANBACK_LAUNCHER 1"
+                          },
+                          {
+                            "name": "Kayo",
+                            "icon": "mdi:alpha-k-circle",
+                            "color": "#2bea6c",
+                            "package": "au.com.kayosports.tv",
+                            "command": "monkey -p au.com.kayosports.tv -c android.intent.category.LEANBACK_LAUNCHER 1"
+                          },
+                          {
+                            "name": "YouTube",
+                            "icon": "mdi:youtube",
+                            "color": "#ff4e45",
+                            "package": "com.google.android.youtube.tv",
+                            "command": "am start -a android.intent.action.VIEW -n com.google.android.youtube.tv/com.google.android.apps.youtube.tv.activity.ShellActivity"
+                          }
+                        ],
+                        "extras": [
+                          {
+                            "name": "Find the remote",
+                            "icon": "mdi:remote-tv",
+                            "command": "am start -a android.intent.action.VIEW -d -n com.nvidia.remotelocator/.ShieldRemoteLocatorActivity",
+                            "said": "The remote is beeping"
+                          },
+                          {
+                            "entity": "input_boolean.tv_camera_pop_ups",
+                            "name": "Cameras on the TV",
+                            "icon": "mdi:cctv",
+                            "hold": {
+                              "label": "Hold: show it now",
+                              "script": "script.media_show_camera_on_tv_now",
+                              "said": "The camera is on the TV for half a minute"
+                            }
+                          },
+                          {
+                            "entity": "input_boolean.tv_school_morning_countdown",
+                            "name": "School countdown",
+                            "icon": "mdi:timer-outline",
+                            "hold": {
+                              "label": "Hold: start one now",
+                              "title": "Count down on the TV",
+                              "timer": "timer.tv_countdown",
+                              "minutes": [
+                                5,
+                                10,
+                                15,
+                                20,
+                                30,
+                                45
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
                 },
                 {
                   "entity": "sensor.climate_window_would_help",
@@ -451,7 +605,10 @@
                   "when": {
                     "state": "true"
                   },
-                  "path": "/lovelace-things/climate"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "climate"
+                  }
                 },
                 {
                   "entity": "input_boolean.party_mode",
@@ -460,25 +617,88 @@
                   "when": {
                     "state": "on"
                   },
-                  "path": "/lovelace-things/party"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "party"
+                  }
                 }
               ],
               "info": [
                 {
                   "entity": "input_select.chris_work_status",
                   "name": "Chris at work",
-                  "icon": "mdi:briefcase"
+                  "icon": "mdi:briefcase",
+                  "choose": [
+                    {
+                      "option": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "color": "#ff7b72",
+                      "small": "Don't come in"
+                    },
+                    {
+                      "option": "Safe",
+                      "icon": "mdi:door-open",
+                      "color": "#8fd14f",
+                      "small": "Come on in"
+                    },
+                    {
+                      "option": "Free",
+                      "icon": "mdi:auto-fix",
+                      "color": "#5ec3f5",
+                      "small": "Automatic"
+                    }
+                  ]
                 },
                 {
                   "entity": "input_select.mon_work_status",
                   "name": "Mon at work",
-                  "icon": "mdi:briefcase"
+                  "icon": "mdi:briefcase",
+                  "choose": [
+                    {
+                      "option": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "color": "#ff7b72",
+                      "small": "Don't come in"
+                    },
+                    {
+                      "option": "Safe",
+                      "icon": "mdi:door-open",
+                      "color": "#8fd14f",
+                      "small": "Come on in"
+                    },
+                    {
+                      "option": "Free",
+                      "icon": "mdi:auto-fix",
+                      "color": "#5ec3f5",
+                      "small": "Automatic"
+                    }
+                  ]
                 },
                 {
                   "entity": "input_boolean.party_mode",
-                  "name": "Party mode",
+                  "name": "Party",
                   "icon": "mdi:party-popper",
-                  "tap": "toggle"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "party"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ]
+                },
+                {
+                  "entity": "binary_sensor.drive_person_occupancy",
+                  "name": "Who is it?",
+                  "icon": "mdi:account-question",
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "who"
+                  },
+                  "words": [
+                    "Who was at the camera",
+                    "Somebody is there"
+                  ]
                 }
               ]
             }
@@ -487,7 +707,7 @@
         {
           "title": "Downstairs",
           "path": "downstairs",
-          "icon": "mdi:home-floor-0",
+          "icon": "mdi:stairs-down",
           "type": "panel",
           "cards": [
             {
@@ -635,7 +855,7 @@
                   "room": "outside",
                   "path": "/lovelace-house-v2/outside",
                   "name": "Front yard",
-                  "icon": "mdi:tree",
+                  "icon": "mdi:pine-tree",
                   "side": 0,
                   "at": [
                     0.87,
@@ -646,7 +866,7 @@
                   "room": "outside",
                   "path": "/lovelace-house-v2/outside",
                   "name": "Back yard",
-                  "icon": "mdi:tree",
+                  "icon": "mdi:pine-tree",
                   "side": 1,
                   "at": [
                     0.16,
@@ -662,7 +882,36 @@
                   "busy": {
                     "person.chris": "input_select.chris_work_status",
                     "person.mon": "input_select.mon_work_status"
-                  }
+                  },
+                  "choose": [
+                    {
+                      "option": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "color": "#ff7b72",
+                      "small": "Don't come in"
+                    },
+                    {
+                      "option": "Safe",
+                      "icon": "mdi:door-open",
+                      "color": "#8fd14f",
+                      "small": "Come on in"
+                    },
+                    {
+                      "option": "Free",
+                      "icon": "mdi:auto-fix",
+                      "color": "#5ec3f5",
+                      "small": "Automatic"
+                    }
+                  ],
+                  "charge": {
+                    "person.chris": "sensor.pixel_9_pro_xl_battery_level",
+                    "person.mon": "sensor.mon_pixel_9_pro_fold_battery_level"
+                  },
+                  "photos": {
+                    "sensor": "sensor.photos_",
+                    "folder": "/media/local/people/"
+                  },
+                  "mark": "script.who_is_it"
                 },
                 {
                   "kind": "weather",
@@ -678,7 +927,10 @@
                     "climate.valerie",
                     "climate.wesley"
                   ],
-                  "path": "/lovelace-things/climate"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "climate"
+                  }
                 },
                 {
                   "kind": "lights",
@@ -775,7 +1027,8 @@
                 {
                   "kind": "power",
                   "entity": "sensor.solaredge_i1_ac_power",
-                  "grid": "sensor.solaredge_i1_m1_ac_power"
+                  "grid": "sensor.solaredge_i1_m1_ac_power",
+                  "path": "/energy"
                 },
                 {
                   "kind": "bins",
@@ -811,7 +1064,10 @@
                     "charging",
                     "connected"
                   ],
-                  "path": "/lovelace-things/car"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "car"
+                  }
                 },
                 {
                   "entity": "script.climate_home_soon_preheat",
@@ -836,49 +1092,42 @@
                   "path": "/lovelace-house-v2/entrance"
                 },
                 {
-                  "entity": "switch.popups_station",
-                  "name": "Lawn sprinklers",
-                  "icon": "mdi:sprinkler",
-                  "when": {
-                    "state": "on"
-                  },
-                  "words": [
-                    "Off",
-                    "On"
+                  "kind": "water",
+                  "entity": [
+                    "binary_sensor.popup_station_running",
+                    "binary_sensor.veggie_patch_station_running",
+                    "binary_sensor.tap_station_running"
                   ],
-                  "short": "Lawn",
-                  "path": "/lovelace-things/gardening",
-                  "color": "#7cc8ff"
-                },
-                {
-                  "entity": "switch.veggie_patch_station",
-                  "name": "Veggie patch water",
-                  "icon": "mdi:sprout",
-                  "when": {
-                    "state": "on"
-                  },
-                  "words": [
-                    "Off",
-                    "On"
+                  "valves": [
+                    {
+                      "entity": "binary_sensor.popup_station_running",
+                      "status": "sensor.popup_station_status",
+                      "name": "Lawn sprinklers",
+                      "short": "Lawn",
+                      "icon": "mdi:sprinkler",
+                      "color": "#bfe3ff"
+                    },
+                    {
+                      "entity": "binary_sensor.veggie_patch_station_running",
+                      "status": "sensor.veggie_patch_station_status",
+                      "name": "Veggie patch",
+                      "short": "Veggies",
+                      "icon": "mdi:sprout",
+                      "color": "#ffe066"
+                    },
+                    {
+                      "entity": "binary_sensor.tap_station_running",
+                      "status": "sensor.tap_station_status",
+                      "name": "Back yard tap",
+                      "short": "Tap",
+                      "icon": "mdi:water-pump",
+                      "color": "#4fe0a8"
+                    }
                   ],
-                  "short": "Veggies",
-                  "path": "/lovelace-things/gardening",
-                  "color": "#7cc8ff"
-                },
-                {
-                  "entity": "switch.tap_station",
-                  "name": "Garden tap",
-                  "icon": "mdi:water-pump",
-                  "when": {
-                    "state": "on"
-                  },
-                  "words": [
-                    "Off",
-                    "On"
-                  ],
-                  "short": "Tap",
-                  "path": "/lovelace-things/gardening",
-                  "color": "#7cc8ff"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "water"
+                  }
                 },
                 {
                   "entity": "sensor.washer",
@@ -888,6 +1137,12 @@
                     "not": "off"
                   },
                   "left": "remain_time",
+                  "path": "/lovelace-house-v2/laundry"
+                },
+                {
+                  "kind": "turn",
+                  "entity": "input_text.washing_turn",
+                  "name": "Hang out the washing",
                   "path": "/lovelace-house-v2/laundry"
                 },
                 {
@@ -918,7 +1173,106 @@
                     "media_player.rumpus_speaker": "Rumpus",
                     "media_player.kitchenette_speaker": "Kitchenette"
                   },
-                  "path": "/lovelace-things/media"
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json"
+                  },
+                  "books": [
+                    "media_player.valerie_speaker"
+                  ],
+                  "remotes": {
+                    "media_player.shield_2": {
+                      "entity": "media_player.shield_2",
+                      "name": "TV",
+                      "remote": {
+                        "send": "remote.shield",
+                        "volume": [
+                          {
+                            "entity": "remote.whitefall_2",
+                            "VOLUME_UP": "NRC_VOLUP-ONOFF",
+                            "VOLUME_DOWN": "NRC_VOLDOWN-ONOFF",
+                            "VOLUME_MUTE": "NRC_MUTE-ONOFF"
+                          }
+                        ],
+                        "screen": "media_player.android_tv_192_168_14_239",
+                        "plex": "media_player.living_room_plex_plex_for_android_tv_shield",
+                        "live": {
+                          "command": "cd /data/local/tmp; screenrecord --size 960x540 --bit-rate 2000000 --time-limit 1 house_tv.mp4 >/dev/null 2>&1",
+                          "url": "/media/local/house_dashboard/tv.mp4",
+                          "to": "/media/house_dashboard/tv.mp4",
+                          "from": "/data/local/tmp/house_tv.mp4"
+                        },
+                        "names": {
+                          "com.remedial.tvhome": "Home screen"
+                        },
+                        "apps": [
+                          {
+                            "name": "Plex",
+                            "icon": "mdi:plex",
+                            "color": "#e5a00d",
+                            "package": "com.plexapp.android",
+                            "command": "monkey -p com.plexapp.android -c android.intent.category.LEANBACK_LAUNCHER 1"
+                          },
+                          {
+                            "name": "iview",
+                            "icon": "mdi:alpha-i-circle",
+                            "color": "#2fc6c0",
+                            "package": "au.net.abc.iview",
+                            "command": "monkey -p au.net.abc.iview -c android.intent.category.LEANBACK_LAUNCHER 1"
+                          },
+                          {
+                            "name": "Kayo",
+                            "icon": "mdi:alpha-k-circle",
+                            "color": "#2bea6c",
+                            "package": "au.com.kayosports.tv",
+                            "command": "monkey -p au.com.kayosports.tv -c android.intent.category.LEANBACK_LAUNCHER 1"
+                          },
+                          {
+                            "name": "YouTube",
+                            "icon": "mdi:youtube",
+                            "color": "#ff4e45",
+                            "package": "com.google.android.youtube.tv",
+                            "command": "am start -a android.intent.action.VIEW -n com.google.android.youtube.tv/com.google.android.apps.youtube.tv.activity.ShellActivity"
+                          }
+                        ],
+                        "extras": [
+                          {
+                            "name": "Find the remote",
+                            "icon": "mdi:remote-tv",
+                            "command": "am start -a android.intent.action.VIEW -d -n com.nvidia.remotelocator/.ShieldRemoteLocatorActivity",
+                            "said": "The remote is beeping"
+                          },
+                          {
+                            "entity": "input_boolean.tv_camera_pop_ups",
+                            "name": "Cameras on the TV",
+                            "icon": "mdi:cctv",
+                            "hold": {
+                              "label": "Hold: show it now",
+                              "script": "script.media_show_camera_on_tv_now",
+                              "said": "The camera is on the TV for half a minute"
+                            }
+                          },
+                          {
+                            "entity": "input_boolean.tv_school_morning_countdown",
+                            "name": "School countdown",
+                            "icon": "mdi:timer-outline",
+                            "hold": {
+                              "label": "Hold: start one now",
+                              "title": "Count down on the TV",
+                              "timer": "timer.tv_countdown",
+                              "minutes": [
+                                5,
+                                10,
+                                15,
+                                20,
+                                30,
+                                45
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
                 },
                 {
                   "entity": "sensor.climate_window_would_help",
@@ -927,7 +1281,10 @@
                   "when": {
                     "state": "true"
                   },
-                  "path": "/lovelace-things/climate"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "climate"
+                  }
                 },
                 {
                   "entity": "input_boolean.party_mode",
@@ -936,25 +1293,88 @@
                   "when": {
                     "state": "on"
                   },
-                  "path": "/lovelace-things/party"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "party"
+                  }
                 }
               ],
               "info": [
                 {
                   "entity": "input_select.chris_work_status",
                   "name": "Chris at work",
-                  "icon": "mdi:briefcase"
+                  "icon": "mdi:briefcase",
+                  "choose": [
+                    {
+                      "option": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "color": "#ff7b72",
+                      "small": "Don't come in"
+                    },
+                    {
+                      "option": "Safe",
+                      "icon": "mdi:door-open",
+                      "color": "#8fd14f",
+                      "small": "Come on in"
+                    },
+                    {
+                      "option": "Free",
+                      "icon": "mdi:auto-fix",
+                      "color": "#5ec3f5",
+                      "small": "Automatic"
+                    }
+                  ]
                 },
                 {
                   "entity": "input_select.mon_work_status",
                   "name": "Mon at work",
-                  "icon": "mdi:briefcase"
+                  "icon": "mdi:briefcase",
+                  "choose": [
+                    {
+                      "option": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "color": "#ff7b72",
+                      "small": "Don't come in"
+                    },
+                    {
+                      "option": "Safe",
+                      "icon": "mdi:door-open",
+                      "color": "#8fd14f",
+                      "small": "Come on in"
+                    },
+                    {
+                      "option": "Free",
+                      "icon": "mdi:auto-fix",
+                      "color": "#5ec3f5",
+                      "small": "Automatic"
+                    }
+                  ]
                 },
                 {
                   "entity": "input_boolean.party_mode",
-                  "name": "Party mode",
+                  "name": "Party",
                   "icon": "mdi:party-popper",
-                  "tap": "toggle"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "party"
+                  },
+                  "words": [
+                    "Off",
+                    "On"
+                  ]
+                },
+                {
+                  "entity": "binary_sensor.drive_person_occupancy",
+                  "name": "Who is it?",
+                  "icon": "mdi:account-question",
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "who"
+                  },
+                  "words": [
+                    "Who was at the camera",
+                    "Somebody is there"
+                  ]
                 }
               ]
             }
@@ -1023,14 +1443,23 @@
                   "entity": "climate.higgins_moon",
                   "region": "thermostat",
                   "name": "Whole-house climate",
-                  "path": "/lovelace-things/climate",
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "climate"
+                  },
                   "icon": "mdi:home-thermometer"
                 },
                 {
                   "entity": "media_player.kitchen_speaker",
                   "region": "media_player.kitchen_speaker",
                   "kind": "media",
-                  "name": "Speaker"
+                  "name": "Speaker",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json",
+                    "without": [
+                      "books"
+                    ]
+                  }
                 },
                 {
                   "entity": "binary_sensor.fridge_door",
@@ -1132,13 +1561,106 @@
                   "entity": "media_player.shield_2",
                   "region": "tv",
                   "name": "TV",
-                  "hold": "toggle"
+                  "remote": {
+                    "send": "remote.shield",
+                    "volume": [
+                      {
+                        "entity": "remote.whitefall_2",
+                        "VOLUME_UP": "NRC_VOLUP-ONOFF",
+                        "VOLUME_DOWN": "NRC_VOLDOWN-ONOFF",
+                        "VOLUME_MUTE": "NRC_MUTE-ONOFF"
+                      }
+                    ],
+                    "screen": "media_player.android_tv_192_168_14_239",
+                    "plex": "media_player.living_room_plex_plex_for_android_tv_shield",
+                    "live": {
+                      "command": "cd /data/local/tmp; screenrecord --size 960x540 --bit-rate 2000000 --time-limit 1 house_tv.mp4 >/dev/null 2>&1",
+                      "url": "/media/local/house_dashboard/tv.mp4",
+                      "to": "/media/house_dashboard/tv.mp4",
+                      "from": "/data/local/tmp/house_tv.mp4"
+                    },
+                    "names": {
+                      "com.remedial.tvhome": "Home screen"
+                    },
+                    "apps": [
+                      {
+                        "name": "Plex",
+                        "icon": "mdi:plex",
+                        "color": "#e5a00d",
+                        "package": "com.plexapp.android",
+                        "command": "monkey -p com.plexapp.android -c android.intent.category.LEANBACK_LAUNCHER 1"
+                      },
+                      {
+                        "name": "iview",
+                        "icon": "mdi:alpha-i-circle",
+                        "color": "#2fc6c0",
+                        "package": "au.net.abc.iview",
+                        "command": "monkey -p au.net.abc.iview -c android.intent.category.LEANBACK_LAUNCHER 1"
+                      },
+                      {
+                        "name": "Kayo",
+                        "icon": "mdi:alpha-k-circle",
+                        "color": "#2bea6c",
+                        "package": "au.com.kayosports.tv",
+                        "command": "monkey -p au.com.kayosports.tv -c android.intent.category.LEANBACK_LAUNCHER 1"
+                      },
+                      {
+                        "name": "YouTube",
+                        "icon": "mdi:youtube",
+                        "color": "#ff4e45",
+                        "package": "com.google.android.youtube.tv",
+                        "command": "am start -a android.intent.action.VIEW -n com.google.android.youtube.tv/com.google.android.apps.youtube.tv.activity.ShellActivity"
+                      }
+                    ],
+                    "extras": [
+                      {
+                        "name": "Find the remote",
+                        "icon": "mdi:remote-tv",
+                        "command": "am start -a android.intent.action.VIEW -d -n com.nvidia.remotelocator/.ShieldRemoteLocatorActivity",
+                        "said": "The remote is beeping"
+                      },
+                      {
+                        "entity": "input_boolean.tv_camera_pop_ups",
+                        "name": "Cameras on the TV",
+                        "icon": "mdi:cctv",
+                        "hold": {
+                          "label": "Hold: show it now",
+                          "script": "script.media_show_camera_on_tv_now",
+                          "said": "The camera is on the TV for half a minute"
+                        }
+                      },
+                      {
+                        "entity": "input_boolean.tv_school_morning_countdown",
+                        "name": "School countdown",
+                        "icon": "mdi:timer-outline",
+                        "hold": {
+                          "label": "Hold: start one now",
+                          "title": "Count down on the TV",
+                          "timer": "timer.tv_countdown",
+                          "minutes": [
+                            5,
+                            10,
+                            15,
+                            20,
+                            30,
+                            45
+                          ]
+                        }
+                      }
+                    ]
+                  }
                 },
                 {
                   "entity": "media_player.living_room_speaker",
                   "region": "media_player.living_room_speaker",
                   "kind": "media",
-                  "name": "Speaker"
+                  "name": "Speaker",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json",
+                    "without": [
+                      "books"
+                    ]
+                  }
                 }
               ],
               "power": [
@@ -1152,8 +1674,32 @@
                 {
                   "plane": "tv",
                   "entity": "media_player.shield_2",
-                  "w": 166,
-                  "h": 94
+                  "picture": "media_player.android_tv_192_168_14_239",
+                  "plex": "media_player.living_room_plex_plex_for_android_tv_shield",
+                  "live": {
+                    "command": "cd /data/local/tmp; screenrecord --size 960x540 --bit-rate 2000000 --time-limit 1 house_tv.mp4 >/dev/null 2>&1",
+                    "url": "/media/local/house_dashboard/tv.mp4",
+                    "to": "/media/house_dashboard/tv.mp4",
+                    "from": "/data/local/tmp/house_tv.mp4"
+                  },
+                  "names": {
+                    "com.remedial.tvhome": "Home screen"
+                  },
+                  "w": 153.2,
+                  "h": 86.5
+                }
+              ],
+              "acts": [
+                {
+                  "name": "cubby",
+                  "title": "Couch",
+                  "icon": "mdi:sofa"
+                },
+                {
+                  "name": "magpies",
+                  "title": "Go Pies!",
+                  "icon": "mdi:football-australian",
+                  "today": "calendar.collingwood_magpies_football_club"
                 }
               ],
               "climate": {
@@ -1173,9 +1719,30 @@
                   "layer_prefix": "small_"
                 }
               ],
+              "sparkles": [
+                {
+                  "plane": "magpies",
+                  "at": [
+                    [
+                      -17,
+                      20
+                    ],
+                    [
+                      15,
+                      3
+                    ],
+                    [
+                      -4,
+                      -21
+                    ]
+                  ],
+                  "size": 8
+                }
+              ],
               "variants": [
                 {
                   "name": "magpies",
+                  "act": "magpies",
                   "entity": "calendar.collingwood_magpies_football_club",
                   "today": true
                 }
@@ -1235,6 +1802,19 @@
                   ]
                 }
               ],
+              "acts": [
+                {
+                  "name": "painting",
+                  "title": "Easel",
+                  "icon": "mdi:palette",
+                  "art": "/local/iso/house2/art/easel-217447db.json"
+                },
+                {
+                  "name": "piano",
+                  "title": "Piano",
+                  "icon": "mdi:piano"
+                }
+              ],
               "all_lights": [
                 "light.family"
               ],
@@ -1277,7 +1857,20 @@
                 {
                   "entity": "binary_sensor.hallway_motion",
                   "name": "Movement",
-                  "icon": "mdi:motion-sensor"
+                  "icon": "mdi:motion-sensor",
+                  "battery": "sensor.hallway_motion_battery",
+                  "low": 15,
+                  "cell": "two AAA batteries",
+                  "spot": {
+                    "a": [
+                      0.795,
+                      0.31
+                    ],
+                    "b": [
+                      0.205,
+                      0.31
+                    ]
+                  }
                 }
               ],
               "signs": [
@@ -1357,7 +1950,20 @@
                 {
                   "entity": "binary_sensor.upstairs_motion",
                   "name": "Movement",
-                  "icon": "mdi:motion-sensor"
+                  "icon": "mdi:motion-sensor",
+                  "battery": "sensor.upstairs_motion_battery",
+                  "low": 15,
+                  "cell": "two AAA batteries",
+                  "spot": {
+                    "a": [
+                      0.812,
+                      0.275
+                    ],
+                    "b": [
+                      0.185,
+                      0.335
+                    ]
+                  }
                 }
               ],
               "variants": [
@@ -1440,7 +2046,22 @@
                   "entity": "media_player.valerie_speaker",
                   "region": "media_player.valerie_speaker",
                   "kind": "media",
-                  "name": "Speaker"
+                  "name": "Speaker",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json"
+                  }
+                }
+              ],
+              "acts": [
+                {
+                  "name": "charm",
+                  "title": "Eevee",
+                  "icon": "mdi:heart"
+                },
+                {
+                  "name": "magic",
+                  "title": "Hermione's wand",
+                  "icon": "mdi:magic-staff"
                 }
               ],
               "climate": {
@@ -1498,13 +2119,46 @@
                   "entity": "media_player.mons_office_speaker",
                   "region": "media_player.mons_office_speaker",
                   "kind": "media",
-                  "name": "Speaker on Mon's desk"
+                  "name": "Speaker on Mon's desk",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json",
+                    "without": [
+                      "books"
+                    ]
+                  }
                 },
                 {
                   "entity": "input_select.mon_work_status",
                   "name": "Mon at work",
                   "icon": "mdi:briefcase",
+                  "choose": [
+                    {
+                      "option": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "color": "#ff7b72",
+                      "small": "Don't come in"
+                    },
+                    {
+                      "option": "Safe",
+                      "icon": "mdi:door-open",
+                      "color": "#8fd14f",
+                      "small": "Come on in"
+                    },
+                    {
+                      "option": "Free",
+                      "icon": "mdi:auto-fix",
+                      "color": "#5ec3f5",
+                      "small": "Automatic"
+                    }
+                  ],
                   "region": "mon_desk"
+                }
+              ],
+              "acts": [
+                {
+                  "name": "worship",
+                  "title": "Giant monkey",
+                  "icon": "mdi:teddy-bear"
                 }
               ],
               "all_lights": [
@@ -1604,9 +2258,32 @@
                   "battery": "sensor.front_door_battery"
                 },
                 {
-                  "entity": "binary_sensor.front_steps_motion",
-                  "name": "Movement",
-                  "icon": "mdi:motion-sensor"
+                  "entity": "binary_sensor.front_steps_1_motion",
+                  "name": "Steps sensor 1",
+                  "icon": "mdi:motion-sensor",
+                  "battery": "sensor.front_steps_1_battery",
+                  "low": 15,
+                  "cell": "two AAA batteries",
+                  "spot": {
+                    "a": [
+                      0.181,
+                      0.2
+                    ]
+                  }
+                },
+                {
+                  "entity": "binary_sensor.front_steps_2_motion",
+                  "name": "Steps sensor 2",
+                  "icon": "mdi:motion-sensor",
+                  "battery": "sensor.front_steps_2_battery",
+                  "low": 15,
+                  "cell": "two AAA batteries",
+                  "spot": {
+                    "a": [
+                      0.768,
+                      0.3
+                    ]
+                  }
                 },
                 {
                   "entity": "camera.northwest",
@@ -1663,7 +2340,11 @@
                 {
                   "path": "/lovelace-house-v2/outside",
                   "name": "Front yard",
-                  "side": 0
+                  "side": 0,
+                  "at": [
+                    0.577,
+                    0.937
+                  ]
                 }
               ]
             }
@@ -1694,7 +2375,20 @@
                   "entity": "media_player.deck_speaker",
                   "region": "media_player.deck_speaker",
                   "kind": "media",
-                  "name": "Speaker"
+                  "name": "Speaker",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json",
+                    "without": [
+                      "books"
+                    ]
+                  }
+                }
+              ],
+              "acts": [
+                {
+                  "name": "gate",
+                  "title": "Child gate",
+                  "icon": "mdi:gate"
                 }
               ],
               "all_lights": [
@@ -1750,7 +2444,14 @@
                 {
                   "entity": "cover.office_window",
                   "name": "Shutter",
-                  "layer_prefix": "blind_"
+                  "layer_prefix": "blind_",
+                  "plate": "shutter_switch"
+                }
+              ],
+              "acts": [
+                {
+                  "name": "chris",
+                  "title": "Forty / Chris"
                 }
               ],
               "power": [
@@ -1774,12 +2475,38 @@
                   "entity": "media_player.office_speaker",
                   "region": "media_player.office_speaker",
                   "kind": "media",
-                  "name": "Speaker"
+                  "name": "Speaker",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json",
+                    "without": [
+                      "books"
+                    ]
+                  }
                 },
                 {
                   "entity": "input_select.chris_work_status",
                   "name": "Chris at work",
-                  "icon": "mdi:briefcase"
+                  "icon": "mdi:briefcase",
+                  "choose": [
+                    {
+                      "option": "Busy",
+                      "icon": "mdi:door-closed-lock",
+                      "color": "#ff7b72",
+                      "small": "Don't come in"
+                    },
+                    {
+                      "option": "Safe",
+                      "icon": "mdi:door-open",
+                      "color": "#8fd14f",
+                      "small": "Come on in"
+                    },
+                    {
+                      "option": "Free",
+                      "icon": "mdi:auto-fix",
+                      "color": "#5ec3f5",
+                      "small": "Automatic"
+                    }
+                  ]
                 },
                 {
                   "entity": "binary_sensor.office_status",
@@ -1856,7 +2583,10 @@
                   "name": "Car",
                   "icon": "mdi:car-electric",
                   "region": "car",
-                  "path": "/lovelace-things/car"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "car"
+                  }
                 },
                 {
                   "entity": "input_boolean.car_home",
@@ -1885,31 +2615,56 @@
                   "entity": "switch.pump",
                   "name": "Pump",
                   "icon": "mdi:water-pump",
-                  "region": "pump"
+                  "region": "pump",
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "water"
+                  }
                 },
                 {
                   "entity": "switch.popups_station",
                   "name": "Lawn sprinklers",
                   "icon": "mdi:sprinkler",
-                  "region": "lawn"
+                  "region": "lawn",
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "water"
+                  }
                 },
                 {
                   "entity": "switch.tap_station",
-                  "name": "Garden tap",
+                  "name": "Back yard tap",
                   "icon": "mdi:water-pump",
-                  "region": "tap"
+                  "region": "tap",
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "water"
+                  }
                 },
                 {
                   "entity": "switch.veggie_patch_station",
                   "name": "Veggie patch water",
                   "icon": "mdi:sprout",
-                  "region": "veggie"
+                  "region": "veggie",
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "water"
+                  }
                 },
                 {
                   "entity": "sensor.solaredge_i1_ac_power",
                   "name": "Solar power",
                   "icon": "mdi:solar-power",
-                  "region": "solar"
+                  "region": "solar",
+                  "path": "/energy"
+                },
+                {
+                  "entity": "sensor.solaredge_i1_m1_ac_power",
+                  "name": "Power box",
+                  "icon": "mdi:transmission-tower",
+                  "region": "inverter",
+                  "path": "/energy",
+                  "list": false
                 },
                 {
                   "entity": "calendar.garbage",
@@ -1933,6 +2688,31 @@
                   "region": "bin_green"
                 }
               ],
+              "flows": [
+                {
+                  "name": "power",
+                  "sun": "sensor.solaredge_i1_ac_power",
+                  "grid": "sensor.solaredge_i1_m1_ac_power"
+                }
+              ],
+              "acts": [
+                {
+                  "name": "feed",
+                  "title": "Feed the fish",
+                  "icon": "mdi:fish",
+                  "region": "bridge",
+                  "how": "feed",
+                  "day": "binary_sensor.fish_feeding_day",
+                  "fed": "input_datetime.fish_last_fed"
+                }
+              ],
+              "clips": {
+                "camera": "camera.northwest",
+                "who": {
+                  "from": "/local/iso/house2/panels.json",
+                  "name": "who"
+                }
+              },
               "variants": [
                 {
                   "name": "ioniq",
@@ -2077,7 +2857,8 @@
                 {
                   "kind": "power",
                   "entity": "sensor.solaredge_i1_ac_power",
-                  "grid": "sensor.solaredge_i1_m1_ac_power"
+                  "grid": "sensor.solaredge_i1_m1_ac_power",
+                  "path": "/energy"
                 },
                 {
                   "entity": "sensor.car_charger_status",
@@ -2093,7 +2874,10 @@
                     "charging",
                     "connected"
                   ],
-                  "path": "/lovelace-things/car"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "car"
+                  }
                 },
                 {
                   "kind": "bins",
@@ -2116,49 +2900,42 @@
                   ]
                 },
                 {
-                  "entity": "switch.popups_station",
-                  "name": "Lawn sprinklers",
-                  "icon": "mdi:sprinkler",
-                  "when": {
-                    "state": "on"
-                  },
-                  "words": [
-                    "Off",
-                    "On"
+                  "kind": "water",
+                  "entity": [
+                    "binary_sensor.popup_station_running",
+                    "binary_sensor.veggie_patch_station_running",
+                    "binary_sensor.tap_station_running"
                   ],
-                  "short": "Lawn",
-                  "path": "/lovelace-things/gardening",
-                  "color": "#7cc8ff"
-                },
-                {
-                  "entity": "switch.veggie_patch_station",
-                  "name": "Veggie patch water",
-                  "icon": "mdi:sprout",
-                  "when": {
-                    "state": "on"
-                  },
-                  "words": [
-                    "Off",
-                    "On"
+                  "valves": [
+                    {
+                      "entity": "binary_sensor.popup_station_running",
+                      "status": "sensor.popup_station_status",
+                      "name": "Lawn sprinklers",
+                      "short": "Lawn",
+                      "icon": "mdi:sprinkler",
+                      "color": "#bfe3ff"
+                    },
+                    {
+                      "entity": "binary_sensor.veggie_patch_station_running",
+                      "status": "sensor.veggie_patch_station_status",
+                      "name": "Veggie patch",
+                      "short": "Veggies",
+                      "icon": "mdi:sprout",
+                      "color": "#ffe066"
+                    },
+                    {
+                      "entity": "binary_sensor.tap_station_running",
+                      "status": "sensor.tap_station_status",
+                      "name": "Back yard tap",
+                      "short": "Tap",
+                      "icon": "mdi:water-pump",
+                      "color": "#4fe0a8"
+                    }
                   ],
-                  "short": "Veggies",
-                  "path": "/lovelace-things/gardening",
-                  "color": "#7cc8ff"
-                },
-                {
-                  "entity": "switch.tap_station",
-                  "name": "Garden tap",
-                  "icon": "mdi:water-pump",
-                  "when": {
-                    "state": "on"
-                  },
-                  "words": [
-                    "Off",
-                    "On"
-                  ],
-                  "short": "Tap",
-                  "path": "/lovelace-things/gardening",
-                  "color": "#7cc8ff"
+                  "panel": {
+                    "from": "/local/iso/house2/panels.json",
+                    "name": "water"
+                  }
                 },
                 {
                   "entity": "binary_sensor.front_door",
@@ -2174,7 +2951,7 @@
               ]
             }
           ],
-          "icon": "mdi:tree"
+          "icon": "mdi:pine-tree"
         },
         {
           "title": "Master Bedroom",
@@ -2204,7 +2981,13 @@
                   "entity": "media_player.master_bedroom_speaker",
                   "region": "media_player.master_bedroom_speaker",
                   "kind": "media",
-                  "name": "Speaker"
+                  "name": "Speaker",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json",
+                    "without": [
+                      "books"
+                    ]
+                  }
                 },
                 {
                   "entity": "binary_sensor.master_bedroom_status",
@@ -2212,6 +2995,28 @@
                   "kind": "status",
                   "name": "Wi-Fi point",
                   "icon": "mdi:access-point-network"
+                }
+              ],
+              "acts": [
+                {
+                  "name": "wedding",
+                  "title": "Our wedding",
+                  "icon": "mdi:heart-multiple"
+                },
+                {
+                  "name": "jewels",
+                  "title": "Jewellery box",
+                  "icon": "mdi:treasure-chest"
+                },
+                {
+                  "name": "curtains",
+                  "title": "Window curtains",
+                  "icon": "mdi:curtains"
+                },
+                {
+                  "name": "curtains_door",
+                  "title": "Door curtains",
+                  "icon": "mdi:curtains"
                 }
               ],
               "switches": [
@@ -2270,7 +3075,26 @@
                   "name": "Dehumidifier",
                   "icon": "mdi:air-humidifier",
                   "tap": "toggle",
-                  "region": "dehumidifier"
+                  "region": "dehumidifier",
+                  "full": {
+                    "entity": "sensor.valerie_s_heater_current_consumption",
+                    "below": 10,
+                    "after": 60
+                  }
+                }
+              ],
+              "acts": [
+                {
+                  "name": "bath",
+                  "title": "Bath",
+                  "icon": "mdi:bathtub"
+                }
+              ],
+              "power": [
+                {
+                  "layer": "power_dehum",
+                  "state_entity": "switch.dehumidifier",
+                  "name": "Dehumidifier"
                 }
               ],
               "doors": [
@@ -2307,7 +3131,20 @@
                   "entity": "media_player.guest_speaker",
                   "region": "media_player.guest_speaker",
                   "kind": "media",
-                  "name": "Speaker"
+                  "name": "Speaker",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json",
+                    "without": [
+                      "books"
+                    ]
+                  }
+                }
+              ],
+              "acts": [
+                {
+                  "name": "drums",
+                  "title": "Drums",
+                  "icon": "mdi:music-note"
                 }
               ],
               "doors": [
@@ -2347,7 +3184,14 @@
                   "entity": "sensor.washer",
                   "name": "Washing machine",
                   "icon": "mdi:washing-machine",
-                  "region": "washer"
+                  "region": "washer",
+                  "wash": {
+                    "turn": "input_text.washing_turn",
+                    "pause": "button.washer_pause",
+                    "start": "button.washer_remote_start",
+                    "course": "select.washer_course_selection",
+                    "power": "switch.washer_power"
+                  }
                 }
               ],
               "doors": [
@@ -2396,7 +3240,20 @@
                 {
                   "entity": "binary_sensor.downstairs_motion",
                   "name": "Movement",
-                  "icon": "mdi:motion-sensor"
+                  "icon": "mdi:motion-sensor",
+                  "battery": "sensor.downstairs_motion_battery",
+                  "low": 15,
+                  "cell": "two AAA batteries",
+                  "spot": {
+                    "a": [
+                      0.5,
+                      0.93
+                    ],
+                    "b": [
+                      0.49,
+                      0.055
+                    ]
+                  }
                 }
               ],
               "all_lights": "light.stair_bottom_lights",
@@ -2454,7 +3311,13 @@
                   "entity": "media_player.kitchenette_speaker",
                   "region": "media_player.kitchenette_speaker",
                   "kind": "media",
-                  "name": "Speaker"
+                  "name": "Speaker",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json",
+                    "without": [
+                      "books"
+                    ]
+                  }
                 }
               ],
               "all_lights": [
@@ -2502,14 +3365,28 @@
               ],
               "climate": {
                 "entity": "climate.rumpus",
-                "name": "Rumpus heater"
+                "name": "Rumpus heater",
+                "region": "heater"
               },
               "info": [
                 {
                   "entity": "media_player.rumpus_speaker",
                   "region": "media_player.rumpus_speaker",
                   "kind": "media",
-                  "name": "Speaker"
+                  "name": "Speaker",
+                  "sound": {
+                    "from": "/local/iso/house2/speakers.json",
+                    "without": [
+                      "books"
+                    ]
+                  }
+                }
+              ],
+              "power": [
+                {
+                  "layer": "power_heater",
+                  "state_entity": "switch.rumpus_rumpus_heater",
+                  "name": "Heater light"
                 }
               ],
               "all_lights": [
@@ -2559,7 +3436,20 @@
                 {
                   "entity": "binary_sensor.rumpus_store_motion",
                   "name": "Movement",
-                  "icon": "mdi:motion-sensor"
+                  "icon": "mdi:motion-sensor",
+                  "battery": "sensor.rumpus_store_battery",
+                  "low": 15,
+                  "cell": "two AAA batteries",
+                  "spot": {
+                    "a": [
+                      0.42,
+                      0.17
+                    ],
+                    "b": [
+                      0.47,
+                      0.28
+                    ]
+                  }
                 }
               ],
               "all_lights": [
@@ -2644,7 +3534,20 @@
                 {
                   "entity": "binary_sensor.storage_motion",
                   "name": "Movement",
-                  "icon": "mdi:motion-sensor"
+                  "icon": "mdi:motion-sensor",
+                  "battery": "sensor.storage_motion_battery",
+                  "low": 15,
+                  "cell": "two AAA batteries",
+                  "spot": {
+                    "a": [
+                      0.5,
+                      0.4
+                    ],
+                    "b": [
+                      0.555,
+                      0.35
+                    ]
+                  }
                 }
               ],
               "doors": [
@@ -2680,7 +3583,20 @@
                 {
                   "entity": "binary_sensor.pantry_motion",
                   "name": "Movement",
-                  "icon": "mdi:motion-sensor"
+                  "icon": "mdi:motion-sensor",
+                  "battery": "sensor.pantry_motion_battery",
+                  "low": 15,
+                  "cell": "two AAA batteries",
+                  "spot": {
+                    "a": [
+                      0.465,
+                      0.33
+                    ],
+                    "b": [
+                      0.59,
+                      0.78
+                    ]
+                  }
                 }
               ],
               "doors": [

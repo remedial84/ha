@@ -1,0 +1,74 @@
+# What the Google minis can start: "Hey Google, activate kitchen jukebox".
+# Google never says which speaker was spoken to, so every room has a name of its own.
+# What Google may start, and the words for it, stand under google_assistant: entity_config in configuration.yaml.
+# The songs come from Plex: its Library Radio, the loved ones, or the most played. The radio's address holds the
+# server's id and the number of the music library (3): both change if Plex is ever rebuilt.
+
+script:
+  voice_jukebox:
+    alias: "Voice: Jukebox"
+    description: Songs from Plex on a speaker. The other jukebox scripts use this one.
+    icon: spook:jukebox
+    mode: parallel
+    fields:
+      speaker:
+        required: true
+        selector:
+          entity:
+            domain: media_player
+      songs:
+        description: radio (Plex's Library Radio), loved or most_played
+        default: radio
+        selector:
+          select:
+            options: [radio, loved, most_played]
+    sequence:
+      - action: media_player.play_media
+        target:
+          entity_id: "{{ speaker }}"
+        data:
+          media_content_type: "{{ 'station' if songs | default('radio') == 'radio' else 'track' }}"
+          media_content_id: >-
+            {% set every = {'library_name': 'Music', 'allow_multiple': true, 'shuffle': 1} %}
+            {% set pick = {'track.viewCount>>': 0, 'sort': 'viewCount:desc', 'maxresults': 200}
+               if songs | default('radio') == 'most_played' else {'track.userRating>>': 7, 'maxresults': 500} %}
+            {{ 'plex://a1c3dcf6e75c3af97b101b212835b18e50202eb1/library/sections/3/stations/1'
+               if songs | default('radio') == 'radio' else 'plex://' ~ (dict(every, **pick) | to_json) }}
+
+  voice_jukebox_kitchen:
+    alias: "Voice: Kitchen jukebox"
+    icon: spook:jukebox
+    sequence: [{action: script.voice_jukebox, data: {speaker: media_player.kitchen_speaker}}]
+  voice_jukebox_living_room:
+    alias: "Voice: Living room jukebox"
+    icon: spook:jukebox
+    sequence: [{action: script.voice_jukebox, data: {speaker: media_player.living_room_speaker}}]
+  voice_jukebox_rumpus:
+    alias: "Voice: Rumpus jukebox"
+    icon: spook:jukebox
+    sequence: [{action: script.voice_jukebox, data: {speaker: media_player.rumpus_speaker}}]
+  voice_jukebox_deck:
+    alias: "Voice: Deck jukebox"
+    icon: spook:jukebox
+    sequence: [{action: script.voice_jukebox, data: {speaker: media_player.deck_speaker}}]
+  voice_jukebox_office:
+    alias: "Voice: Office jukebox"
+    icon: spook:jukebox
+    sequence: [{action: script.voice_jukebox, data: {speaker: media_player.office_speaker}}]
+  voice_jukebox_party:
+    alias: "Voice: Party jukebox"
+    description: Library Radio on the speaker group "better speakers", all in step.
+    icon: mdi:party-popper
+    sequence: [{action: script.voice_jukebox, data: {speaker: media_player.better_speakers}}]
+
+  voice_valeries_book:
+    alias: "Voice: Valerie's book"
+    description: Goes on with her audiobook where she left off. At bedtime the book timer stops it by itself.
+    icon: mdi:book-music
+    mode: restart
+    sequence: [{action: pyscript.audiobook_continue, data: {reader: val, entity_id: media_player.valerie_speaker}}]
+
+  voice_dinner_time:
+    alias: "Voice: Dinner time"
+    icon: mdi:silverware-fork-knife
+    sequence: [{action: script.household_announce_message, data: {message: "Dinner is ready! Everyone to the table, please."}}]

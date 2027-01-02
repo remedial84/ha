@@ -4,6 +4,10 @@
 # an `immich_name` set in customize.yaml, then saves:
 #   - /config/www/people/<slug>_home.png      (colour, circular crop)
 #   - /config/www/people/<slug>_not_home.png  (greyscale, circular crop)
+#   - /media/people/<slug>_<n>.jpg            (the whole photo, and a few more of the same person from all
+#                                              the years; this folder can only be read by who is signed in)
+# sensor.photos_<slug> tells when and where each of them was taken and who else is on it. The person
+# window of the House shows them.
 #
 # Requirements (auto-installed via /config/pyscript/requirements.txt):
 #   requests
@@ -30,6 +34,9 @@ CUSTOMIZE_YAML  = "/config/customize.yaml"
 OUTPUT_DIR      = "/config/www/people"
 OUTPUT_SIZE     = 200    # final image px (square)
 FACE_PADDING    = 0.5    # extra padding around bounding box (fraction of face size)
+PHOTO_DIR       = "/media/people"
+PHOTO_SIZE      = 1600   # longest side of a whole photo
+PHOTOS, PHOTOS_RESIDENT = 3, 6    # how many per person; more for those who live here
 
 
 # ── Blocking helpers (all run via task.executor) ──────────────────────────────
@@ -164,6 +171,107 @@ def _get_face_bbox(asset_id, person_id, api_key):
     return None
 
 
+# ── The whole photos, for the person window ──────────────────────────────────
+
+@pyscript_executor
+def _save_photo(asset_id, api_key, path):
+    """Saves the photo at a handy size. Returns its width / height"""
+    import requests
+    from PIL import Image, ImageOps
+    r = requests.get(f"{IMMICH_BASE_URL}/api/assets/{asset_id}/thumbnail", headers={"x-api-key": api_key}, params={"size": "preview"}, timeout=60)
+    r.raise_for_status()
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(r.content))).convert("RGB")
+    img.thumbnail((PHOTO_SIZE, PHOTO_SIZE), Image.LANCZOS)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img.save(path + ".new", "JPEG", quality=82, optimize=True)
+    os.replace(path + ".new", path)
+    return round(img.width / img.height, 4)
+
+
+@pyscript_executor
+def _info_file(info=None):
+    """Reads what is known about the photos, or writes it"""
+    import json
+    path = f"{PHOTO_DIR}/info.json"
+    if info is None:
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+    os.makedirs(PHOTO_DIR, exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump(info, f, ensure_ascii=False)
+    os.replace(path + ".new", path)
+
+
+def _about_photo(asset, person, bbox, ml_dims, names):
+    """When, where, how old, with whom, and where in the photo the face is"""
+    when, exif = (asset.get("localDateTime") or "")[:10], asset.get("exifInfo") or {}
+    city, region, country = exif.get("city"), exif.get("state"), exif.get("country")
+    about = {"date": when}
+    place = [city or region, country if country and country != "Australia" else region if city else None]
+    place = [p for p in place if p]
+    if place:
+        about["place"] = ", ".join(place)
+    born = (person.get("birthDate") or "")[:10]
+    if born and when:
+        y, m = int(when[:4]) - int(born[:4]), int(when[5:7]) - int(born[5:7])
+        months = y * 12 + m - (1 if when[8:] < born[8:] else 0)
+        if months >= 0:
+            about["age"] = f"{months // 12}" if months >= 24 else f"{months} month{'' if months == 1 else 's'}"
+    others = []
+    for p in asset.get("people") or []:
+        n = " ".join((p.get("name") or "").split())
+        if n and p.get("id") != person["id"]:
+            others.append(names.get(n.lower()) or n.split(" ")[0])
+    if others:
+        about["with"] = others[:5]
+    (x1, y1, x2, y2), (w, h) = bbox, ml_dims
+    about["face"] = [round((x1 + x2) / 2 / w, 4), round((y1 + y2) / 2 / h, 4), round(max((x2 - x1) / w, (y2 - y1) / h), 4)]
+    return about
+
+
+def _photos(slug, person, first, api_key, names, many):
+    """Saves the photo of the round picture and some more. first: (asset, bbox, ml_dims)"""
+    found, seen = [first], [first[0]["id"]]
+    try:
+        more = _api_post("search/random", api_key, {"personIds": [person["id"]], "type": "IMAGE", "size": many * 4, "withExif": True, "withPeople": True})
+        for asset in more if isinstance(more, list) else []:
+            if len(found) >= many:
+                break
+            if asset["id"] in seen or asset.get("visibility") not in (None, "timeline"):
+                continue
+            seen.append(asset["id"])
+            face = _get_face_bbox(asset["id"], person["id"], api_key)
+            if face:
+                found.append((asset, face[0], face[1]))
+    except Exception as ex:
+        log.warning(f"immich_profile_pics: more photos of {slug}: {type(ex).__name__}")
+    out = []
+    for asset, bbox, dims in found:
+        name = f"{slug}_{len(out)}.jpg"
+        try:
+            about = _about_photo(asset, person, bbox, dims, names)
+            about["ratio"] = _save_photo(asset["id"], api_key, f"{PHOTO_DIR}/{name}")
+            about["file"] = name
+            out.append(about)
+        except Exception as ex:
+            log.warning(f"immich_profile_pics: photo of {slug}: {type(ex).__name__}")
+    return out
+
+
+def _tell(slug, photos):
+    state.set(f"sensor.photos_{slug}", len(photos), new_attributes={"friendly_name": f"Photos of {slug.replace('_', ' ').title()}", "icon": "mdi:image-multiple", "photos": photos})
+
+
+@time_trigger("startup")
+def photos_known():
+    info = _info_file()
+    for slug in info:
+        _tell(slug, info[slug])
+
+
 # ── Main service ──────────────────────────────────────────────────────────────
 
 @service
@@ -198,6 +306,12 @@ def update_profile_pics():
     immich_people = data if isinstance(data, list) else data.get("people", [])
     # Normalise all Immich names: strip whitespace and collapse internal spaces
     name_to_id = {" ".join(p["name"].split()): p["id"] for p in immich_people if p.get("name")}
+    by_id = {p["id"]: p for p in immich_people}
+    names = {}      # how somebody is called here, by the name in Immich
+    for slug in targets:
+        names[" ".join(targets[slug].split()).lower()] = (state.getattr(f"person.{slug}") or {}).get("friendly_name") or slug.title()
+    residents = (state.getattr("group.residents") or {}).get("entity_id") or []
+    known = _info_file()
     log.info(f"immich_profile_pics: found {len(name_to_id)} named people in Immich")
 
     # 3. Process each target
@@ -226,6 +340,8 @@ def update_profile_pics():
             "type": "IMAGE",
             "size": 250,
             "page": 1,
+            "withExif": True,
+            "withPeople": True,
         })
         assets = search_result.get("assets", {}).get("items", [])
         if not assets:
@@ -250,6 +366,13 @@ def update_profile_pics():
                 msg = _process_and_save(img_bytes, bbox, ml_dims, slug)
                 log.info(f"immich_profile_pics: {msg}")
                 success = True
+                try:
+                    many = PHOTOS_RESIDENT if f"person.{slug}" in residents else PHOTOS
+                    known[slug] = _photos(slug, by_id[person_id], (asset, bbox, ml_dims), api_key, names, many)
+                    _info_file(known)
+                    _tell(slug, known[slug])
+                except Exception as ex:
+                    log.error(f"immich_profile_pics: photos of {slug}: {type(ex).__name__}: {ex}")
                 break
 
             except Exception as ex:

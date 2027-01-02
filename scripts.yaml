@@ -48,6 +48,12 @@ household_announce_washing_done:
         lucky_person }} ရဲ့ အလှည့်ပါ။{% else %}အဝတ်လျှော်ခြင်း ပြီးပါပြီ။ နောက်မှ
         အိမ်ရောက်သူ ဆွဲတင်ပါ။{% endif %}'
       arrival_context: '{{ chosen_name }} has just been selected to hang out the washing.'
+  - action: input_text.set_value
+    continue_on_error: true
+    target:
+      entity_id: input_text.washing_turn
+    data:
+      value: '{{ lucky_person or ''anyone'' }}'
   - action: ai_task.generate_data
     data:
       task_name: Home announcement
@@ -109,8 +115,8 @@ household_announce_washing_done:
   icon: mdi:washing-machine
 household_announce_message:
   alias: 'Household: Announce message'
-  description: 'Reusable TTS announcement script. Pauses playing media, makes the
-    announcement, then resumes. English uses Google Cloud TTS (Wavenet voice), Burmese
+  description: 'Reusable TTS announcement script. Makes the announcement, then goes on
+    with the music or audiobook it interrupted (pyscript/speaker_say.py). English uses Google Cloud TTS (Wavenet voice), Burmese
     uses Google Translate TTS. Replaces announcement.py.
 
     '
@@ -138,44 +144,13 @@ household_announce_message:
           - en-AU
           - my
   sequence:
-  - variables:
-      target_entity: '{{ entity_id | default(''media_player.mini_speakers'') }}'
-      tts_language: '{{ language | default(''en-AU'') }}'
-      is_playing: '{{ is_state(target_entity, ''playing'') }}'
-  - if:
-    - condition: template
-      value_template: '{{ is_playing }}'
-    then:
-    - action: media_player.media_pause
-      target:
-        entity_id: '{{ target_entity }}'
-    - delay:
-        milliseconds: 500
-  - if:
-    - condition: template
-      value_template: '{{ tts_language == ''en-AU'' }}'
-    then:
-    - action: tts.google_cloud_say
-      data:
-        entity_id: '{{ target_entity }}'
-        message: '{{ message }}'
-    else:
-    - action: tts.google_translate_say
-      data:
-        entity_id: '{{ target_entity }}'
-        message: '{{ message }}'
-        language: '{{ tts_language }}'
-  - delay:
-      seconds: '{{ [3, (message | length / 8) | int] | max }}'
-  - if:
-    - condition: template
-      value_template: '{{ is_playing }}'
-    then:
-    - action: media_player.media_play
-      target:
-        entity_id: '{{ target_entity }}'
+  - action: pyscript.speaker_say
+    data:
+      entity_id: '{{ entity_id | default(''media_player.mini_speakers'', true) }}'
+      message: '{{ message }}'
+      language: '{{ language | default(''en-AU'', true) }}'
   mode: parallel
-  max: 5
+  max: 10
   icon: mdi:bullhorn
 presence_announce_arrival_or_departure:
   alias: 'Presence: Announce arrival or departure'
@@ -507,346 +482,6 @@ household_check_things_left_on:
           sticky: 'true'
   mode: single
   icon: mdi:lightbulb-question
-mark_visitor_home:
-  sequence:
-  - delay: '00:00:00.500'
-  - variables:
-      selected_person: '{{ states(''input_select.visitor_name'') }}'
-      new_person: '{{ states(''input_text.new_visitor_name'') }}'
-      final_name: "{% if selected_person == 'New Person...' %}\n  {{ new_person }}\n{%
-        else %}\n  {{ selected_person }}\n{% endif %}\n"
-      name_slug: '{{ final_name | slugify }}'
-      person_entity: person.{{ name_slug }}
-      tracker_entity: device_tracker.manual_{{ name_slug }}
-  - variables:
-      person_exists: '{{ states.person | selectattr(''entity_id'', ''eq'', person_entity)
-        | list | count > 0 }}'
-      tracker_exists: '{{ states.device_tracker | selectattr(''entity_id'', ''eq'',
-        tracker_entity) | list | count > 0 }}'
-  - choose:
-    - conditions:
-      - condition: template
-        value_template: '{{ not person_exists }}'
-      sequence:
-      - action: device_tracker.see
-        data:
-          dev_id: manual_{{ name_slug }}
-          location_name: '{{ location }}'
-      - action: shell_command.create_person_ws
-        data:
-          name: '{{ final_name }}'
-          token: !secret ha_rest_token
-          trackers: '{{ tracker_entity }}'
-      - delay: 00:00:01
-    - conditions:
-      - condition: template
-        value_template: '{{ person_exists }}'
-      sequence:
-      - action: device_tracker.see
-        data:
-          dev_id: manual_{{ name_slug }}
-          location_name: '{{ location }}'
-      - action: person.add_device_tracker
-        continue_on_error: true
-        target:
-          entity_id: '{{ person_entity }}'
-        data:
-          device_tracker: '{{ tracker_entity }}'
-  - event: person_presence_changed
-    event_data:
-      person: '{{ person_entity }}'
-      friendly_name: '{{ final_name }}'
-      direction: '{{ location }}'
-  - action: input_select.set_options
-    target:
-      entity_id: input_select.visitor_name
-    data:
-      options: "{{ states.person \n   | map(attribute='attributes.friendly_name')
-        \n   | sort\n   | list + ['New Person...'] }}\n"
-  alias: 'Presence: Mark Visitor Home'
-  description: Identifies, registers, and updates the state of a visitor.
-  fields:
-    location:
-      description: home or not_home
-      example: home
-  mode: single
-easter_clue_7_correct:
-  alias: 'Easter: Clue 7 correct'
-  sequence:
-  - action: tts.google_cloud_say
-    data:
-      entity_id: media_player.mini_speakers
-      message: That's right Wes and Val, 54. Wes must be tired after that many jumps.  Next
-        up you need to build a marble run that lands in a purple lego cage.  Get building!
-      cache: true
-      options:
-        voice: en-GB-Wavenet-D
-  mode: single
-  description: ''
-easter_clue_7_wrong:
-  alias: 'Easter: Clue 7 wrong'
-  sequence:
-  - action: tts.google_cloud_say
-    data:
-      entity_id: media_player.mini_speakers
-      message: I'm sorry Val and Wes, better get back to counting.
-      cache: true
-      options:
-        voice: en-GB-Wavenet-D
-  mode: single
-  description: ''
-easter_prize_found:
-  alias: 'Easter: Prize found'
-  sequence:
-  - sequence:
-    - action: switch.turn_off
-      metadata: {}
-      target:
-        entity_id: switch.adaptive_lighting_downstairslights
-      data: {}
-    - parallel:
-      - sequence:
-        - action: light.turn_on
-          target:
-            entity_id:
-            - light.rumpus_1
-            - light.rumpus_2
-            - light.rumpus_3
-            - light.rumpus_4
-            - light.rumpus_5
-            - light.rumpus_6
-            - light.rumpus_store_1
-            - light.rumpus_store_2
-            - light.down_hallway_1
-            - light.down_hallway_2
-            - light.down_hallway_3
-            - light.down_office_1
-            - light.down_office_2
-            - light.down_office_3
-            - light.down_office_4
-          data:
-            brightness_pct: 100
-            effect: prism
-      - sequence:
-        - action: media_player.volume_set
-          target:
-            entity_id:
-            - media_player.rumpus_speaker
-            - media_player.living_room_speaker
-          data:
-            volume_level: 0.9
-        - action: media_player.play_media
-          target:
-            entity_id:
-            - media_player.rumpus_speaker
-            - media_player.living_room_speaker
-          data:
-            media:
-              media_content_id: http://192.168.14.77:8123/local/sounds/final-fantasy-victory-fanfare.mp3
-              media_content_type: music
-              metadata: {}
-        - delay:
-            seconds: 10
-        - action: tts.google_cloud_say
-          data:
-            entity_id: media_player.living_room_speaker
-            message: You found it! Wesley and Valerie, you absolute legends.  The
-              Easter egg hunt is over and you two smashed it.  Now go eat some chocolate
-              before Mum takes it all.
-            cache: true
-            options:
-              voice: en-GB-Wavenet-D
-  mode: single
-  description: ''
-easter_welcome_from_the_easter_bunny:
-  alias: 'Easter: Welcome from the Easter Bunny'
-  sequence:
-  - action: tts.google_cloud_say
-    data:
-      entity_id: media_player.mini_speakers
-      message: "Ho ho ho! No wait, that's the other fellow. \nHippity hoppity, Wesley
-        and Valerie! It is I, the Easter Bunny,  speaking to you through the magic
-        of the house itself.  I have hidden eggs and treasures throughout your home,
-        \ and only the cleverest of children will find them all.\nAre you ready? Then
-        listen carefully for your first clue.\nYou will find the first clue in the
-        place where you sift the snow  to bake with daddy.\nGood luck. The Easter
-        Bunny is watching. Ho... hippity hoppity.  Off you go!"
-      options:
-        voice: en-GB-Wavenet-D
-  mode: single
-  description: ''
-system_save_stable_state:
-  alias: 'System: Save stable state'
-  sequence:
-  - action: shell_command.system_write_json
-    data:
-      filename: .stable_state_automations.json
-      snapshot: "{% set ns = namespace(result={}) %} {% for a in states.automation
-        %}\n  {% set ns.result = dict(ns.result, **{a.entity_id: a.state}) %}\n{%
-        endfor %} {{ {'data': ns.result} | to_json }}\n"
-  - action: shell_command.system_write_json
-    data:
-      filename: .stable_state_booleans.json
-      snapshot: "{% set ns = namespace(result={}) %} {% set domains = ['input_boolean',
-        'input_select', 'input_number', 'input_text', 'input_datetime'] %} {% for
-        d in domains %}\n  {% for e in states[d] %}\n    {% set ns.result = dict(ns.result,
-        **{e.entity_id: e.state}) %}\n  {% endfor %}\n{% endfor %} {{ {'data': ns.result}
-        | to_json }}\n"
-  - if:
-    - condition: template
-      value_template: '{{ not is_state(''climate.higgins_moon'', ''off'') }}'
-    then:
-    - action: scene.create
-      data:
-        scene_id: stable_state_climate
-        snapshot_entities:
-        - climate.higgins_moon
-        - climate.kitchen
-        - climate.living
-        - climate.wesley
-        - climate.valerie
-        - climate.office
-    - action: shell_command.system_write_json
-      data:
-        filename: .stable_state_climate.json
-        snapshot: '{"status": "saved"}'
-    else:
-    - action: shell_command.system_write_json
-      data:
-        filename: .stable_state_climate.json
-        snapshot: '{"status": "off"}'
-  - action: shell_command.system_write_json
-    data:
-      filename: .stable_state_meta.json
-      snapshot: '{{ {''saved_at'': now().isoformat()} | to_json }}'
-  - action: homeassistant.update_entity
-    target:
-      entity_id:
-      - sensor.stable_state_automations
-      - sensor.stable_state_booleans
-      - sensor.stable_state_climate
-      - sensor.stable_state_meta
-system_reset_to_stable_state:
-  alias: 'System: Reset to stable state'
-  description: Restores the house to the last saved stable state.
-  sequence:
-  - variables:
-      saved_automations: '{{ state_attr(''sensor.stable_state_automations'', ''data'')
-        }}'
-      saved_inputs: '{{ state_attr(''sensor.stable_state_booleans'', ''data'') }}'
-      climate_saved: '{{ states(''sensor.stable_state_climate'') }}'
-  - action: input_boolean.turn_off
-    target:
-      entity_id:
-      - input_boolean.party_mode
-      - input_boolean.away_mode
-  - action: automation.turn_on
-    target:
-      entity_id: '{{ saved_automations.items() | selectattr(''1'', ''eq'', ''on'')
-        | map(attribute=''0'') | list }}'
-  - action: automation.turn_off
-    target:
-      entity_id: '{{ saved_automations.items() | selectattr(''1'', ''eq'', ''off'')
-        | map(attribute=''0'') | list }}'
-  - action: switch.turn_on
-    target:
-      entity_id:
-      - switch.adaptive_lighting_mostlights
-      - switch.adaptive_lighting_downstairslights
-      - switch.adaptive_lighting_kitchenlights
-      - switch.adaptive_lighting_adapt_color_mostlights
-      - switch.adaptive_lighting_adapt_brightness_mostlights
-      - switch.adaptive_lighting_adapt_color_downstairslights
-      - switch.adaptive_lighting_adapt_brightness_downstairslights
-      - switch.adaptive_lighting_adapt_color_kitchenlights
-      - switch.adaptive_lighting_adapt_brightness_kitchenlights
-  - action: switch.turn_off
-    target:
-      entity_id:
-      - switch.adaptive_lighting_sleep_mode_mostlights
-      - switch.adaptive_lighting_sleep_mode_downstairslights
-      - switch.adaptive_lighting_sleep_mode_kitchenlights
-  - action: light.turn_off
-    target:
-      entity_id: all
-  - action: switch.turn_off
-    target:
-      entity_id: switch.pond_lights
-  - action: switch.turn_on
-    target:
-      entity_id:
-      - switch.dehumidifier
-      - switch.car_charger
-  - repeat:
-      for_each: '{{ saved_inputs.items() | list }}'
-      sequence:
-      - variables:
-          entity: '{{ repeat.item[0] }}'
-          value: '{{ repeat.item[1] }}'
-          domain: '{{ entity.split(''.'')[0] }}'
-      - choose:
-        - conditions: '{{ domain == ''input_boolean'' }}'
-          sequence:
-          - action: input_boolean.turn_{{ value }}
-            target:
-              entity_id: '{{ entity }}'
-        - conditions: '{{ domain == ''input_select'' }}'
-          sequence:
-          - action: input_select.select_option
-            target:
-              entity_id: '{{ entity }}'
-            data:
-              option: '{{ value }}'
-        - conditions: '{{ domain == ''input_number'' }}'
-          sequence:
-          - action: input_number.set_value
-            target:
-              entity_id: '{{ entity }}'
-            data:
-              value: '{{ value }}'
-        - conditions: '{{ domain == ''input_text'' }}'
-          sequence:
-          - action: input_text.set_value
-            target:
-              entity_id: '{{ entity }}'
-            data:
-              value: '{{ value }}'
-        - conditions: '{{ domain == ''input_datetime'' }}'
-          sequence:
-          - action: input_datetime.set_datetime
-            target:
-              entity_id: '{{ entity }}'
-            data:
-              datetime: '{{ value }}'
-  - action: input_boolean.turn_off
-    target:
-      entity_id:
-      - input_boolean.rubbishnotified
-      - input_boolean.bedtimechecked
-  - if:
-    - condition: template
-      value_template: '{{ climate_saved == ''saved'' }}'
-    then:
-    - action: scene.turn_on
-      target:
-        entity_id: scene.stable_state_climate
-    else:
-    - action: climate.turn_off
-      target:
-        entity_id:
-        - climate.higgins_moon
-        - climate.kitchen
-        - climate.living
-        - climate.wesley
-        - climate.valerie
-        - climate.office
-  - action: notify.mobile_app_pixel_9_pro_xl
-    data:
-      title: "\U0001F504 Reset complete"
-      message: 'House restored to stable state. Save time: {{ states(''sensor.stable_state_meta'')
-        }}'
-  mode: single
-  icon: mdi:restore
 climate_apply_zone_targets:
   alias: 'Climate: Apply zone targets'
   description: 'The brain. Sets every climate zone based on season, period, presence
@@ -1294,3 +929,38 @@ office_cover_log_calibration:
         '
   mode: single
   icon: mdi:blinds
+media_show_camera_on_tv_now:
+  alias: 'Media: Show camera on TV now'
+  description: 'Shows the Northwest camera in the corner of the TV right away, whether
+    or not someone is there. Does nothing while the TV is off. Called by holding the
+    camera button on the remote of the House dashboard. Sends the same broadcast as
+    the automation "Media: Show camera on TV — Person on the driveway or stairs":
+    change both together.'
+  fields:
+    seconds:
+      name: Seconds
+      description: How long the camera stays on the TV.
+      required: false
+      default: 30
+      selector:
+        number:
+          min: 5
+          max: 120
+          step: 5
+          unit_of_measurement: s
+  sequence:
+  - alias: Only while the TV is on
+    condition: template
+    value_template: '{{ states(''media_player.android_tv_192_168_14_239'') not in
+      [''off'', ''unavailable'', ''unknown''] }}'
+  - alias: Show the camera in the corner
+    action: androidtv.adb_command
+    target:
+      entity_id: media_player.android_tv_192_168_14_239
+    data:
+      command: am broadcast -n com.remedial.tvhome/.Featured -a com.remedial.tvhome.FEATURE
+        --es camera 'http://192.168.14.77:8123/api/camera_proxy/camera.northwest?token={{
+        state_attr('camera.northwest', 'access_token') }}' --es name 'Driveway and
+        stairs' --es seconds {{ seconds | default(30) | int(30) }} >/dev/null 2>&1
+  mode: restart
+  icon: mdi:cctv

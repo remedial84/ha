@@ -78,15 +78,14 @@
     entity_id: input_boolean.rubbishnotified
     state: 'off'
   actions:
-  - action: tts.google_cloud_say
-    data_template:
-      cache: false
+  - action: script.household_announce_message
+    data:
       message: 'Rubbish {% if is_state(''sensor.recycling'', ''1'') %} and recycling
         {% endif %} {% if is_state(''sensor.green_waste'', ''1'') %} and green waste
         {% endif %} night.
 
         '
-    entity_id: media_player.mini_speakers
+      entity_id: media_player.mini_speakers
   - action: input_boolean.turn_on
     data: {}
     entity_id: input_boolean.rubbishnotified
@@ -257,14 +256,14 @@
     trigger: state
   conditions: []
   actions:
-  - data:
-      entity_id: person.valerie
-      state: not_home
-    action: python_script.set_state
-  - data:
-      entity_id: person.wesley
-      state: not_home
-    action: python_script.set_state
+  - action: script.presence_set
+    data:
+      who: valerie
+      location: not_home
+  - action: script.presence_set
+    data:
+      who: wesley
+      location: not_home
   mode: single
 - id: '1598941769855'
   alias: 'Valerie: Set home — Parents returned'
@@ -276,14 +275,14 @@
     trigger: state
   conditions: []
   actions:
-  - data:
-      entity_id: person.valerie
-      state: home
-    action: python_script.set_state
-  - data:
-      entity_id: person.wesley
-      state: home
-    action: python_script.set_state
+  - action: script.presence_set
+    data:
+      who: valerie
+      location: home
+  - action: script.presence_set
+    data:
+      who: wesley
+      location: home
   mode: single
 - id: '1610769189916'
   alias: 'Household: Turn on pump — Irrigation running'
@@ -435,7 +434,7 @@
         }}kg
 
         '
-  - service: tts.google_cloud_say
+  - service: script.household_announce_message
     data:
       entity_id: media_player.mini_speakers
       message: 'The weight of {{ trigger.id }} has gone {% if trigger.to_state.state|float
@@ -762,7 +761,7 @@
     input:
       motion_sensor: binary_sensor.front_steps_motion
       target_entity: light.front_steps
-      illuminance_sensor: sensor.front_steps_2_illuminance
+      illuminance_sensor: sensor.front_steps_brightness
       illuminance_cutoff: input_number.bright_enough
       no_motion_wait: input_number.lights_off
 - id: '1708475778913'
@@ -857,10 +856,9 @@
       message: 'The front door has been left open. Stop the children and close it
         immediately. '
     action: notify.allphones
-  - action: tts.google_cloud_say
+  - action: script.household_announce_message
     metadata: {}
     data:
-      cache: false
       entity_id: media_player.mini_speakers
       message: The front door is open. Save the children.
   mode: single
@@ -950,10 +948,9 @@
       - media_player.whitefall
       device_id: 9f7b6666222730a2440a804416ad0f90
     action: media_player.turn_off
-  - action: tts.google_cloud_say
+  - action: script.household_announce_message
     metadata: {}
     data:
-      cache: false
       entity_id: media_player.living_room_speaker
       message: Valerie. No TV before 7am. Go back to bed.
   mode: single
@@ -1988,804 +1985,6 @@
       motion_entity: binary_sensor.pantry_motion
       light_target:
         device_id: 4d011ad9391d4a82d62e1be64e9bf77d
-- id: '1733538002521'
-  alias: 'Fun: Activate party mode — Party mode on'
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - input_boolean.party_mode
-    to: 'on'
-  conditions: []
-  actions:
-  - action: switch.turn_off
-    metadata: {}
-    data: {}
-    target:
-      entity_id:
-      - switch.adaptive_lighting_downstairslights
-      - switch.adaptive_lighting_kitchenlights
-      - switch.adaptive_lighting_mostlights
-  - action: light.turn_off
-    metadata: {}
-    data: {}
-    target:
-      floor_id:
-      - downstairs
-      - upstairs
-  - action: automation.turn_off
-    metadata: {}
-    data:
-      stop_actions: true
-    target:
-      entity_id:
-      - automation.rumpus_store_motion_lights
-      - automation.pantry_light_on_motion
-      - automation.front_steps_light_motion
-      - automation.hallway_lights_on_motion
-  - sequence:
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.deck_light_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.deck_light_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.deck_light_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.deck_light_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.family_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.family_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.family_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.family_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.cooking_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.cooking_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.cooking_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.cooking_5
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.cooking_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.table_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.table_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.table_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.table_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.living_room_downlight_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.living_room_downlight_6
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.living_room_downlight_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.living_room_downlight_5
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.living_room_downlight_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.living_room_downlight_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.hallway_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.hallway_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.hallway_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.hallway_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.front_steps_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.front_steps_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.office_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.office_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.valerie_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.valerie_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.valerie_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.valerie_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.wesley_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.wesley_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.wesley_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.wesley_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.rumpus_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.rumpus_6
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.rumpus_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.rumpus_5
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.rumpus_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.rumpus_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.rumpus_store_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.rumpus_store_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.down_hallway_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.down_hallway_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.down_hallway_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.down_office_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.down_office_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.down_office_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.down_office_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.master_bedroom_5
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.master_bedroom_3
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.master_bedroom_4
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.master_bedroom_6
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.master_bedroom_2
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.master_bedroom_7
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.master_bedroom_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.master_bathroom_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.pantry_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      data:
-        effect: prism
-      target:
-        entity_id: light.guest_1
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - action: switch.turn_on
-      metadata: {}
-      target:
-        entity_id: switch.pond_lights
-      data: {}
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      target:
-        entity_id: light.downstairs
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-    - metadata: {}
-      target:
-        entity_id: light.upstairs
-      action: light.turn_on
-    - delay:
-        hours: 0
-        minutes: 0
-        seconds: 1
-        milliseconds: 0
-  mode: single
-- id: '1733538626271'
-  alias: 'Fun: Deactivate party mode — Party mode off'
-  description: ''
-  triggers:
-  - trigger: state
-    entity_id:
-    - input_boolean.party_mode
-    to: 'off'
-  conditions: []
-  actions:
-  - action: switch.turn_on
-    metadata: {}
-    data: {}
-    target:
-      entity_id:
-      - switch.adaptive_lighting_downstairslights
-      - switch.adaptive_lighting_kitchenlights
-      - switch.adaptive_lighting_mostlights
-  - action: automation.turn_on
-    metadata: {}
-    data:
-      stop_actions: true
-    target:
-      entity_id:
-      - automation.rumpus_store_motion_lights
-      - automation.pantry_light_on_motion
-      - automation.front_steps_light_motion
-      - automation.hallway_lights_on_motion
-  mode: single
 - id: '1765510254438'
   alias: 'Security: Frigate alert — Person arriving detected'
   description: 'Alerts all phones the moment someone arrives, once per person. Reads
@@ -2793,7 +1992,9 @@
     item can hold several walk-ups and may send no update for minutes. Arriving means
     stepping onto the driveway without having just come from the stairs, or first
     seen on the stairs when the front door has not been used in the last minute. The
-    TV pop-up automation uses the same rules: change both together.'
+    TV pop-up automation uses the same rules: change both together. The message itself
+    comes from pyscript/arrivals.py, which puts people and a car that arrive together
+    into one.'
   triggers:
   - id: Someone on the driveway
     payload: arrived
@@ -2833,42 +2034,12 @@
         and now() - states.binary_sensor.front_door.last_changed > timedelta(minutes=1)
         }}'
   actions:
-  - variables:
-      base_url: https://ha.remedial.me
-      event_id: '{{ trigger.payload_json.after.id }}'
-  - action: notify.allphones
+  - alias: One message for everybody who arrives together (pyscript/arrivals.py)
+    action: pyscript.arrival
     data:
-      data:
-        actions:
-        - action: URI
-          title: View Clip
-          uri: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
-        - action: URI
-          title: View Stream
-          uri: '{{ base_url }}/api/camera_proxy_stream/camera.northwest?token={{ state_attr(''camera.northwest'',
-            ''access_token'') }}'
-        - action: URI
-          title: Who is it?
-          uri: /lovelace-things/who-is-it
-        attachment:
-          content-type: jpeg
-          url: /api/camera_proxy/camera.northwest
-        clickAction: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
-        color: '#03a9f4'
-        group: northwest-frigate-notification
-        image: /api/camera_proxy/camera.northwest
-        notification_icon: mdi:walk
-        priority: high
-        push:
-          sound:
-            critical: 0
-            name: default
-            volume: 1
-        tag: '{{ event_id }}'
-        ttl: 0
-        url: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
-      message: '{{ trigger.id }}.'
-      title: "\U0001F6B6‍♂️ Person Arriving"
+      event_id: '{{ trigger.payload_json.after.id }}'
+      what: person
+      where: '{{ trigger.id }}'
   max: 10
   mode: parallel
   trace:
@@ -2908,7 +2079,6 @@
       target:
         entity_id:
         - switch.pond_lights
-        - switch.dehumidifier
     - action: climate.turn_off
       target:
         entity_id:
@@ -2971,7 +2141,7 @@
         reason: Someone returned home
     - if:
       - condition: numeric_state
-        entity_id: sensor.front_steps_2_illuminance
+        entity_id: sensor.front_steps_brightness
         below: 200
       then:
       - parallel:
@@ -3102,7 +2272,7 @@
         volume_level: 0.2
       target:
         entity_id: media_player.valerie_speaker
-    - action: tts.google_cloud_say
+    - action: script.household_announce_message
       data:
         entity_id: media_player.valerie_speaker
         message: Valerie, it's bedtime. Good night.
@@ -3117,68 +2287,38 @@
       target:
         entity_id:
         - media_player.mons_office_speaker
-    - action: tts.google_cloud_say
+    - action: script.household_announce_message
       data:
         entity_id: media_player.mons_office_speaker
         message: Wesley, it's bedtime. Good night.
   mode: single
-- id: '1774434423352'
-  alias: 'System: Sync People to Visitor Dropdown'
-  description: ''
-  triggers:
-  - event: start
-    trigger: homeassistant
-  - event_type: call_service
-    event_data:
-      domain: person
-      service: reload
-    trigger: event
-  actions:
-  - action: input_select.set_options
-    target:
-      entity_id: input_select.visitor_name
-    data:
-      options: '{{ states.person | map(attribute=''name'') | sort | list + [''New
-        Person...''] }}
-
-        '
-  mode: single
 - id: '1774834769365'
   alias: 'Security: Frigate alert — Vehicle detected arriving'
-  description: ''
-  use_blueprint:
-    path: SgtBatten/Stable.yaml
-    input:
-      camera:
-      - camera.northwest
-      notify_device: ec6a6e337d275ec4318cb37b4f8a9792
-      notify_group: allphones
-      base_url: https://ha.remedial.me
-      debug: false
-      labels:
-      - car
-      zone_filter: true
-      zone_multi: true
-      zone_order_enforced: true
-      zones:
-      - drive
-      - stairs
-      title: "\U0001F697\U0001F3E0 Vehicle Arriving"
-      message: "{% set plate = trigger.payload_json['after']['recognized_license_plate']
-        %}\n{% if plate %}\n  Plate: {{ plate[0] }} ({{ (plate[1] * 100) | round(0)
-        }}% confidence)\n{% endif %}"
-      attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
-      attachment_2: '{{base_url}}/api/frigate{{client_id}}/notifications/{{review_id}}/review_preview.gif'
-      final_update: true
-      button_1: View Clip
-      url_1: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
-      button_2: View Stream
-      url_2: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
-        | lower | replace(''-'',''_'')}}?token={{state_attr(''camera.'' ~ camera,
-        ''access_token'')}}'
-      button_3: Who is in it?
-      url_3: /lovelace-things/who-is-it
-      tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+  description: A car that came in from the driveway side and now reaches the stairs.
+    Looks at the car's own path, because a review item mixes in where people walked.
+    The message itself comes from pyscript/arrivals.py, which puts people and a car
+    that arrive together into one.
+  triggers:
+  - payload: arrived
+    topic: frigate/events
+    trigger: mqtt
+    value_template: '{% set b = value_json.before %}{% set a = value_json.after %}{{
+      ''arrived'' if value_json.type != ''end'' and a.camera == ''northwest'' and
+      a.label == ''car'' and not a.false_positive and a.entered_zones[:1] == [''drive'']
+      and ''stairs'' in a.entered_zones and (b.false_positive or ''stairs'' not in
+      b.entered_zones) else ''no'' }}'
+  conditions: []
+  actions:
+  - action: pyscript.arrival
+    data:
+      event_id: '{{ trigger.payload_json.after.id }}'
+      what: car
+      plate: '{% set p = trigger.payload_json.after.recognized_license_plate | default(none)
+        %}{{ (p if p is string else p[0]) if p }}'
+  max: 10
+  mode: parallel
+  trace:
+    stored_traces: 30
 - id: '1774836880852'
   alias: 'Presence: Queue arrival'
   description: ''
@@ -3374,7 +2514,8 @@
     once per tracked person. Reads each tracked person from Frigate instead of its
     review items, because one review item can mix people leaving and arriving. Its
     rule is the opposite of the person arriving automation, so one step onto the driveway
-    never sends both: change them together.'
+    never sends both: change them together. The message itself comes from pyscript/arrivals.py,
+    which puts people and a car that leave together into one.'
   triggers:
   - id: Someone leaving
     payload: left
@@ -3396,42 +2537,12 @@
       %}{{ (from_stairs and not stairs_clear) or (''stairs'' in a.current_zones and
       door_used) }}'
   actions:
-  - variables:
-      base_url: https://ha.remedial.me
-      event_id: '{{ trigger.payload_json.after.id }}'
-  - action: notify.allphones
+  - alias: One message for everybody who leaves together (pyscript/arrivals.py)
+    action: pyscript.arrival
     data:
-      data:
-        actions:
-        - action: URI
-          title: View Clip
-          uri: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
-        - action: URI
-          title: View Stream
-          uri: '{{ base_url }}/api/camera_proxy_stream/camera.northwest?token={{ state_attr(''camera.northwest'',
-            ''access_token'') }}'
-        - action: URI
-          title: Who is it?
-          uri: /lovelace-things/who-is-it
-        attachment:
-          content-type: jpeg
-          url: /api/camera_proxy/camera.northwest
-        clickAction: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
-        color: '#03a9f4'
-        group: northwest-frigate-notification
-        image: /api/camera_proxy/camera.northwest
-        notification_icon: mdi:exit-run
-        priority: high
-        push:
-          sound:
-            critical: 0
-            name: default
-            volume: 1
-        tag: '{{ event_id }}-leaving'
-        ttl: 0
-        url: '{{ base_url }}/api/frigate/notifications/{{ event_id }}/clip.mp4'
-      message: Someone is heading down the driveway.
-      title: "\U0001F44B Person Leaving"
+      event_id: '{{ trigger.payload_json.after.id }}'
+      what: person
+      way: leaving
   max: 10
   mode: parallel
   trace:
@@ -3465,7 +2576,7 @@
     after: 07:00:00
     before: '22:30:00'
   actions:
-  - action: tts.google_cloud_say
+  - action: script.household_announce_message
     data:
       entity_id: media_player.mini_speakers
       message: The car is home and the charger is on, but the car doesn't appear to
@@ -3478,40 +2589,32 @@
   mode: single
 - id: '1775525826105'
   alias: 'Security: Frigate alert — Vehicle detected leaving'
-  description: ''
-  use_blueprint:
-    path: SgtBatten/Stable.yaml
-    input:
-      camera:
-      - camera.northwest
-      notify_device: ec6a6e337d275ec4318cb37b4f8a9792
-      notify_group: allphones
-      base_url: https://ha.remedial.me
-      debug: false
-      labels:
-      - car
-      zone_filter: true
-      zone_multi: true
-      zone_order_enforced: true
-      zones:
-      - stairs
-      - drive
-      title: "\U0001F697\U0001F4A8 Vehicle Leaving"
-      message: "{% set plate = trigger.payload_json['after']['recognized_license_plate']
-        %}\n{% if plate %}\n  Plate: {{ plate[0] }} ({{ (plate[1] * 100) | round(0)
-        }}% confidence)\n{% endif %}"
-      attachment: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/snapshot.jpg'
-      attachment_2: '{{base_url}}/api/frigate{{client_id}}/notifications/{{review_id}}/review_preview.gif'
-      final_update: true
-      button_1: View Clip
-      url_1: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
-      button_2: View Stream
-      url_2: '{{base_url}}/api/camera_proxy_stream/camera.{{trigger.payload_json[''after''][''camera'']
-        | lower | replace(''-'',''_'')}}?token={{state_attr(''camera.'' ~ camera,
-        ''access_token'')}}'
-      button_3: Who is in it?
-      url_3: /lovelace-things/who-is-it
-      tap_action: '{{base_url}}/api/frigate{{client_id}}/notifications/{{id}}/clip.mp4'
+  description: A car that was at the stairs and now reaches the driveway side. Looks
+    at the car's own path, because a review item mixes in where people walked. The
+    message itself comes from pyscript/arrivals.py, which puts people and a car that
+    leave together into one.
+  triggers:
+  - payload: left
+    topic: frigate/events
+    trigger: mqtt
+    value_template: '{% set b = value_json.before %}{% set a = value_json.after %}{{
+      ''left'' if value_json.type != ''end'' and a.camera == ''northwest'' and a.label
+      == ''car'' and not a.false_positive and a.entered_zones[:1] == [''stairs'']
+      and ''drive'' in a.entered_zones and (b.false_positive or ''drive'' not in b.entered_zones)
+      else ''no'' }}'
+  conditions: []
+  actions:
+  - action: pyscript.arrival
+    data:
+      event_id: '{{ trigger.payload_json.after.id }}'
+      what: car
+      way: leaving
+      plate: '{% set p = trigger.payload_json.after.recognized_license_plate | default(none)
+        %}{{ (p if p is string else p[0]) if p }}'
+  max: 10
+  mode: parallel
+  trace:
+    stored_traces: 30
 - id: '1775709137520'
   alias: 'Office: Presence Indicator Enforcement'
   description: Reactively forces light color or releases to Adaptive Lighting
@@ -5060,9 +4163,9 @@
     Frigate reports no frames, or the picture itself has not changed for 5 minutes
     (sensor.northwest_picture_check, because on 30 December 2026 the frame rates would
     still have looked normal). When it stays stuck for 10 more minutes, restarts Frigate
-    and tells Chris whether that fixed it. If it did not, waits until the camera recovers
-    or 6 hours pass before trying again. Does nothing while detection is switched
-    off or Frigate is not running.'
+    on osiris with an MQTT message and tells Chris whether that fixed it. If it did
+    not, waits until the camera recovers or 6 hours pass before trying again. Does
+    nothing while detection is switched off or Frigate is not running.'
   triggers:
   - minutes: /5
     trigger: time_pattern
@@ -5070,10 +4173,9 @@
   - condition: state
     entity_id: switch.northwest_detect
     state: 'on'
-  - alias: Frigate has not been stopped
+  - alias: Frigate is running
     condition: template
-    value_template: '{{ not is_state(''binary_sensor.frigate_full_access_running'',
-      ''off'') }}'
+    value_template: '{{ not is_state(''camera.northwest'', ''unavailable'') }}'
   - alias: No frames, or the picture has not changed for 5 minutes
     condition: template
     value_template: '{% set c = states(''sensor.northwest_camera_fps'') %}{% set p
@@ -5095,16 +4197,17 @@
       or now() - pic.last_changed < timedelta(minutes=5)) }}'
   - condition: template
     value_template: '{{ not wait.completed }}'
-  - alias: Do not start Frigate if it was stopped meanwhile
+  - alias: Skip if Frigate stopped meanwhile
     condition: template
-    value_template: '{{ not is_state(''binary_sensor.frigate_full_access_running'',
-      ''off'') }}'
+    value_template: '{{ not is_state(''camera.northwest'', ''unavailable'') }}'
   - variables:
       restarted_at: '{{ now().timestamp() }}'
-  - action: hassio.addon_restart
+  - action: mqtt.publish
+    alias: Restart Frigate
     continue_on_error: true
     data:
-      addon: ccab4aaf_frigate-fa
+      payload: restart
+      topic: frigate/restart
   - delay:
       minutes: 2
   - alias: Wait for the camera to come back with a changing picture
@@ -5178,9 +4281,10 @@
   alias: 'Security: Alert when Frigate, its storage or the driveway camera goes down'
   description: Tells Chris's phone when something that detection or recording needs
     has stopped, and again when it is back. Covers the NAS share that older recordings
-    are copied to (10 minutes; Frigate itself records to local disk), the Frigate
-    app (5 minutes), the camera in Home Assistant (5 minutes), and detection or recording
-    being switched off (30 minutes). A frozen picture is handled by the restart automation.
+    are copied to (10 minutes; Frigate itself records to its own disk on osiris),
+    Frigate or osiris not answering (5 minutes, seen as the camera being unavailable
+    in Home Assistant), and detection or recording being switched off (30 minutes).
+    A frozen picture is handled by the restart automation.
   triggers:
   - entity_id: binary_sensor.antiquing_media_connected
     for:
@@ -5188,16 +4292,10 @@
     id: nas
     to: 'off'
     trigger: state
-  - entity_id: binary_sensor.frigate_full_access_running
-    for:
-      minutes: 5
-    id: frigate
-    to: 'off'
-    trigger: state
   - entity_id: camera.northwest
     for:
       minutes: 5
-    id: camera
+    id: frigate
     to: unavailable
     trigger: state
   - entity_id: switch.northwest_detect
@@ -5212,31 +4310,24 @@
     id: recordings
     to: 'off'
     trigger: state
-  conditions:
-  - alias: When the Frigate app itself is down, only that alert is needed
-    condition: template
-    value_template: "{{\n  trigger.id != 'camera'\n  or not is_state('binary_sensor.frigate_full_access_running',
-      'off')\n}}"
+  conditions: []
   actions:
   - variables:
-      good: '{{ {''camera'': [''recording'', ''streaming'', ''idle'']}.get(trigger.id,
+      good: '{{ {''frigate'': [''recording'', ''streaming'', ''idle'']}.get(trigger.id,
         [''on'']) }}'
       text: "{{\n  {\n    'nas': {\n      'title': 'NAS is unreachable',\n      'down':
         'Older camera recordings cannot be copied to the NAS. Detection and new recordings
-        carry on using the local disk.',\n      'up': 'The NAS is connected again,
+        carry on using the disk on osiris.',\n      'up': 'The NAS is connected again,
         so older camera recordings can be copied.'\n    },\n    'frigate': {\n      'title':
-        'Frigate has stopped',\n      'down': 'Frigate has not been running for 5
-        minutes. No driveway detection or recording until it is started again.',\n
-        \     'up': 'Frigate is running again.'\n    },\n    'camera': {\n      'title':
-        'Driveway camera is unavailable',\n      'down': 'Home Assistant has had no
-        answer from Frigate about the driveway camera for 5 minutes. Driveway alerts
-        may not work.',\n      'up': 'The driveway camera is available again.'\n    },\n
-        \   'detect': {\n      'title': 'Driveway detection is switched off',\n      'down':
-        'Detection has been off for 30 minutes, so nobody on the driveway will be
-        reported.',\n      'up': 'Driveway detection is on again.'\n    },\n    'recordings':
-        {\n      'title': 'Driveway recording is switched off',\n      'down': 'Recording
-        has been off for 30 minutes.',\n      'up': 'Driveway recording is on again.'\n
-        \   }\n  } [trigger.id]\n}}"
+        'Frigate has stopped',\n      'down': 'Home Assistant has had no answer from
+        Frigate for 5 minutes. No driveway detection or recording until it is back.
+        Check that osiris and its frigate container (107) are running.',\n      'up':
+        'Frigate is running again.'\n    },\n    'detect': {\n      'title': 'Driveway
+        detection is switched off',\n      'down': 'Detection has been off for 30
+        minutes, so nobody on the driveway will be reported.',\n      'up': 'Driveway
+        detection is on again.'\n    },\n    'recordings': {\n      'title': 'Driveway
+        recording is switched off',\n      'down': 'Recording has been off for 30
+        minutes.',\n      'up': 'Driveway recording is on again.'\n    }\n  } [trigger.id]\n}}"
       watched: '{{ trigger.entity_id }}'
       what: '{{ trigger.id }}'
   - action: notify.mobile_app_pixel_9_pro_xl
@@ -5264,10 +4355,11 @@
   mode: parallel
 - id: '1798677856784'
   alias: 'Security: Move older camera recordings to the NAS'
-  description: 'Every 15 minutes, moves Frigate recordings older than about an hour
-    to the NAS and leaves a link, so they still play in Frigate. Alerts every 3 hours
-    while recordings have waited over 6 hours, or local disk is under 5 GB free. A
-    short NAS drop needs no action: the next run catches up.'
+  description: 'Frigate runs on osiris since 2 January 2027 and moves its own recordings
+    older than about an hour to the NAS, every 15 minutes. This checks the result
+    of that job and Frigate''s free disk space. Alerts every 3 hours while recordings
+    have waited over 6 hours, or the disk is under 5 GB free. A short NAS drop needs
+    no action: the next run catches up.'
   triggers:
   - minutes: /15
     trigger: time_pattern
@@ -5283,11 +4375,11 @@
     data:
       data:
         tag: frigate_to_nas
-      message: '{% if move.returncode == 4 %}Home Assistant''s disk is nearly full
+      message: '{% if move.returncode == 4 %}Frigate''s disk on osiris is nearly full
         (under 5 GB free). Check that the NAS is reachable soon, or the oldest recordings
         may be deleted.{% else %}Camera recordings have not been copied to the NAS
-        for over 6 hours. They are safe on Home Assistant for now. Check the NAS.{%
-        endif %}'
+        for over 6 hours. They are safe on osiris for now. Check the NAS.{% endif
+        %}'
       title: Camera recordings
   mode: single
 - id: '1798686531742'
@@ -5330,4 +4422,86 @@
     target:
       entity_id: media_player.android_tv_192_168_14_239
   max_exceeded: silent
+  mode: single
+- id: '1798760644902'
+  alias: 'System: Notify app update failed — Proxmox containers'
+  description: The weekly updaters in the Proxmox containers call this webhook when
+    an app update fails. Sent quietly, because the updates run around 4am to 5am.
+    One notification per app; a newer one replaces it.
+  triggers:
+  - allowed_methods:
+    - POST
+    local_only: true
+    trigger: webhook
+    webhook_id: app-update-06fb3afd395f9b2f97a38446287811f876a95c5c5ca8a7e9
+  conditions: []
+  actions:
+  - action: notify.mobile_app_pixel_9_pro_xl
+    alias: Tell Chris's phone which app failed and why
+    data:
+      data:
+        channel: App updates
+        importance: low
+        tag: app_update_{{ trigger.data.app | default('app') | slugify }}
+      message: '{{ trigger.data.message | default(''No details in the log'') }}'
+      title: '{{ trigger.data.app | default(''App'') }} update failed'
+  max: 10
+  mode: queued
+- id: '1798773636385'
+  alias: 'Household: Remind the kids to feed the fish — Wednesday and Saturday'
+  description: In daylight saving time on Wednesdays at 4:30 pm and Saturdays at 10
+    am, the rest of the year only on Saturdays (binary_sensor.fish_feeding_day knows
+    which days). If neither Valerie nor Wesley is home then, it waits until the first
+    of them comes home, up to 7 pm. Once a day.
+  triggers:
+  - trigger: time
+    at:
+    - '10:00:00'
+    - '16:30:00'
+  - trigger: state
+    entity_id:
+    - person.valerie
+    - person.wesley
+    to: home
+    for:
+      minutes: 2
+  conditions:
+  - condition: state
+    entity_id: binary_sensor.fish_feeding_day
+    state: 'on'
+  - condition: template
+    value_template: '{{ states(''input_datetime.fish_last_fed'') != now().date() |
+      string }}'
+  - condition: or
+    conditions:
+    - condition: time
+      weekday:
+      - sat
+      after: 09:59:59
+      before: '19:00:00'
+    - condition: time
+      weekday:
+      - wed
+      after: '16:29:59'
+      before: '19:00:00'
+  - condition: or
+    conditions:
+    - condition: state
+      entity_id: person.valerie
+      state: home
+    - condition: state
+      entity_id: person.wesley
+      state: home
+  - condition: template
+    value_template: '{{ this.attributes.last_triggered is none or this.attributes.last_triggered
+      < today_at() }}'
+  actions:
+  - variables:
+      kids_home: '{{ ["person.valerie", "person.wesley"] | select("is_state", "home")
+        | map("state_attr", "friendly_name") | join(" and ") }}'
+  - action: script.household_announce_message
+    data:
+      message: '{{ kids_home }}, it''s fish feeding day. The fish in the pond are
+        hungry!'
+      entity_id: media_player.mini_speakers
   mode: single

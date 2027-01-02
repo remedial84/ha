@@ -1,0 +1,54 @@
+# ─── HOME OR AWAY BY HAND: the children and visitors, who have no phone in Home Assistant ───
+#
+# Takes the place of device_tracker.see and known_devices.yaml, which stop in Home Assistant 2027.5.
+# Everybody has a tracker of their own, device_tracker.presence_<name>, fed by a message that the MQTT broker
+# keeps (house/presence/<name>: home or not_home), so it survives a restart. A new name gets its tracker by itself.
+#
+# Not for people with a phone: the tracker that changed last wins, also right after a restart.
+
+script:
+  presence_set:
+    alias: "Presence: Set Somebody Home or Away"
+    description: Sets the tracker of somebody without a phone, and makes that tracker if there is none yet.
+    icon: mdi:account-check
+    mode: queued
+    max: 50
+    fields:
+      who:
+        name: Who
+        description: The name as in person.<name>, for example valerie
+        required: true
+        example: valerie
+        selector:
+          text:
+      location:
+        name: Where
+        required: true
+        example: home
+        selector:
+          select:
+            options: [home, not_home]
+    sequence:
+      - action: mqtt.publish
+        data:
+          topic: "house/presence/{{ who }}"
+          payload: "{{ location }}"
+          retain: true
+      # enabled_by_default is here on purpose: with a true in it the text stays text, and isn't read as a dictionary
+      - action: mqtt.publish
+        data:
+          topic: "homeassistant/device_tracker/presence_{{ who }}/config"
+          retain: true
+          payload: >-
+            {{ {
+              'name': (who | replace('_', ' ') | title) ~ ' by hand',
+              'unique_id': 'presence_' ~ who,
+              'default_entity_id': 'device_tracker.presence_' ~ who,
+              'state_topic': 'house/presence/' ~ who,
+              'json_attributes_topic': 'house/presence/' ~ who,
+              'json_attributes_template': "{{ {'in_zones': ['zone.home'] if value == 'home' else []} | to_json }}",
+              'source_type': 'gps',
+              'enabled_by_default': true
+            } | to_json }}
+      - wait_template: "{{ is_state('device_tracker.presence_' ~ who, location) }}"
+        timeout: "00:00:05"

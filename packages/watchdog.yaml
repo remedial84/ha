@@ -67,7 +67,6 @@ template:
           {% set skip_ids = [
             'automation.presence_clear_stale_arrival_queue',
             'automation.presence_clear_stale_departure_queue',
-            'automation.system_sync_people_to_visitor_dropdown',
           ] %}
 
           {# ══ LOGIC — DO NOT EDIT ════════════════════════════════════════════ #}
@@ -91,7 +90,6 @@ template:
           {% set skip_ids = [
             'automation.presence_clear_stale_arrival_queue',
             'automation.presence_clear_stale_departure_queue',
-            'automation.system_sync_people_to_visitor_dropdown',
           ] %}
 
           {# Categories that fire rarely — use watchdog_low_freq_days instead of
