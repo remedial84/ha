@@ -91,7 +91,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.9.7";
+const ISO_VERSION = "0.9.8";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -1340,6 +1340,13 @@ const STYLE = `
   .pn details { margin-top: 12px; } .pn summary { display: flex; align-items: center; min-height: 44px; padding: 0 4px; font-weight: 600; color: rgba(255,255,255,.85); cursor: pointer; list-style: none; } .pn summary::-webkit-details-marker { display: none; } .pn summary::after { content: ""; width: 7px; height: 7px; margin: -4px 5px 0 auto; border: solid rgba(255,255,255,.7); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; } .pn details[open] summary::after { transform: rotate(-135deg); margin-top: 4px; }
   .pn .past { display: grid; grid-template-columns: auto 1fr auto; gap: 7px 12px; font-size: 13.5px; } .pn .past > * { color: rgba(255,255,255,.72); } .pn .past b { color: #fff; font-weight: 500; } .pn .past time { font-variant-numeric: tabular-nums; } .pn .past p { grid-column: 1 / -1; margin: 0; }
   @media (prefers-reduced-motion: reduce) { .pn .charge .glow { animation: none; } }
+  /* the sprinklers' window: the controller on the wall, water runs down the wire of an open valve */
+  .pn .board { margin-top: 50px; } .pn .board svg { display: block; width: 100%; height: auto; max-height: 290px; -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 95%, transparent); mask-image: linear-gradient(transparent, #000 9%, #000 95%, transparent); }
+  .pn .wire { opacity: 0; transition: opacity .5s; fill: none; stroke-linecap: round; } .pn .wire.on { opacity: 1; } .pn .wire path { fill: none; } .pn .wire .aura { stroke: var(--c); stroke-width: 46; opacity: .7; filter: blur(12px); } .pn .wire .core { stroke: var(--c); stroke-width: 11; } .pn .wire .drops { stroke: #1684ff; stroke-width: 12; stroke-dasharray: .1 27; animation: drops 1s linear infinite; } .pn .wire:not(.on) .drops { animation: none; } @keyframes drops { to { stroke-dashoffset: -27.1; } }
+  .pn .led { fill: #37ff9b; opacity: .5; filter: blur(11px); mix-blend-mode: screen; animation: led 2.4s ease-in-out infinite; } @keyframes led { 50% { opacity: .12; } }
+  .pn .valve { position: relative; overflow: hidden; } .pn .valve .k { flex: none; min-width: 92px; } .pn .valve > ha-icon { transition: color .3s; } .pn .valve.on > ha-icon { color: var(--c); } .pn .valve.on { background: color-mix(in srgb, var(--c) 17%, transparent); } .pn .valve.on .k { background: var(--c); color: #10202e; } .pn .valve em { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--c); transition: width 1s linear; } .pn .valve small { font-variant-numeric: tabular-nums; } .pn .rows + .num { margin-top: 7px; } .pn .num + .chips { margin-top: 7px; } .pn .num + .chips .k { min-width: 56px; }
+  .pn .rain { display: flex; gap: 5px; } .pn .rain > div { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 3px; padding: 9px 1px 8px; border-radius: 14px; background: rgba(255,255,255,.07); text-align: center; --mdc-icon-size: 24px; } .pn .rain small { font-size: 11px; color: rgba(255,255,255,.72); white-space: nowrap; } .pn .rain b { font-size: 13.5px; font-variant-numeric: tabular-nums; } .pn .rain > div > ha-icon { color: #9fb4cc; } .pn .rain i { position: relative; width: 24px; height: 24px; color: rgba(255,255,255,.2); } .pn .rain i ha-icon { position: absolute; inset: 0; } .pn .rain i ha-icon + ha-icon { color: #58b4ff; clip-path: inset(calc(92% - var(--k, 0%) * .84) 0 0 0); }
+  @media (prefers-reduced-motion: reduce) { .pn .wire .drops, .pn .led { animation: none; } .pn .valve em { transition: none; } }
   @media (prefers-reduced-motion: reduce) { dialog.sp, .sp .more-list { animation: none !important; } }
   /* somebody's window: the photo opens out from the face; a tap shows all of it */
   .who-is .hero { height: min(54dvh, 430px); background: #0c0f16; cursor: zoom-in; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -1414,7 +1421,7 @@ class IsoRoomCard extends HTMLElement {
     });
     c.doors = c.doors.map((d) => ({ region: `door_${last(d.path, "/")}`, ...d }));
     const at = c.house.flatMap((h) => [h.entity, h.grid, h.when?.entity, h.zones, Object.values(h.busy || {}), list(h.bins).map((b) => b.entity), list(h.groups).map((g) => g.lights)]).flat(2);
-    this._ids = [...new Set([c.sun, ...at, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...c.acts.flatMap((a) => [a.day, a.fed, a.today]), ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
+    this._ids = [...new Set([c.sun, ...c.house.flatMap((h) => list(h.valves).flatMap((x) => [x.entity, x.status])), ...at, c.cover?.entity, c.climate?.entity, c.climate?.main, c.notes, ...c.acts.flatMap((a) => [a.day, a.fed, a.today]), ...list(c.all_lights), ...c.switches.flatMap((s) => s.lights || []), ...c.power.flatMap((p) => [p.entity, p.state_entity]),
       ...[c.lights, c.covers, c.overlays, c.info, c.chips, c.variants, c.links, c.doors, c.clocks, c.screens, c.signs, c.sprays].flat().map((x) => x.entity), ...c.flows.flatMap((f) => [f.sun, f.grid]), ...c.screens.flatMap((x) => [x.picture, x.plex]),
       ...c.info.flatMap((x) => [x.full?.entity, x.remote?.screen, x.remote?.plex, x.remote?.send, ...list(x.remote?.volume).map((v) => v.entity || v), x.wash?.turn, ...list(x.remote?.extras).map((e) => e.entity)]), ...[...c.info, ...c.variants, ...c.doors, ...c.house].map((x) => x.battery)].flat().filter(Boolean))];
     this._stop();
@@ -2073,6 +2080,11 @@ class IsoRoomCard extends HTMLElement {
       const lit = it.groups.flatMap((g) => g.lights).filter((id) => this._st(id)?.state === "on").length, empty = it.home && this._st(it.home)?.state === "not_home";
       return { icon: lit ? "mdi:lightbulb-on" : "mdi:lightbulb-outline", short: lit ? `${lit} on` : "Off", long: lit ? `${lit} light${lit > 1 ? "s" : ""} on` : "All lights off", on: !!lit, warn: !!lit && empty };
     }
+    if (it.kind === "water") {
+      const open = it.valves.filter((x) => this._st(x.entity)?.state === "on"), left = open.map((x) => this._pours(x)).filter((n) => n > 0), m = left.length ? Math.ceil(Math.max(...left) / 60) : 0;
+      if (it.valves.every((x) => GONE.includes(this._st(x.entity)?.state))) return { icon: "mdi:sprinkler", short: "Offline", long: "The sprinklers are offline", warn: true };
+      return open.length ? { icon: "mdi:sprinkler-variant", short: open.length > 1 ? `${open.length} on` : open[0].short || open[0].name, long: `${open.map((x) => x.name).join(" and ")}: ${m ? `${m} min left` : "on"}`, on: true, color: "#7cc8ff" } : { icon: "mdi:sprinkler", short: "Water", long: "Watering: off", head: "No water is running" };
+    }
     if (it.kind === "weather") { const t = a.temperature == null ? "" : `${Math.round(a.temperature)}°`; return GONE.includes(v) ? null : { icon: SKY[v] || "mdi:thermometer", short: t, long: `${t} outside · ${this._words({ state: v.replace("partlycloudy", "partly cloudy").replace("clear-night", "clear"), attributes: {} }).toLowerCase()}` }; }
     if (it.kind === "climate") {
       const t = list(it.zones).map((z) => this._st(z)?.attributes.current_temperature).filter((x) => x != null), inside = t.length ? `${Math.round(t.reduce((n, x) => n + x, 0) / t.length)}°` : "", run = !GONE.includes(v) && v !== "off", act = run ? a.hvac_action || v : "", to = a.temperature != null ? `${a.temperature}°` : "";
@@ -2097,6 +2109,12 @@ class IsoRoomCard extends HTMLElement {
     if (GONE.includes(v) && !w) return null;
     const [hours, mins] = String((it.left && a[it.left]) || "0:0").split(":").map(Number), left = hours + mins > 0 && [hours && `${hours} h`, mins && `${mins} min`].filter(Boolean).join(" "), word = left || (Array.isArray(it.words) ? it.words[on ? 1 : 0] : it.words?.[v]);
     return { icon: it.icon || "mdi:information-outline", short: it.short ?? word ?? (w ? it.name : ""), long: word ? `${it.name}: ${left ? `${left} left` : word.toLowerCase()}` : it.name, on: on || list(it.lights_up).includes(v), lit: on && it.tap === "toggle", warn: it.warn };
+  }
+
+  // How many seconds a valve stays open; 0: closed, or nobody knows yet
+  _pours(x) {
+    const end = this._st(x.entity)?.state === "on" && this._st(x.status || x.entity)?.attributes.end_time, n = end ? Math.round((new Date(end) - Date.now()) / 1000) : 0;
+    return n > 0 ? n : 0;
   }
 
   // What a tap and holding do for an entry of `info`
@@ -3845,7 +3863,7 @@ class IsoRoomCard extends HTMLElement {
   }
 
   // A window of its own for one thing of the house (the car, the air), put together from the settings file that several pages share.
-  // {title, entity, words, film: {src, poster, away, charge} | map: {src, ratio, spots: [{entity, name, at}]}, sections: [{title, fold, tiles | toggles | choose | numbers | air | recent}]}
+  // {title, entity, words, film: {src, poster, away, charge} | map: {src, ratio, spots: [{entity, name, at}]} | board: {src, size, led, wires: [{entity, d, color}]}, sections: [{title, fold, tiles | toggles | choose | numbers | air | valves | rain | recent}]}
   async _about(it) {
     let all_;
     try { all_ = await (panels ||= fetch(it.panel.from, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })); } catch { panels = null; }
@@ -3855,11 +3873,13 @@ class IsoRoomCard extends HTMLElement {
     const d = this._dialog, still = matchMedia("(prefers-reduced-motion: reduce)").matches, upd = [], ids = new Set([p.entity]), st = (id) => { ids.add(id); return this._st(id); }, gone = (id) => GONE.includes(st(id)?.state);
     const word = (x, s) => (GONE.includes(s?.state) ? "–" : x.words?.[s.state] ?? this._words(x.below && parseFloat(s.state) < 0 ? { ...s, state: String(-s.state) } : s));
     d.className = "sp pn";
-    d.innerHTML = `${p.film ? `<div class="hero film"><video muted loop playsinline preload="auto" poster="${esc(p.film.poster)}" src="${esc(p.film.src)}"></video><div class="glow"></div></div>` : p.map ? `<div class="hero map" style="--r:${+p.map.ratio || 1.5}"><img alt="" draggable="false" src="${esc(p.map.src)}"></div>` : ""}<div class="what head"><b>${esc(p.title)}</b><small></small></div><button class="x" type="button" title="Close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button><div class="body"></div><div class="said" role="status"></div>`;
+    d.innerHTML = `${p.film ? `<div class="hero film"><video muted loop playsinline preload="auto" poster="${esc(p.film.poster)}" src="${esc(p.film.src)}"></video><div class="glow"></div></div>` : p.map ? `<div class="hero map" style="--r:${+p.map.ratio || 1.5}"><img alt="" draggable="false" src="${esc(p.map.src)}"></div>` : p.board ? `<div class="hero board"><svg viewBox="0 0 ${p.board.size.map(Number).join(" ")}" aria-hidden="true"><image href="${esc(p.board.src)}" width="${+p.board.size[0]}" height="${+p.board.size[1]}"></image><circle class="led" cx="${+p.board.led[0]}" cy="${+p.board.led[1]}" r="34"></circle>${list(p.board.wires).map((w) => `<g class="wire" style="--c:${esc(w.color)}"><path class="aura" d="${esc(w.d)}"></path><path class="core" d="${esc(w.d)}"></path><path class="drops" d="${esc(w.d)}"></path></g>`).join("")}</svg></div>` : ""}<div class="what head"><b>${esc(p.title)}</b><small></small></div><button class="x" type="button" title="Close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button><div class="body"></div><div class="said" role="status"></div>`;
     const q = (s) => d.querySelector(s), body = q(".body"), hero = q(".hero"), film = q("video");
-    upd.push(() => { q(".what small").textContent = p.chip ? this._chip(p.chip)?.long || "" : word(p, st(p.entity)); });
+    upd.push(() => { q(".what small").textContent = p.chip ? ((c) => c?.head || c?.long || "")(this._chip(p.chip)) : word(p, st(p.entity)); });
     for (const id of p.chip ? [p.chip.entity, ...list(p.chip.zones)] : []) ids.add(id);
     const leave = (id) => { d.close(); this._more(id); };
+    list(p.board?.wires).forEach((w, i) => { const g = d.querySelectorAll(".wire")[i]; upd.push(() => g.classList.toggle("on", st(w.entity)?.state === "on")); });
+    let clock;      // what counts down is written anew every second
     for (const s of list(p.map?.spots)) {
       const b = document.createElement("button"); b.type = "button"; b.className = "spot"; b.style.left = `${s.at[0] * 100}%`; b.style.top = `${s.at[1] * 100}%`; hero.appendChild(b);
       b.addEventListener("click", () => { this._haptic(); leave(s.entity); });
@@ -3902,6 +3922,51 @@ class IsoRoomCard extends HTMLElement {
         upd.push(() => row.classList.toggle("off", ["off", "fan_only", ...GONE].includes(mode())));
         stepper(row, () => a().temperature, () => [a().min_temp ?? 15, a().max_temp ?? 30, a().target_temp_step || 0.5], (v) => { this._wishFor(x.entity, { attributes: { temperature: v } }); this._call("climate", "set_temperature", x.entity, { temperature: v }); }, (v) => `${v}°`);
       }
+      if (s.valves) {      // one tap and the water runs, for as long as the number below says
+        const x = s.valves, g = div("rows", box), say = (v) => `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`, mins = div("row num", box, num("mdi:timer-outline", x.minutes.name || "For how long")), time = () => parseFloat(mins.querySelector("output").textContent);
+        for (const v of x.of) {
+          const r = div("row valve", g, `<ha-icon icon="${esc(v.icon)}"></ha-icon><span>${esc(v.name)}<small></small></span><button class="k" type="button"><ha-icon></ha-icon><span></span></button><em></em>`), b = r.querySelector(".k");
+          let asked = 0;      // the valve has been told, but the controller hasn't answered yet
+          r.style.setProperty("--c", v.color || "#7cc8ff");
+          b.addEventListener("click", () => {
+            if (gone(v.entity)) return this._toast(`${v.name}: offline`);
+            const on = st(v.entity).state === "on", n = time();
+            if (!on && !(n > 0)) return;
+            this._haptic("medium"); asked = Date.now();
+            this._wishFor(v.entity, { state: on ? "off" : "on" }, 12000);
+            this._call("opensprinkler", on ? "stop" : "run", v.entity, on ? {} : { run_seconds: Math.round(n * 60) });
+            this._toast(on ? `${v.name}: off` : `${v.name}: ${n} min`);
+          });
+          const write = () => {
+            const on = st(v.entity)?.state === "on", a = st(v.status)?.attributes || {}, n = this._pours(v), all = a.start_time && a.end_time ? (new Date(a.end_time) - new Date(a.start_time)) / 1000 : 0, waits = st(v.status)?.state === "waiting";
+            r.classList.toggle("on", on); r.classList.toggle("gone", gone(v.entity));
+            r.querySelector("small").textContent = gone(v.entity) ? "Offline" : waits ? "Waits for its turn" : on ? (n ? `${say(n)} left` : Date.now() - asked < 12000 ? "Starting…" : "On") : v.sub || "Off";
+            r.querySelector("em").style.width = on && n && all > 0 ? `${clamp(n / all, 0, 1) * 100}%` : "0";
+            if (b.dataset.on !== String(on)) { b.dataset.on = on; b.querySelector("ha-icon").setAttribute("icon", on ? "mdi:stop" : "mdi:play"); b.querySelector("span").textContent = on ? "Stop" : "Start"; b.setAttribute("aria-label", `${v.name}: ${on ? "stop" : "start"}`); }
+          };
+          upd.push(write); st(v.status);
+        }
+        const lim = () => { const a = st(x.minutes.entity)?.attributes || {}; return [a.min ?? 1, a.max ?? 30, a.step || 1]; };
+        stepper(mins, () => parseFloat(st(x.minutes.entity)?.state), lim, (v) => { this._wishFor(x.minutes.entity, { state: String(v) }); this._call("input_number", "set_value", x.minutes.entity, { value: v }); }, (v) => `${v} min`);
+        const fast = div("chips", box);
+        pick(fast, list(x.minutes.fast).map((n) => [n, `${n} min`]), () => parseFloat(st(x.minutes.entity)?.state), (n) => { this._wishFor(x.minutes.entity, { state: String(n) }); this._call("input_number", "set_value", x.minutes.entity, { value: n }); });
+        clock = true;
+      }
+      if (s.rain) {      // what falls by itself: the drop fills up with the chance
+        const g = div("rain", box);
+        const x = s.rain, fell = x.fell && div("", g, `<small></small><ha-icon icon="mdi:weather-pouring"></ha-icon><b></b><small></small>`);
+        if (fell) upd.push(() => { const v = st(x.fell); fell.children[0].textContent = x.since || "So far"; fell.children[2].textContent = GONE.includes(v?.state) ? "–" : this._words(v); fell.children[3].textContent = "fell"; });
+        for (const y of x.days) {
+          const e = div("", g, `<small></small><i><ha-icon icon="mdi:water"></ha-icon><ha-icon icon="mdi:water"></ha-icon></i><b></b><small></small>`);
+          upd.push(() => {
+            const c = st(y.chance), n = parseFloat(c?.state), at = c?.attributes.date && new Date(c.attributes.date), mm = st(y.amount)?.state, day = at && Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+            e.children[0].textContent = !at ? "" : day === 0 ? "Today" : at.toLocaleDateString([], { weekday: "short" });
+            e.style.setProperty("--k", `${isNaN(n) ? 0 : n}%`);
+            e.children[2].textContent = isNaN(n) ? "–" : `${Math.round(n)}%`;
+            e.children[3].textContent = GONE.includes(mm) || mm == null ? "" : mm === "0" ? "dry" : `${mm.replace(/\s*-\s*/, "–")} mm`;
+          });
+        }
+      }
       if (s.recent) this._past(div("past", box, "<p>Looking back…</p>"), s.recent, upd, st);
     }
     if (film) {
@@ -3917,7 +3982,8 @@ class IsoRoomCard extends HTMLElement {
     show();
     for (const id of ids) if (id && !this._ids.includes(id)) this._ids.push(id);      // from now on their news counts as well
     this._tiles.push(show);
-    d.addEventListener("close", () => { this._tiles = this._tiles.filter((f) => f !== show); if (film) { film.pause(); film.removeAttribute("src"); film.load(); } d.className = ""; }, { once: true });
+    const every = clock && setInterval(show, 1000);
+    d.addEventListener("close", () => { clearInterval(every); this._tiles = this._tiles.filter((f) => f !== show); if (film) { film.pause(); film.removeAttribute("src"); film.load(); } d.className = ""; }, { once: true });
     q(".x").addEventListener("click", () => d.close());
     this._opened = performance.now();
     d.onclick = (e) => { const b = d.getBoundingClientRect(); if (e.target === d && e.detail && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); };
