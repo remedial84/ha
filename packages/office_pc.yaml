@@ -2,7 +2,8 @@
 #
 # HASS.Agent on the PC publishes sensors/buttons under the "TALLCARD" device; its entities go
 # unavailable when the PC sleeps or shuts down, which is what "on" is derived from here.
-# The PC is on Wi-Fi, so Wake-on-LAN generally works from sleep, not from a full shutdown.
+# The PC has a cable (to a mesh node) and Wi-Fi. Waking goes to both; over Wi-Fi it generally works from sleep, not from a full shutdown.
+# Their addresses are in secrets.yaml.
 
 wake_on_lan:
 
@@ -13,10 +14,18 @@ template:
         icon: mdi:desktop-tower-monitor
         state: >
           {{ states('sensor.tallcard_session_state') not in ['unavailable', 'unknown', 'none'] }}
+        # Calls the cable and the Wi-Fi, three times each: a sleeping network card can miss a single call
         turn_on:
-          - action: wake_on_lan.send_magic_packet
-            data:
-              mac: "60:FF:9E:B5:88:C0"
+          - repeat:
+              count: 3
+              sequence:
+                - action: wake_on_lan.send_magic_packet
+                  data:
+                    mac: !secret office_pc_mac_cable
+                - action: wake_on_lan.send_magic_packet
+                  data:
+                    mac: !secret office_pc_mac_wifi
+                - delay: "00:00:01"
         turn_off:
           - action: button.press
             target:
