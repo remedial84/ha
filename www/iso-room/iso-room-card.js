@@ -49,7 +49,8 @@
  *                     live: {command, from, to, url}   also in `screens`: a look at the screen itself, every ten seconds (`every` beside it: another number) while somebody has it in view and nothing plays, once after a film has begun. command: makes a
  *                     picture or a clip of one second on the TV, from: where that is, to: where Home Assistant puts it, url: where it is read from then (/media/local/...)
  *             full: {entity, below, after}      a dehumidifier: on, but using less than so many watts (after so many seconds) means that its tank is full
- *             battery: the sensor with this sensor's charge. Once empty it repeats what it saw last, so the list and the picture say so instead, and its variants stay away (a variant can name the battery too)
+ *             battery: the sensor with this sensor's charge. Once empty it repeats what it saw last, so the list and the picture say so instead, and its variants stay away (a variant can name the battery too). A battery that is unavailable counts as empty in the list and the picture.
+ *             low: below how many percent the sign shows (5). spot: {a: [x, y], b: [x, y]} where the sign goes for a sensor the picture doesn't show, as parts of the picture, per side. cell: the kind of battery, for the sign's window
  *   variants: [{name, entity, state, minutes, months, days, today}]  when a variant shows: an entity's state (minutes: only that long, for sensors that get stuck), months (1-12), weekdays (0 = Sunday), today: a calendar's next event is today
  *   doors:    [{region, path, name, side, entity}]  doorways that open the next room; region can be a list: the first one this picture has. entity: the sensor on that door, a double tap (or holding) shows it
  *   links:    [{room, path, name, entity, side, icon, at}]  rooms on a floor view
@@ -90,7 +91,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.9.6";
+const ISO_VERSION = "0.9.7";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -1171,7 +1172,7 @@ const STYLE = `
   .dot.lamp { display: none; color: #ffd27a; }
   .dot.lamp.on { display: block; }
   .nobat { position: absolute; display: none; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); width: 24px; height: 24px; border-radius: 50%; place-items: center; color: #ffb74d; background: rgba(28,31,40,.86); box-shadow: 0 0 0 1px rgba(255,183,77,.55), 0 3px 10px rgba(0,0,0,.35); --mdc-icon-size: 15px; pointer-events: none; }
-  .nobat.on { display: grid; }
+  .nobat.on { display: grid; } .nobat.tap { pointer-events: auto; cursor: pointer; z-index: 3; }
   .tank { position: absolute; display: none; transform: translate(-50%, -100%) scale(calc(1 / var(--z))); transform-origin: 50% 100%; align-items: center; gap: 4px; padding: 3px 9px 3px 6px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; color: #fff; background: rgba(24,96,160,.94); box-shadow: 0 0 0 1px rgba(150,210,255,.7), 0 3px 12px rgba(0,0,0,.4); --mdc-icon-size: 15px; pointer-events: none; }
   .tank.on { display: flex; } .tank ha-icon { animation: breathe .8s ease-in-out infinite alternate; }
   .dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; transform: translate(-50%, -50%) scale(calc(1 / var(--z))); background: currentColor; box-shadow: 0 0 8px currentColor; }
@@ -1739,7 +1740,7 @@ class IsoRoomCard extends HTMLElement {
       this._areas.push({ act: this._hook(el, lk.name || lk.room, () => this._go(lk.path, lk.side))._act, el, poly: r.poly, broad: breadth(r.poly) });
       if (lk.name) div(`tag ${c.room_labels === false ? "" : "keep"}`, this._ui, esc(lk.name)).style.cssText = this._pct(r.label);
     }
-    const empty = (r, id) => this._mark("nobat", '<ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon>', free(r), (el) => el.classList.toggle("on", this._charge(id) <= 5));
+    const empty = (r, id) => this._mark("nobat", '<ha-icon icon="mdi:battery-alert-variant-outline"></ha-icon>', r.at || free(r), (el) => el.classList.toggle("on", this._flat(id)));
     const ways = [];
     for (const d of c.doors) {
       const r = region(d.region, d.name, () => this._through(d), d.entity && more(d.entity), d.entity && more(d.entity));
@@ -1791,6 +1792,11 @@ class IsoRoomCard extends HTMLElement {
         this._hook(e, "Hung out? Tap the face", () => this._hungOut(it)); e._act.first = true;
       }
       if (r && it.battery) empty(r, it.entity);
+      const spot = !r && it.battery && it.spot?.[this._sideNow ? "b" : "a"];
+      if (spot) {
+        const e = empty({ at: spot.map((v, i) => v * sc.size[i]) }, it.entity), low = () => { const left = this._charge(it.entity); return `${it.name}: ${this._lost(it.entity) ? "no signal, the battery is probably empty" : left <= 5 ? "battery empty" : `battery at ${Math.round(left)}%`}${it.cell ? `. Takes ${it.cell}` : ""}`; };
+        e.classList.add("tap"); e.title = `${it.name}: battery`; this._hook(e, e.title, () => this._toast(low(), 5000))._act.first = true;
+      }
       if (r && it.full) this._mark("tank", '<ha-icon icon="mdi:water-alert"></ha-icon>Tank full', [r.mid[0], r.top[1] - 6], (el) => el.classList.toggle("on", this._full(it)));
     }
     for (const p of c.pulses) if (p.region) region(p.region, p.name || "Glow", () => this._glow(p, true));
@@ -2118,8 +2124,8 @@ class IsoRoomCard extends HTMLElement {
       const full = this._full(it);
       if (full) text = "Tank full";
       if (it.full) { t.classList.toggle("flat", full); t.querySelector("ha-icon").setAttribute("icon", full ? "mdi:water-alert" : icon); }
-      const left = this._charge(it.entity), flat = left <= 5;
-      if (flat) text = "Battery empty"; else if (left <= 30) text += " · battery low";     // one sensor went from 30 to 5 % within a week
+      const left = this._charge(it.entity), lost = this._lost(it.entity), flat = left <= 5 || lost;
+      if (lost) text = "No signal · check the battery"; else if (flat) text = "Battery empty"; else if (left <= 30) text += " · battery low";     // one sensor went from 30 to 5 % within a week
       if (it.battery) { t.classList.toggle("flat", flat); t.querySelector("ha-icon").setAttribute("icon", flat ? "mdi:battery-alert-variant-outline" : icon); }
       this._fill(t, it.kind === "days" ? text === "Today" || text === "Tomorrow" : on && !flat, 0, null, text);
       if (!media) return;
@@ -2142,6 +2148,14 @@ class IsoRoomCard extends HTMLElement {
     const c = this._config, b = [...c.info, ...c.variants, ...c.doors, ...c.house].find((it) => it.battery && it.entity === id)?.battery, v = b ? parseFloat(this._st(b)?.state) : NaN;
     return isNaN(v) ? 100 : v;
   }
+
+  _powered(id) { const c = this._config; return [...c.info, ...c.variants, ...c.doors, ...c.house].find((it) => it.battery && it.entity === id); }
+
+  // A sensor that Home Assistant no longer hears: the last thing a battery does
+  _lost(id) { const b = this._powered(id)?.battery; return !!b && this._st(b)?.state === "unavailable"; }
+
+  // Time for a new battery: what the sign on the picture shows
+  _flat(id) { return this._lost(id) || this._charge(id) <= (this._powered(id)?.low ?? 5); }
 
   // The next event of a calendar (or a sensor that counts days) in words
   _day(s) {
