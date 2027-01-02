@@ -90,7 +90,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.9.5";
+const ISO_VERSION = "0.9.6";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -558,6 +558,26 @@ for (const n of ["pointerdown", "pointermove", "keydown", "wheel"]) window.addEv
 const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), span = (t, a, b) => clamp((t - a) / (b - a), 0, 1), smooth = (t) => { const p = clamp(t, 0, 1); return p * p * (3 - 2 * p); }, pick = (a) => a[Math.floor(Math.random() * a.length)];
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 document.addEventListener("visibilitychange", () => { if (!document.hidden) redraw(); });
+
+// A page that stays open keeps the card it started with, while new pictures do come in. So when this file lies in a folder named after its version, with a card.json next to that folder
+// that says which version is wanted, the page loads itself again once there is another one: as it comes back into view, or after a quiet while. Never while something is open or plays, and once per version
+const NEWS = /\/\d+\.\d+\.\d+\/[^/]*$/.test(new URL(import.meta.url).pathname) ? new URL("../card.json", import.meta.url).href : null, QUIET = 45e3;
+let newer = null, asked = 0;
+const inUse = () => Date.now() - touched < QUIET || /[?&]edit=1/.test(location.search) || [...cards].some((c) => c._page || c._busy || c._show_ || c.shadowRoot?.querySelector("dialog[open]"));
+const renew = () => {
+  if (!newer || document.hidden || !cards.size || inUse()) return;
+  try { if (sessionStorage.getItem("iso-room renewed") === newer) return; sessionStorage.setItem("iso-room renewed", newer); } catch { return; }      // without a memory it could go on forever
+  location.reload();
+};
+const news = async () => {
+  if (document.hidden || !cards.size) return;
+  if (Date.now() - asked > 6e4) {
+    asked = Date.now();
+    try { const r = await fetch(NEWS, { cache: "no-store" }), v = r.ok && (await r.json()).version; if (v) newer = v === ISO_VERSION ? null : v; } catch { asked = 0; /* no connection: next time */ }
+  }
+  renew();
+};
+if (NEWS) { document.addEventListener("visibilitychange", news); setInterval(() => (newer || Date.now() - asked > 6e5 ? news() : 0), 15e3); }
 
 // A soft round light. Each colour is drawn once
 const lights = {};
