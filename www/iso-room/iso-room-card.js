@@ -71,6 +71,7 @@
  *             an easel (how: "paint" in the picture) needs art: a file {paints, pots, pictures: [{name, strokes: [[paint, width, [x, y, ...]]]}]} on a sheet of 440 x 660; each tap paints the next one
  *   in info:  choose: [{option, name, icon, color, small}]   an input_select as big buttons side by side.  remote.volume: [players, or {entity: a remote, VOLUME_UP, VOLUME_DOWN, VOLUME_MUTE: its names for these keys}] that turn the sound up and down themselves, before the remote is asked to
  *             sound: a window of its own for a speaker: what is in the file `sound.from`, without what `sound.without` names.  {also: [{entity, name}] other places it can play, music: [{name, icon, title: a Plex playlist, shuffle} or {name, icon, station}], library: "Music",
+ *             mark: script.x  (kind: people) lets a visitor without a phone come and go by hand, in their window
  *             panel: {from, name}  a window of its own, described in a settings file (see _about): a film or picture on top, then switches, numbers, readings and what happened lately.  Also for an entry of `house`
  *             say: {script, phrases: [...], languages: [{name, code}]}, sounds: [{name, icon, url}], books: [{entity, reader, name}], book: {domain, service}}
  *             wash: {turn, pause, start, course, power}      a washing machine: clothes tumble on the flat spot with the region's name while it runs, a tap opens its buttons. turn: an input_text with the person who
@@ -91,7 +92,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.9.8";
+const ISO_VERSION = "0.9.9";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -1336,7 +1337,7 @@ const STYLE = `
   .pn .tiles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .pn .tiles > div { flex: 1 1 100px; box-sizing: border-box; min-width: 0; padding: 9px 12px; border-radius: 15px; background: rgba(255,255,255,.07); } .pn .tiles small { display: flex; gap: 5px; align-items: center; font-size: 11.5px; color: rgba(255,255,255,.7); --mdc-icon-size: 15px; } .pn .tiles b { display: block; margin-top: 2px; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .pn .rows { display: grid; gap: 7px; } .pn .row { display: flex; align-items: center; gap: 11px; width: 100%; box-sizing: border-box; min-height: 52px; margin: 0; padding: 7px 12px; border: 0; border-radius: 16px; background: rgba(255,255,255,.07); color: #eef2f8; font: inherit; text-align: left; touch-action: manipulation; --mdc-icon-size: 22px; } .pn button.row:active { background: rgba(255,255,255,.2); } .pn button.row:focus-visible { outline: 2px solid #9cd0ff; outline-offset: 2px; } .pn .row > ha-icon { flex: none; color: rgba(255,255,255,.75); } .pn .row > span { flex: 1; min-width: 0; font-weight: 600; } .pn .row > span small { display: block; font-size: 12px; font-weight: 400; color: rgba(255,255,255,.7); }
   .pn .row > i { flex: none; position: relative; width: 46px; height: 27px; border-radius: 14px; background: rgba(255,255,255,.2); transition: background .2s; } .pn .row > i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: #fff; transition: transform .2s; } .pn .row[aria-checked=true] > i { background: #57c785; } .pn .row[aria-checked=true] > i::after { transform: translateX(19px); } .pn .row.gone { opacity: .5; }
-  .pn .num .k { flex: none; width: 44px; padding: 0; } .pn .num output { flex: none; min-width: 58px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; } .pn .num .k:disabled { opacity: .35; } .pn .air { margin-top: 8px; } .pn .chips .k { flex: 1; min-width: 74px; }
+  .pn .num .k { flex: none; width: 44px; padding: 0; } .pn .num output { flex: none; min-width: 58px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; } .pn .num .k:disabled { opacity: .35; } .pn .air { margin-top: 8px; } .pn .chips .k { flex: 1; min-width: 74px; } .pn .six .k { flex: 1 1 30%; }
   .pn details { margin-top: 12px; } .pn summary { display: flex; align-items: center; min-height: 44px; padding: 0 4px; font-weight: 600; color: rgba(255,255,255,.85); cursor: pointer; list-style: none; } .pn summary::-webkit-details-marker { display: none; } .pn summary::after { content: ""; width: 7px; height: 7px; margin: -4px 5px 0 auto; border: solid rgba(255,255,255,.7); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s; } .pn details[open] summary::after { transform: rotate(-135deg); margin-top: 4px; }
   .pn .past { display: grid; grid-template-columns: auto 1fr auto; gap: 7px 12px; font-size: 13.5px; } .pn .past > * { color: rgba(255,255,255,.72); } .pn .past b { color: #fff; font-weight: 500; } .pn .past time { font-variant-numeric: tabular-nums; } .pn .past p { grid-column: 1 / -1; margin: 0; }
   @media (prefers-reduced-motion: reduce) { .pn .charge .glow { animation: none; } }
@@ -1347,6 +1348,14 @@ const STYLE = `
   .pn .valve { position: relative; overflow: hidden; } .pn .valve .k { flex: none; min-width: 92px; } .pn .valve > ha-icon { transition: color .3s; } .pn .valve.on > ha-icon { color: var(--c); } .pn .valve.on { background: color-mix(in srgb, var(--c) 17%, transparent); } .pn .valve.on .k { background: var(--c); color: #10202e; } .pn .valve em { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--c); transition: width 1s linear; } .pn .valve small { font-variant-numeric: tabular-nums; } .pn .rows + .num { margin-top: 7px; } .pn .num + .chips { margin-top: 7px; } .pn .num + .chips .k { min-width: 56px; }
   .pn .rain { display: flex; gap: 5px; } .pn .rain > div { flex: 1 1 0; min-width: 0; display: grid; justify-items: center; gap: 3px; padding: 9px 1px 8px; border-radius: 14px; background: rgba(255,255,255,.07); text-align: center; --mdc-icon-size: 24px; } .pn .rain small { font-size: 11px; color: rgba(255,255,255,.72); white-space: nowrap; } .pn .rain b { font-size: 13.5px; font-variant-numeric: tabular-nums; } .pn .rain > div > ha-icon { color: #9fb4cc; } .pn .rain i { position: relative; width: 24px; height: 24px; color: rgba(255,255,255,.2); } .pn .rain i ha-icon { position: absolute; inset: 0; } .pn .rain i ha-icon + ha-icon { color: #58b4ff; clip-path: inset(calc(92% - var(--k, 0%) * .84) 0 0 0); }
   @media (prefers-reduced-motion: reduce) { .pn .wire .drops, .pn .led { animation: none; } .pn .valve em { transition: none; } }
+  /* the party's window: the floor as a dance floor */
+  .pn .dance { margin-top: 50px; aspect-ratio: 1.9; } .pn .dance > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; transition: filter 1s; filter: brightness(.8); -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 92%, transparent); mask-image: linear-gradient(transparent, #000 12%, #000 92%, transparent); } .pn .dance.on > img { filter: brightness(.34) saturate(.8); } .pn .dance canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1s; mix-blend-mode: screen; -webkit-mask-image: linear-gradient(transparent, #000 12%, #000 92%, transparent); mask-image: linear-gradient(transparent, #000 12%, #000 92%, transparent); } .pn .dance.on canvas { opacity: 1; }
+  .pn .acts { display: flex; gap: 8px; margin-top: 12px; } .pn .acts .k { flex: 1; min-height: 52px; } .pn .acts .k:disabled { opacity: .4; }
+  /* who is it: the camera follows somebody, a tap on a face says who */
+  .who-cam .cam { aspect-ratio: 16 / 9; background: #0c0f16; cursor: zoom-out; } .who-cam .cam.wide { cursor: zoom-in; } .who-cam .cam > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .who-cam .cam img { filter: blur(3px); } .who-cam .cam video { transform-origin: 0 0; opacity: 0; transition: opacity .35s; -webkit-mask-image: none; mask-image: none; } .who-cam .cam video.in { opacity: 1; } .who-cam .cam .shade { background: linear-gradient(rgba(10,13,20,.72), transparent 34%); pointer-events: none; } .who-cam .cam p { inset: auto 0 10px; height: auto; margin: 0; text-align: center; font-size: 13px; text-shadow: 0 1px 6px #000; pointer-events: none; }
+  .who-cam .body { flex: 1; min-height: 0; } .who-cam .seen { display: flex; gap: 8px; overflow-x: auto; margin: 0 -14px; padding: 12px 14px 4px; scrollbar-width: none; } .who-cam .seen button { flex: none; width: 66px; padding: 0; border: 0; background: none; color: rgba(255,255,255,.75); font: inherit; font-size: 11px; line-height: 1.25; text-align: center; touch-action: manipulation; } .who-cam .seen i { display: block; width: 62px; height: 62px; margin: 0 auto 4px; border-radius: 15px; background: rgba(255,255,255,.08) center / cover; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } .who-cam .seen .on i { box-shadow: 0 0 0 3px #9cd0ff; } .who-cam .seen b { display: block; color: #fff; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who-cam .way { margin-top: 9px; } .who-cam .faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 12px 4px; margin: 14px 0 12px; } .who-cam .faces button { position: relative; padding: 0; border: 0; background: none; color: rgba(255,255,255,.85); font: inherit; font-size: 12px; text-align: center; touch-action: manipulation; } .who-cam .faces i { position: relative; display: grid; place-items: center; width: 54px; height: 54px; margin: 0 auto 4px; border-radius: 50%; background: #3b4356; font-style: normal; font-size: 21px; font-weight: 600; overflow: hidden; box-shadow: 0 0 0 2px rgba(255,255,255,.2); transition: transform .15s; } .who-cam .faces i img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .who-cam .faces .home i { box-shadow: 0 0 0 2.5px #57c785; } .who-cam .faces .on i { box-shadow: 0 0 0 4px #9cd0ff; transform: scale(1.06); } .who-cam .faces .on { color: #fff; font-weight: 600; } .who-cam .faces .on::after { content: "✓"; position: absolute; left: calc(50% + 13px); top: 34px; width: 21px; height: 21px; border-radius: 50%; background: #9cd0ff; color: #10202e; font-size: 14px; line-height: 21px; } .who-cam .faces span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who-cam :is(.seen, .faces) button:focus-visible { outline: 2px solid #9cd0ff; outline-offset: 2px; border-radius: 12px; } .who-cam .foot { flex: none; padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px)); background: #1b1f29; box-shadow: 0 -8px 18px rgba(0,0,0,.28); } .who-cam .foot .k { width: 100%; min-height: 50px; font-size: 15px; } .who-cam .foot .k:disabled { background: rgba(255,255,255,.08); color: rgba(255,255,255,.55); } .who-cam .said { bottom: 82px; }
   @media (prefers-reduced-motion: reduce) { dialog.sp, .sp .more-list { animation: none !important; } }
   /* somebody's window: the photo opens out from the face; a tap shows all of it */
   .who-is .hero { height: min(54dvh, 430px); background: #0c0f16; cursor: zoom-in; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -2722,20 +2731,22 @@ class IsoRoomCard extends HTMLElement {
 
   // ---------------------------------------------------------------- a clip of the camera: a message on a phone leads here (?clip=...), because the app plays no bare films
   _clip() {
-    const c = this._config.clips, id = new URLSearchParams(location.search).get("clip"), d = this._dialog;
+    const c = this._config.clips, ask = new URLSearchParams(location.search), who = c?.who && ask.get("who"), id = ask.get("clip") || who, d = this._dialog;
     if (!c || !id || !this.isConnected || !this._hass) return;
     const { dialog, ...kept } = history.state || {};      // a mark left by a closed window of Home Assistant would keep it from opening any other
     history.replaceState(history.state && kept, "", location.pathname);      // once: not again when somebody comes back to this page
     if (!/^[\w.-]{6,60}$/.test(id)) return;
     if (d.open) d.close();
+    if (who) return void setTimeout(() => this._about({ panel: c.who, entity: c.camera }, who), 60);
     setTimeout(() => {
       const base = `/api/frigate/notifications/${id}/`; let n = 0, t = 0, live = 0;
       d.className = "sp clip";
-      d.innerHTML = `<video controls autoplay muted playsinline poster="${base}snapshot.jpg"></video><img class="now" alt="" hidden><p></p><div class="row">${c.camera ? '<button class="btn eye" type="button"><ha-icon icon="mdi:cctv"></ha-icon><span>Camera now</span></button>' : ""}<button class="btn no" type="button">Close</button></div>`;
+      d.innerHTML = `<video controls autoplay muted playsinline poster="${base}snapshot.jpg"></video><img class="now" alt="" hidden><p></p><div class="row">${c.camera ? '<button class="btn eye" type="button"><ha-icon icon="mdi:cctv"></ha-icon><span>Camera now</span></button>' : ""}${c.who ? '<button class="btn ask" type="button"><ha-icon icon="mdi:account-question"></ha-icon><span>Who is it?</span></button>' : ""}<button class="btn no" type="button">Close</button></div>`;
       const v = d.querySelector("video"), p = d.querySelector("p"), load = () => { if (!d.open) return; v.src = `${base}clip.mp4${n ? `?try=${n}` : ""}`; };
       v.addEventListener("loadeddata", () => { p.textContent = ""; });
       v.addEventListener("error", () => { if (live || !v.getAttribute("src")) return; p.textContent = ++n > 10 ? "The clip isn't there (any more)" : "The clip is still being made…"; if (n <= 10) t = setTimeout(load, 4000); });      // the message comes while it is still being filmed
       d.querySelector(".no").addEventListener("click", () => d.close());
+      d.querySelector(".ask")?.addEventListener("click", () => { d.addEventListener("close", () => setTimeout(() => this._about({ panel: c.who, entity: c.camera }, id)), { once: true }); d.close(); });
       // The camera now: one picture after the other, which gets through everywhere
       const look = (run) => {
         if (run !== live || !d.open) return;
@@ -3864,16 +3875,17 @@ class IsoRoomCard extends HTMLElement {
 
   // A window of its own for one thing of the house (the car, the air), put together from the settings file that several pages share.
   // {title, entity, words, film: {src, poster, away, charge} | map: {src, ratio, spots: [{entity, name, at}]} | board: {src, size, led, wires: [{entity, d, color}]}, sections: [{title, fold, tiles | toggles | choose | numbers | air | valves | rain | recent}]}
-  async _about(it) {
+  async _about(it, seen) {
     let all_;
     try { all_ = await (panels ||= fetch(it.panel.from, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })); } catch { panels = null; }
     const p = all_?.[it.panel.name], first = list(it.entity)[0];
     if (!p) return this._more(first);      // without its settings: Home Assistant's own window
     if (!cards.has(this) || this._dialog.open) return;
+    if (p.who) return this._whoIs(p, seen);
     const d = this._dialog, still = matchMedia("(prefers-reduced-motion: reduce)").matches, upd = [], ids = new Set([p.entity]), st = (id) => { ids.add(id); return this._st(id); }, gone = (id) => GONE.includes(st(id)?.state);
     const word = (x, s) => (GONE.includes(s?.state) ? "–" : x.words?.[s.state] ?? this._words(x.below && parseFloat(s.state) < 0 ? { ...s, state: String(-s.state) } : s));
     d.className = "sp pn";
-    d.innerHTML = `${p.film ? `<div class="hero film"><video muted loop playsinline preload="auto" poster="${esc(p.film.poster)}" src="${esc(p.film.src)}"></video><div class="glow"></div></div>` : p.map ? `<div class="hero map" style="--r:${+p.map.ratio || 1.5}"><img alt="" draggable="false" src="${esc(p.map.src)}"></div>` : p.board ? `<div class="hero board"><svg viewBox="0 0 ${p.board.size.map(Number).join(" ")}" aria-hidden="true"><image href="${esc(p.board.src)}" width="${+p.board.size[0]}" height="${+p.board.size[1]}"></image><circle class="led" cx="${+p.board.led[0]}" cy="${+p.board.led[1]}" r="34"></circle>${list(p.board.wires).map((w) => `<g class="wire" style="--c:${esc(w.color)}"><path class="aura" d="${esc(w.d)}"></path><path class="core" d="${esc(w.d)}"></path><path class="drops" d="${esc(w.d)}"></path></g>`).join("")}</svg></div>` : ""}<div class="what head"><b>${esc(p.title)}</b><small></small></div><button class="x" type="button" title="Close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button><div class="body"></div><div class="said" role="status"></div>`;
+    d.innerHTML = `${p.film ? `<div class="hero film"><video muted loop playsinline preload="auto" poster="${esc(p.film.poster)}" src="${esc(p.film.src)}"></video><div class="glow"></div></div>` : p.map ? `<div class="hero map" style="--r:${+p.map.ratio || 1.5}"><img alt="" draggable="false" src="${esc(p.map.src)}"></div>` : p.board ? `<div class="hero board"><svg viewBox="0 0 ${p.board.size.map(Number).join(" ")}" aria-hidden="true"><image href="${esc(p.board.src)}" width="${+p.board.size[0]}" height="${+p.board.size[1]}"></image><circle class="led" cx="${+p.board.led[0]}" cy="${+p.board.led[1]}" r="34"></circle>${list(p.board.wires).map((w) => `<g class="wire" style="--c:${esc(w.color)}"><path class="aura" d="${esc(w.d)}"></path><path class="core" d="${esc(w.d)}"></path><path class="drops" d="${esc(w.d)}"></path></g>`).join("")}</svg></div>` : p.dance ? `<div class="hero dance"><img alt="" draggable="false" src="${esc(p.dance.src)}"><canvas aria-hidden="true"></canvas></div>` : ""}<div class="what head"><b>${esc(p.title)}</b><small></small></div><button class="x" type="button" title="Close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button><div class="body"></div><div class="said" role="status"></div>`;
     const q = (s) => d.querySelector(s), body = q(".body"), hero = q(".hero"), film = q("video");
     upd.push(() => { q(".what small").textContent = p.chip ? ((c) => c?.head || c?.long || "")(this._chip(p.chip)) : word(p, st(p.entity)); });
     for (const id of p.chip ? [p.chip.entity, ...list(p.chip.zones)] : []) ids.add(id);
@@ -3911,7 +3923,15 @@ class IsoRoomCard extends HTMLElement {
           upd.push(() => { const v = st(x.entity)?.state; b.setAttribute("aria-checked", v === "on"); b.classList.toggle("gone", gone(x.entity)); b.querySelector("small").textContent = gone(x.entity) ? "Offline" : list(x.sub)[v === "on" || !x.sub?.[1] ? 0 : 1] || ""; });
         }
       }
-      if (s.choose) { const x = s.choose, c = div("chips", box); pick(c, list(st(x.entity)?.attributes.options).map((o) => [o, x.words?.[o] || o]), () => st(x.entity)?.state, (o) => { this._wishFor(x.entity, { state: o }); this._call("input_select", "select_option", x.entity, { option: o }); }); }
+      if (s.choose) { const x = s.choose, n = list(st(x.entity)?.attributes.options).length, c = div(`chips${n === 5 || n === 6 ? " six" : ""}`, box); pick(c, list(st(x.entity)?.attributes.options).map((o) => [o, x.words?.[o] || o]), () => st(x.entity)?.state, (o) => { this._wishFor(x.entity, { state: o }); this._call("input_select", "select_option", x.entity, { option: o }); }); }
+      if (s.acts) {      // buttons that start something: {name, icon, script, said, while: an entity that has to be on}
+        const g = div("acts", box);
+        for (const x of s.acts) {
+          const b = document.createElement("button"); b.type = "button"; b.className = "k"; b.innerHTML = `<ha-icon icon="${esc(x.icon)}"></ha-icon><span>${esc(x.name)}</span>`; g.appendChild(b);
+          b.addEventListener("click", () => { this._haptic("medium"); this._call("script", "turn_on", x.script); if (x.said) this._toast(x.said); });
+          if (x.while) upd.push(() => { b.disabled = st(x.while)?.state !== "on"; });
+        }
+      }
       if (s.numbers) {
         const g = div("rows", box);
         for (const x of s.numbers) stepper(div("row num", g, num(x.icon, x.name, x.sub)), () => parseFloat(st(x.entity)?.state), () => { const a = st(x.entity)?.attributes || {}; return [a.min ?? 0, a.max ?? 100, a.step || 1]; }, (v) => { this._wishFor(x.entity, { state: String(v) }); this._call("input_number", "set_value", x.entity, { value: v }); }, (v) => this._words({ state: String(v), attributes: st(x.entity)?.attributes || {} }));
@@ -3978,6 +3998,7 @@ class IsoRoomCard extends HTMLElement {
       for (const n of ["pointerup", "pointercancel"]) hero.addEventListener(n, () => { if (from) { from = null; play(); } });
       film.muted = true; play();
     }
+    if (p.dance) this._dance(p, hero, upd, st, still);
     const show = () => upd.forEach((f) => f());
     show();
     for (const id of ids) if (id && !this._ids.includes(id)) this._ids.push(id);      // from now on their news counts as well
@@ -3988,6 +4009,140 @@ class IsoRoomCard extends HTMLElement {
     this._opened = performance.now();
     d.onclick = (e) => { const b = d.getBoundingClientRect(); if (e.target === d && e.detail && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); };
     d.showModal();
+  }
+
+  // The party's lights over the picture of the floor: a lamp for every room, in the chosen colours, and the specks of a mirror ball
+  _dance(p, hero, upd, st, still) {
+    const c = hero.querySelector("canvas"), x = c.getContext("2d"), lamps = list(p.dance.at), hues = { Fire: [4, 46], Ocean: [165, 235], Space: [225, 325] }, on = () => st(p.entity)?.state === "on";
+    let asked = false, before = 0;
+    const draw = (now) => {
+      asked = false;
+      if (!c.isConnected || !this._dialog.open || !on()) return;
+      if (now - before >= 33) {
+        before = now;
+        const w = (c.width = Math.round(hero.clientWidth * Math.min(2, devicePixelRatio || 1))), h = (c.height = Math.round(w / 1.9)), t = now / 1000, look = st(p.dance.look)?.state, span = hues[look];
+        // the picture is wider than the hero shows: the same cut as object-fit: cover at 50% 40%
+        const high = w / p.dance.ratio, up = (h - high) * 0.4;
+        lamps.forEach(([u, v, r = 0.17], i) => {
+          const k = look === "Colour dance" ? (Math.floor(t / 1.4 + i * 0.37) * 77 + i * 53) % 360 : span ? span[0] + (span[1] - span[0]) * (0.5 + 0.5 * Math.sin(t * (look === "Fire" ? 5 : 0.9) + i * 2.1)) : (t * 46 + i * 41) % 360, beat = look === "Fire" ? 0.75 + 0.25 * Math.sin(t * 11 + i * 4) : 0.82 + 0.18 * Math.sin(t * 4.2 + i), X = u * w, Y = up + v * high, R = r * w, g = x.createRadialGradient(X, Y, 0, X, Y, R);
+          g.addColorStop(0, `hsla(${k}, 100%, 62%, ${0.95 * beat})`); g.addColorStop(0.4, `hsla(${k}, 100%, 50%, ${0.5 * beat})`); g.addColorStop(1, `hsla(${k}, 100%, 45%, 0)`);
+          x.globalCompositeOperation = "lighter"; x.fillStyle = g; x.beginPath(); x.ellipse(X, Y, R, R * 0.66, 0, 0, TAU); x.fill();
+        });
+        for (let i = 0; i < 46; i++) { const a = i * 2.4 + t * 0.32, r = 0.1 + ((i * 0.618) % 1) * 0.46, X = (0.52 + Math.cos(a) * r) * w, Y = (0.5 + Math.sin(a) * r * 0.8) * h; x.fillStyle = `rgba(255,255,255,${0.28 + 0.5 * Math.abs(Math.sin(t * 1.9 + i * 1.7))})`; x.beginPath(); x.ellipse(X, Y, w * 0.0052, w * 0.0036, a, 0, TAU); x.fill(); }
+      }
+      if (!still) next();
+    };
+    const next = () => { if (!asked) { asked = true; requestAnimationFrame(draw); } };
+    upd.push(() => { hero.classList.toggle("on", on()); st(p.dance.look); next(); });
+  }
+
+  // ---------------------------------------------------------------- who is it
+  // The last people the camera saw. It follows one of them; a tap on one or more faces and on the button says who it was and whether they came or left
+  async _whoIs(p, seen) {
+    const d = this._dialog, w = p.who, still = matchMedia("(prefers-reduced-motion: reduce)").matches, cam = w.camera, name = (id) => this._st(id)?.attributes.friendly_name || id.slice(7), own = list(w.phones), clock = (s) => new Date(s * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const ago = (s) => { const m = Math.round(Date.now() / 6e4 - s / 60), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(s * 1000).setHours(0, 0, 0, 0)) / 864e5); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : days < 1 ? `at ${clock(s)}` : `${days === 1 ? "yesterday" : new Date(s * 1000).toLocaleDateString([], { weekday: "long" })} at ${clock(s)}`; };
+    d.className = "sp pn who-cam";
+    d.innerHTML = `<div class="hero cam"><img alt="" hidden><video muted playsinline preload="auto"></video><div class="shade"></div><p></p></div><div class="what head"><b>${esc(p.title)}</b><small></small></div><button class="x" type="button" title="Close" aria-label="Close"><ha-icon icon="mdi:close"></ha-icon></button><div class="body"><div class="seen"></div><div class="chips way"></div><div class="faces"></div><div class="line"><input type="text" maxlength="40" autocomplete="off" placeholder="Somebody new? Type the name" aria-label="Name of somebody new"></div></div><div class="foot"><button class="k go" type="button" disabled>Tap who it is</button></div><div class="said" role="status"></div>`;
+    const q = (s) => d.querySelector(s), hero = q(".cam"), v = q("video"), pic = q(".cam img"), note = q(".cam p"), go = q(".go"), fresh = q("input"), picked = new Set();
+    let events = [], at = null, way = "home", tries = 0, timer = 0, frame = 0, wide = false, eye = null;
+    const base = (e) => `${w.base || "/api/frigate/notifications/"}${e.id}/`;
+
+    // --- the film: as large as the one who walks through it. The path says where they were and when; the clip starts a moment before it
+    const follow = () => {
+      frame = d.open ? requestAnimationFrame(follow) : 0;
+      if (!at || !v.videoWidth) return;
+      const path = list(at.data?.path_data), box = at.data?.box, t = at.start_time + v.currentTime - 0.6;
+      let to = { s: 1, x: 0.5, y: 0.5 };
+      if (!wide && path.length && box) {
+        const i = path.findIndex((e) => e[1] > t), a = path[i < 0 ? path.length - 1 : Math.max(0, i - 1)], b = path[i < 0 ? path.length - 1 : i], k = b[1] > a[1] ? clamp((t - a[1]) / (b[1] - a[1]), 0, 1) : 0, x = a[0][0] + (b[0][0] - a[0][0]) * k, y = a[0][1] + (b[0][1] - a[0][1]) * k;
+        const tall = clamp((box[3] * (0.25 + y)) / (0.25 + box[1] + box[3]), 0.1, 0.9);      // further away is higher up in the picture, and smaller
+        to = { s: clamp(0.72 / tall, 1, 3.4), x, y: y - tall / 2 };
+        if (v.currentTime > path.at(-1)[1] - at.start_time + 2 && v.duration - v.currentTime > 0.5) v.currentTime = 0;      // nobody there any more: again
+      }
+      eye = eye && !still ? Object.fromEntries(["s", "x", "y"].map((n) => [n, eye[n] + (to[n] - eye[n]) * 0.09])) : to;
+      const off = (c) => clamp(0.5 - c * eye.s, 1 - eye.s, 0);
+      v.style.transform = `translate(${off(eye.x) * 100}%, ${off(eye.y) * 100}%) scale(${eye.s})`;
+    };
+    const load = () => { if (!d.open || !at) return; v.src = `${base(at)}clip.mp4${tries ? `?try=${tries}` : ""}`; v.play()?.catch(() => {}); };
+    v.loop = true; v.muted = true;
+    v.addEventListener("loadeddata", () => { v.classList.add("in"); note.textContent = ""; });
+    v.addEventListener("error", () => { if (!v.getAttribute("src")) return; note.textContent = ++tries > 10 ? "The film isn't there (any more)" : "The film is still being made…"; if (tries <= 10) timer = setTimeout(load, 4000); });
+    hero.addEventListener("click", () => { wide = !wide; hero.classList.toggle("wide", wide); });
+    pic.addEventListener("error", () => { pic.hidden = true; });
+
+    // Whether somebody came or left: towards the front door is to the right in this picture
+    const guess = (e) => { const path = list(e.data?.path_data), dx = path.length > 1 ? path.at(-1)[0][0] - path[0][0][0] : 0; return dx < -0.12 ? "not_home" : "home"; };
+    const choose = (e) => {
+      at = e; tries = 0; clearTimeout(timer); eye = null; picked.clear(); fresh.value = ""; way = guess(e);
+      v.classList.remove("in"); v.removeAttribute("src"); note.textContent = "";
+      pic.hidden = false; pic.src = `${base(e)}thumbnail.jpg`;
+      load(); write();
+    };
+    const row = q(".seen");
+    const strip = () => {
+      row.replaceChildren(...events.map((e) => {
+        const b = document.createElement("button"), who = Array.isArray(e.sub_label) ? e.sub_label[0] : e.sub_label;
+        b.type = "button"; b.classList.toggle("on", e === at); b.setAttribute("aria-pressed", e === at); b.setAttribute("aria-label", `${who || "Somebody"}, ${ago(e.start_time)}`);
+        b.innerHTML = `<i style="background-image:url('${esc(`${base(e)}thumbnail.jpg`)}')"></i>${who ? `<b>${esc(who)}</b>` : ""}${esc(ago(e.start_time).replace(" at ", " "))}`;
+        b.addEventListener("click", () => { this._haptic(); choose(e); strip(); });
+        return b;
+      }));
+    };
+    const ways = [["home", "Arrived", "mdi:home-import-outline"], ["not_home", "Left", "mdi:home-export-outline"], ["", "Only the name", "mdi:tag-outline"]].map(([k, text, icon]) => { const b = document.createElement("button"); b.type = "button"; b.className = "k"; b.innerHTML = `<ha-icon icon="${icon}"></ha-icon><span>${text}</span>`; b.addEventListener("click", () => { this._haptic(); way = k; write(); }); q(".way").appendChild(b); return [k, b]; });
+    const names = () => { const n = fresh.value.trim().replace(/\s+/g, " "); return [...[...picked].map(name), ...(n ? [n] : [])]; }, said = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a.at(-1)}` : a[0]);
+    const does = () => (way && ![...picked].every((id) => own.includes(id)) ? way : way && fresh.value.trim() ? way : "");      // who is known by their phone only gets the name
+    const write = () => {
+      for (const [k, b] of ways) { b.classList.toggle("on", k === way); b.setAttribute("aria-pressed", k === way); }
+      const n = names(), to = does();
+      go.disabled = !n.length || (!to && !at); go.textContent = !n.length ? "Tap who it is" : to === "home" ? `${said(n)} arrived` : to ? `${said(n)} left` : `This is ${said(n)}`;
+      go.classList.toggle("on", !go.disabled);
+      q(".head small").textContent = at ? `Seen ${ago(at.start_time)}` : "";
+      for (const b of q(".faces").children) { const yes = picked.has(b.dataset.id); b.classList.toggle("on", yes); b.setAttribute("aria-pressed", yes); }
+    };
+    let was;
+    const faces = () => {
+      const all = Object.keys(this._hass.states).filter((id) => id.startsWith("person.")).map((id) => ({ id, name: name(id), pic: this._st(id).attributes.entity_picture, home: this._st(id).state === "home", since: Date.parse(this._st(id).last_changed) || 0 }));
+      if (was === (was = JSON.stringify(all.map((e) => [e.id, e.name, e.pic, e.home])))) return;
+      all.sort((a, b) => !!b.pic - !!a.pic || a.name.localeCompare(b.name));
+      q(".faces").replaceChildren(...all.map((e) => {
+        const b = document.createElement("button"); b.type = "button"; b.dataset.id = e.id; b.classList.toggle("home", e.home); b.title = `${e.name}: ${e.home ? "at home" : "not here"}`; b.setAttribute("aria-label", b.title);
+        b.innerHTML = `<i>${esc(e.name[0]?.toUpperCase() || "?")}</i><span>${esc(e.name)}</span>`;
+        if (e.pic) { const img = new Image(); img.alt = ""; img.draggable = false; img.onerror = () => img.remove(); img.src = e.pic; b.firstChild.appendChild(img); }
+        b.addEventListener("click", () => { this._haptic(); picked.has(e.id) ? picked.delete(e.id) : picked.add(e.id); write(); });
+        return b;
+      }));
+      write();
+    };
+    fresh.addEventListener("input", write);
+    fresh.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" && !go.disabled) go.click(); });
+    go.addEventListener("click", async () => {
+      const n = names(), to = does(), e = at;
+      if (!n.length || go.disabled) return;
+      this._haptic("medium"); go.disabled = true;
+      for (const id of picked) if (to && !own.includes(id)) this._wishFor(id, { state: to }, 9000);
+      try { await this._hass.callService("script", "turn_on", { entity_id: w.script, variables: { names: n, location: to, event: e?.id || "" } }); } catch (x) { write(); return this._toast(`That didn't work: ${x.message || x}`); }
+      if (e) e.sub_label = n.join(", ");
+      this._toast(go.textContent, 3200);
+      picked.clear(); fresh.value = ""; strip(); write();
+    });
+
+    const show = () => { faces(); };
+    this._tiles.push(show);
+    d.addEventListener("close", () => { clearTimeout(timer); cancelAnimationFrame(frame); this._tiles = this._tiles.filter((f) => f !== show); v.pause(); v.removeAttribute("src"); v.load(); d.className = ""; d.innerHTML = ""; }, { once: true });
+    q(".x").addEventListener("click", () => d.close());
+    this._opened = performance.now();
+    d.onclick = (e) => { const b = d.getBoundingClientRect(); if (e.target === d && e.detail && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) d.close(); };
+    d.showModal(); show(); follow();
+    try {
+      const got = await this._hass.callWS({ type: "frigate/events/get", instance_id: this._st(cam)?.attributes.client_id || "frigate", cameras: [cam.split(".")[1]], labels: ["person"], limit: 14 });
+      events = (typeof got === "string" ? JSON.parse(got) : list(got)).filter((e) => /^[\w.-]{6,60}$/.test(e?.id) && e.start_time > 0);
+    } catch { if (d.open) note.textContent = "The camera's recorder doesn't answer"; }
+    if (!d.open || !row.isConnected) return;
+    if (seen && !events.some((e) => e.id === seen)) events.unshift({ id: seen, start_time: parseFloat(seen) || Date.now() / 1000 });      // an older one, or one from this very moment
+    const first = events.find((e) => e.id === seen) || events.find((e) => !e.sub_label) || events[0];
+    if (first) choose(first); else { note.textContent ||= "The camera hasn't seen anybody lately"; write(); }
+    strip();
+    const mark = row.querySelector(".on"); if (mark) row.scrollLeft = mark.offsetLeft - 30;
   }
 
   // What plays: the window of that speaker (or the remote of that TV); in several rooms it asks which one first
@@ -4098,6 +4253,11 @@ class IsoRoomCard extends HTMLElement {
       for (const o of it.choose) { const b = document.createElement("button"); b.type = "button"; b.className = "k"; b.style.setProperty("--c", o.color || "#9cd0ff"); b.innerHTML = `<ha-icon icon="${esc(o.icon)}"></ha-icon><span>${esc(o.name || o.option)}</span><small>${esc(o.small || "")}</small>`; c.appendChild(b); b.addEventListener("click", () => { this._haptic(); this._wishFor(job, { state: o.option }); this._call("input_select", "select_option", job, { option: o.option }); }); upd.push(() => { const on = st(job)?.state === o.option; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); }
     }
     if (phone) { const e = div("tiles", body, `<div><small><ha-icon icon="mdi:cellphone"></ha-icon><span>Phone</span></small><b></b></div>`); upd.push(() => { const s = st(phone); e.querySelector("b").textContent = GONE.includes(s?.state) ? "–" : `${Math.round(s.state)}%`; }); }
+    if (it.mark && !phone) {      // no phone tells where they are
+      const b = document.createElement("button"); b.type = "button"; b.className = "k map gone"; body.appendChild(b);
+      b.addEventListener("click", () => { const to = me()?.state === "home" ? "not_home" : "home"; this._haptic("medium"); this._wishFor(id, { state: to }, 9000); this._hass.callService("script", "turn_on", { entity_id: it.mark, variables: { names: [name], location: to } }).catch((e) => this._toast(`That didn't work: ${e.message || e}`)); this._toast(to === "home" ? `${name} is here` : `${name} has left`); });
+      upd.push(() => { const home = me()?.state === "home"; b.innerHTML = `<ha-icon icon="mdi:home-${home ? "export" : "import"}-outline"></ha-icon><span>${esc(name)} ${home ? "has left" : "has arrived"}</span>`; });
+    }
     const h = document.createElement("h4"); h.textContent = "Coming and going"; body.appendChild(h);
     this._past(div("past", body, "<p>Looking back…</p>"), { hours: 72, none: me()?.state === "home" ? "At home for the last three days" : "Nothing in the last three days", of: [{ entity: id, word: (x) => (x === "home" ? "Came home" : x === "not_home" ? "Out and about" : `At ${x}`) }] }, upd, st);
     const map = document.createElement("button"); map.type = "button"; map.className = "k map"; map.innerHTML = `<ha-icon icon="mdi:map-marker"></ha-icon><span>On the map</span>`; body.appendChild(map);
