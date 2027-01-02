@@ -23,7 +23,7 @@
  *                                  A variant with slide {plane, h, ends: [[fixed edge, width when drawn, width when pushed together]]} (cm from the middle of `plane`) is cloth on a rail: it slides, folds
  *                                  and all. drape_<variant>: where it shows once it is drawn, without what stands in front of it. clean_<variant>_<layer>: that cloth by itself
  *   scene.fx.koi / baths / flows / sparks / twinkle        water with fish in it, water that rises, power on its way, a wand, jewels: where they are. `flows` needs the option of that name
- *                                  how: "drums" (planes dr_*, kit: {drum: [u, v, w, radius]}), "piano" (plane over the keys), "worship": heard as well, on the phone or computer that was tapped
+ *                                  how: "drums" (planes dr_*, kit: {drum: [u, v, w, radius]}), "piano" (plane over the keys, <region>_rest: where the sheet music goes, keys: [lowest note, white keys, width, length in cm]; a random piece each time), "worship": heard as well, on the phone or computer that was tapped
  *   scene.portals                  doorways without a door: their whole opening can be tapped, a small arrow says so
  *   scene.parts                    {region: [polygon]}: the same thing in a second place (a room's other window, round the corner)
  *   scene.fx.shutters              [{prefix, plane, h, rest, slat, rail}]: roller shutters drawn once, all the way down, as <prefix>0. As much of one shows as hangs down (cm; plane = middle of the
@@ -90,7 +90,7 @@
  *
  * Load the file with ?tag=<name> to register the card under another element name, next to an older version.
  */
-const ISO_VERSION = "0.9.4";
+const ISO_VERSION = "0.9.5";
 const ISO_TAG = new URL(import.meta.url).searchParams.get("tag") || "iso-room-card";
 const LAMP_DAY = 0.72, LAMP_NIGHT = 1.6, MOON = 4, TINT = 1;
 
@@ -674,13 +674,53 @@ const GROOVE = (() => {
   hit(16, "cymbal", 1, "R"); hit(16, "kick"); hit(16, "snare", 0.8, "L"); hit(17, "snare", 0.8, "L"); hit(17.5, "floor", 0.9, "L"); hit(18, "cymbal", 1, "R"); hit(18, "kick");
   return out.sort((a, b) => a.t - b.t);
 })();
-// Fuer Elise, as far as everybody knows it. Per bar of six: right hand, left hand ("." nothing)
-const ELISE = (() => {
-  const S = 0.18, N = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, num = (s) => 12 * (+s.slice(-1) + 1) + N[s[0]] + (s[1] === "#" ? 1 : 0), A = ["E5 D#5 E5 B4 D5 C5|. . . . . .", "A4 . . C4 E4 A4|A2 E3 A3 . . .", "B4 . . E4 G#4 B4|E2 E3 G#3 . . .", "C5 . . E4 E5 D#5|A2 E3 A3 . . .", "E5 D#5 E5 B4 D5 C5|. . . . . .", "A4 . . C4 E4 A4|A2 E3 A3 . . .", "B4 . . E4 C5 B4|E2 E3 G#3 . . ."];
-  const bars = [". . . . E5 D#5|. . . . . .", ...A, "A4 . . B4 C5 D5|A2 E3 A3 . . .", "E5 . . G4 F5 E5|C3 G3 C4 . . .", "D5 . . F4 E5 D5|G2 G3 B3 . . .", "C5 . . E4 D5 C5|A2 E3 A3 . . .", "B4 . E4 E5 E5 D#5|E2 E3 . . . .", ...A, "A4 . . . . .|A2 E3 A3 . . ."], out = [];
-  bars.forEach((b, n) => b.split("|").forEach((h, hand) => h.split(" ").forEach((s, i) => { if (s !== ".") out.push({ t: ((n - 1) * 6 + i + 2) * S + (n > 17 ? i * 0.05 : 0), key: num(s), v: hand ? 0.5 : i ? 0.72 : 0.85, play: ["piano", num(s)] }); })));
-  return out.sort((a, b) => a.t - b.t);
+// The piano's pieces, all long out of copyright. Two lines each, right and left hand: notes one after the other, "+" together, "/n" how many steps long (1 if nothing is said), "." a rest
+const PIECES = (() => {
+  const N = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, num = (s) => 12 * (+s.slice(-1) + 1) + N[s[0]] + (s[1] === "#" ? 1 : 0);
+  const piece = (title, by, step, right, left, slow = 1) => {
+    const notes = [];
+    let end = 0;
+    for (const [hand, line] of [right, left].entries()) {
+      let at = 0;
+      for (const w of line.split(/[\s|]+/).filter(Boolean)) {
+        const [what, n = 1] = w.split("/");
+        if (what !== ".") what.split("+").forEach((s, i) => notes.push({ t: at * step + i * 0.012, key: num(s), hand, v: hand ? 0.5 : 0.82, play: ["piano", num(s)] }));
+        at += +n;
+      }
+      end = Math.max(end, at);
+    }
+    const last = end * step, from = last * 0.9;      // it slows down a little towards the end
+    for (const g of notes) if (g.t > from) g.t += ((g.t - from) ** 2 / (last - from)) * 0.45 * slow;
+    notes.sort((a, b) => a.t - b.t);
+    return { title, by, notes, secs: Math.ceil(notes.at(-1).t + 2.6) };
+  };
+  const bach = ["C4 E4 G4 C5 E5", "C4 D4 A4 D5 F5", "B3 D4 G4 D5 F5", "C4 E4 G4 C5 E5", "C4 E4 A4 E5 A5", "C4 D4 F#4 A4 D5", "B3 D4 G4 D5 G5", "B3 C4 E4 G4 C5", "A3 C4 E4 G4 C5", "D3 A3 D4 F#4 C5", "G3 B3 D4 G4 B4"].map((b) => b.split(" "));
+  const elise = ["E5 D#5 E5 B4 D5 C5|./6", "A4/3 C4 E4 A4|A2 E3 A3 ./3", "B4/3 E4 G#4 B4|E2 E3 G#3 ./3", "C5/3 E4 E5 D#5|A2 E3 A3 ./3", "E5 D#5 E5 B4 D5 C5|./6", "A4/3 C4 E4 A4|A2 E3 A3 ./3", "B4/3 E4 C5 B4|E2 E3 G#3 ./3"];
+  const fuer = ["E5 D#5|./2", ...elise, "A4/3 B4 C5 D5|A2 E3 A3 ./3", "E5/3 G4 F5 E5|C3 G3 C4 ./3", "D5/3 F4 E5 D5|G2 G3 B3 ./3", "C5/3 E4 D5 C5|A2 E3 A3 ./3", "B4/2 E4 E5 E5 D#5|E2 E3 ./4", ...elise, "A4/6|A2 E3 A3 ./3"].map((b) => b.split("|"));
+  const roll = { D: "D3 A3 D4 F#4", A: "A2 E3 A3 C#4", b: "B2 F#3 B3 D4", f: "F#2 C#3 F#3 A3", G: "G2 D3 G3 B3" }, ground = ["D", "A", "b", "f", "G", "D", "G", "A"].map((c) => roll[c]).join(" ");
+  const rag = { C: "C3 E3+G3+C4 G2 E3+G3+C4", F: "F2 F3+A3+C4 C3 F3+A3+C4", G: "G2 E3+G3+C4 G2 F3+G3+B3", D: "D3 F#3+A3+C4 A2 F#3+A3+C4", H: "G2 F3+G3+B3 D3 F3+G3+B3" }, oom = (bars) => bars.split("").map((c) => rag[c].split(" ").map((w) => `${w}/2`).join(" ")).join(" ");
+  return [
+    piece("Für Elise", "Beethoven", 0.18, fuer.map((b) => b[0]).join(" "), fuer.map((b) => b[1]).join(" ")),
+    piece("Prelude in C", "Bach", 0.15, [...bach.map(([, , c, d, e]) => `./2 ${c} ${d} ${e} ${c} ${d} ${e}`).flatMap((h) => [h, h]), "C5+E5+G5/8"].join(" "), [...bach.map(([a, b_]) => `${a} ${b_}/7`).flatMap((h) => [h, h]), "C3+G3+C4/8"].join(" ")),
+    piece("Minuet in G", "Petzold, from Bach's notebook", 0.225,
+      "D5/2 G4 A4 B4 C5 | D5/2 G4/2 G4/2 | E5/2 C5 D5 E5 F#5 | G5/2 G4/2 G4/2 | C5/2 D5 C5 B4 A4 | B4/2 C5 B4 A4 G4 | F#4/2 G4 A4 B4 G4 | A4/6 | D5/2 G4 A4 B4 C5 | D5/2 G4/2 G4/2 | E5/2 C5 D5 E5 F#5 | G5/2 G4/2 G4/2 | C5/2 D5 C5 B4 A4 | B4/2 C5 B4 A4 G4 | A4/2 B4 A4 G4 F#4 | G4/6",
+      "G3+B3+D4/4 A3/2 | B3/6 | C4/6 | B3/6 | A3/6 | G3/6 | D4/2 B3/2 G3/2 | D4/2 D3 C4 B3 A3 | B3/4 A3/2 | G3/2 B3/2 G3/2 | C4/6 | B3/2 C4 B3 A3 G3 | A3/4 F#3/2 | G3/4 B3/2 | C4/2 D4/2 D3/2 | G2+G3/6"),
+    piece("Moonlight Sonata", "Beethoven", 0.31,
+      "G#3 C#4 E4 G#3 C#4 E4 G#3 C#4 E4 G#3 C#4 E4 | G#3 C#4 E4 G#3 C#4 E4 G#3 C#4 E4 G#3 C#4 E4 | A3 C#4 E4 A3 C#4 E4 A3 D4 F#4 A3 D4 F#4 | G#3 C4 F#4 G#3 C#4 E4 G#3 C#4 D#4 F#3 C4 D#4 | E3 G#3 C#4 G#3 C#4 E4 G#3 C#4 E4 G#3+G#4 C#4 E4 | G#3+G#4 D#4 F#4 G#3 D#4 F#4 G#3 D#4 F#4 G#3+G#4 D#4 F#4 | G#3+G#4 C#4 E4/6",
+      "C#2+C#3/12 | B1+B2/12 | A1+A2/6 F#1+F#2/6 | G#1+G#2/6 G#1+G#2/6 | C#2+G#2+C#3/12 | C2+G#2+C3/12 | C#2+C#3/8", 0.6),
+    piece("The Entertainer", "Joplin", 0.17,
+      "D4 D#4 | E4 C5/2 E4 C5/2 E4 C5/6 C5 D5 D#5 | E5 C5 D5 E5/2 B4 D5/2 | C5/6 D4 D#4 | E4 C5/2 E4 C5/2 E4 C5/7 A4 G4 | F#4 A4 C5 E5/2 D5 C5 A4 | D5/6 D4 D#4 | E4 C5/2 E4 C5/2 E4 C5/6 C5 D5 D#5 | E5 C5 D5 E5/2 B4 D5/2 | C5/6 C5 D5 | E5 C5 D5 E5/2 C5 D5 C5 | E5 C5 D5 E5/2 C5 D5 C5 | E5 C5 D5 E5/2 B4 D5/2 | E4+G4+C5/8",
+      `./2 ${oom("CFGCCCDHCFGCCFG")} C2+C3/8`),
+    piece("Canon in D", "Pachelbel", 0.29,
+      "F#5/4 E5/4 D5/4 C#5/4 B4/4 A4/4 B4/4 C#5/4 | F#5+D5/4 E5+C#5/4 D5+B4/4 C#5+A4/4 B4+G4/4 A4+F#4/4 B4+G4/4 C#5+E4/4 | D5+F#4/8",
+      `${ground} ${ground} D2+D3+A3/8`),
+    piece("Ode to Joy", "Beethoven", 0.2,
+      "E4/2 E4/2 F4/2 G4/2 | G4/2 F4/2 E4/2 D4/2 | C4/2 C4/2 D4/2 E4/2 | E4/3 D4 D4/4 | E4/2 E4/2 F4/2 G4/2 | G4/2 F4/2 E4/2 D4/2 | C4/2 C4/2 D4/2 E4/2 | D4/3 C4 C4/4 | D4/2 D4/2 E4/2 C4/2 | D4/2 E4 F4 E4/2 C4/2 | D4/2 E4 F4 E4/2 D4/2 | C4/2 D4/2 G3/2 E4+E5/2 | E4+E5/2 E4+E5/2 F4+F5/2 G4+G5/2 | G4+G5/2 F4+F5/2 E4+E5/2 D4+D5/2 | C4+C5/2 C4+C5/2 D4+D5/2 E4+E5/2 | D4+D5/3 C4+C5 C4+E4+C5/4",
+      "C3 G3 E3 G3 C3 G3 E3 G3 | G2 D3 B2 D3 G2 D3 B2 D3 | C3 G3 E3 G3 C3 G3 E3 G3 | G2 D3 B2 D3 G2 D3 B2 D3 | C3 G3 E3 G3 C3 G3 E3 G3 | G2 D3 B2 D3 G2 D3 B2 D3 | C3 G3 E3 G3 C3 G3 E3 G3 | G2 D3 B2 D3 C3 G3 C3/2 | G2 D3 B2 D3 C3 G3 E3 G3 | G2 D3 B2 D3 C3 G3 E3 G3 | G2 D3 B2 D3 G#2 E3 B2 E3 | A2/2 D3/2 G2/4 | C3 G3 E3 G3 C3 G3 E3 G3 | G2 D3 B2 D3 G2 D3 B2 D3 | C3 G3 E3 G3 C3 G3 E3 G3 | G2 D3 B2 D3 C2+C3+G3/4"),
+  ];
 })();
+// Another one every time: all of them come by, in a random order, before one comes again
+const nextPiece = (() => { let bag = [], last; return () => { if (!bag.length) { bag = [...PIECES].sort(() => Math.random() - 0.5); if (bag.at(-1) === last) bag.reverse(); } return (last = bag.pop()); }; })();
 
 // Koi: how long (cm), body and fins, and patches of another colour: [where along the body (0 nose, 1 tail), how far to the side (-1 to 1), half its length, half its width (parts of the fish), colour]
 const KOI = [
@@ -2497,7 +2537,10 @@ class IsoRoomCard extends HTMLElement {
     this._show_?.stop(); this._show_ = null;
     if (on) { this._play[a.name] = { ...on, end: now }; this._nearer(); this._changed(); return; }
     for (const b of this._acts()) if (["drums", "piano", "worship"].includes(b.how) && this._acting(b.name)) this._play[b.name].end = now;
-    this._show_ = perform(a.how === "drums" ? GROOVE : a.how === "piano" ? ELISE : [0.35, 3.7].map((t) => ({ t, play: ["roar"] })), { worship: 1, piano: 0.5, drums: 0.45 }[a.how]);
+    const piece = a.how === "piano" ? nextPiece() : null;
+    if (piece) a = { ...a, secs: piece.secs };
+    this._show_ = perform(a.how === "drums" ? GROOVE : piece ? piece.notes : [0.35, 3.7].map((t) => ({ t, play: ["roar"] })), { worship: 1, piano: 0.5, drums: 0.45 }[a.how]);
+    if (piece) { this._show_.piece = piece; this._toast(`${piece.title} (${piece.by})`, 4000); }
     this._play[a.name] = { since: now, until: now + a.secs * 1000, end: 0 };
     const pl = this._scene.planes?.[{ drums: "dr_snare", piano: "piano", worship: "monkey" }[a.how]];
     if (pl) this._nearer(a.how === "drums" ? this._kit(a)(0, 0, 50) : pl.c, a);
@@ -2557,19 +2600,39 @@ class IsoRoomCard extends HTMLElement {
     }, { name: "drums" }).on = false;
   }
 
-  // The keys go down and light up by themselves, and the notes fly off
+  // The keys go down and light up by themselves, the notes fly off, and the sheet music on the rest keeps up. keys: [lowest note (a C or an A), white keys, their width together, their length]
   _pianist(a, pl) {
-    const swarm = new Swarm(), unit = Math.hypot(pl.u[0], pl.v[0]), R = 90 * unit, W = 66 / 36, LOW = 36, IN = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6], DARK = [1, 3, 6, 8, 10];
-    const key = (m) => { const k = (m - LOW) % 12, i = Math.floor((m - LOW) / 12) * 7 + IN[k], dark = DARK.includes(k), u = -33 + (i + (dark ? 1 : 0.5)) * W; return { u, w: dark ? 0.55 : W / 2 - 0.08, lo: dark ? -1.5 : -6.5, hi: dark ? 6.5 : -1.5, dark }; };
+    const [LOW, many, wide, long] = a.keys || [36, 36, 66, 13], rest = this._scene.planes[`${a.region}_rest`], seen = !a.keys || !!rest, swarm = new Swarm(), unit = Math.hypot(pl.u[0], pl.v[0]), W = wide / many, IN = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6], DARK = [1, 3, 6, 8, 10];
+    const white = (m) => Math.floor(m / 12) * 7 + IN[m % 12], first = white(LOW), edge = long / 2, cut = -long * 0.13;
+    const key = (m) => { const dark = DARK.includes(m % 12), u = -wide / 2 + (white(m) - first + (dark ? 1 : 0.5)) * W; return { u, w: dark ? 0.6 : W / 2 - 0.08, lo: dark ? cut : -edge, hi: dark ? edge : cut, dark }; };
+    const ends = [-1, 1].map((e) => this._on(pl, (e * wide) / 2, 0)), pad = 40 * unit, x0 = Math.min(ends[0][0], ends[1][0]) - pad, x1 = Math.max(ends[0][0], ends[1][0]) + pad, y0 = Math.min(ends[0][1], ends[1][1]) - 95 * unit, y1 = Math.max(ends[0][1], ends[1][1]) + pad;
     let told = -1;
-    this._film([pl.c[0] - R, pl.c[1] - R * 1.5, 2 * R, 2 * R], (x, t, dt, px) => {
-      const p = this._acting(a.name), s = this._show_, now = s ? (performance.now() - s.at()) / 1000 : -1;
-      if (!p || !s) { told = -1; return swarm.draw(x, dt); }
-      for (const g of ELISE) {
+    // The sheet: lies on the rest as long as it is played, the notes that have sounded in colour
+    const sheet = (x, piece, now, show) => {
+      const w = 40, h = 16, page = 5.5, n = Math.max(0, Math.floor(now / page)), notes = piece.notes.filter((g) => !g.hand && g.t >= n * page && g.t < (n + 1) * page);
+      x.save(); x.transform(rest.u[0], rest.u[1], -rest.v[0], -rest.v[1], rest.c[0], rest.c[1]);      // from here on in cm on the rest, down is down
+      x.globalAlpha = show; x.fillStyle = "#fbf8ef"; x.fillRect(-w / 2, -h / 2 + 0.6, w, h - 0.6); x.fillStyle = "rgba(0,0,0,.14)"; x.fillRect(-0.15, -h / 2 + 0.6, 0.3, h - 0.6);
+      x.fillStyle = "#3a3330"; x.font = "600 1.9px Georgia, serif"; x.textAlign = "center"; x.fillText(piece.title, -w / 4, -h / 2 + 3);
+      for (const side of [0, 1]) for (const row of [0, 1]) {
+        const left = -w / 2 + 1.6 + (side * w) / 2, top = -h / 2 + 5 + row * 5.2;
+        x.fillStyle = "rgba(58,51,48,.55)"; for (let i = 0; i < 5; i++) x.fillRect(left, top + i * 0.62, w / 2 - 3.2, 0.1);
+      }
+      for (const g of notes) {
+        const q = ((g.t - n * page) / page) * 4, part = Math.floor(q), side = part >> 1, row = part & 1, nx = -w / 2 + 2.6 + (side * w) / 2 + (q - part) * (w / 2 - 5), ny = -h / 2 + 5 + row * 5.2 + 2.48 - (white(g.key) - 37) * 0.31, past = g.t <= now;
+        x.fillStyle = past ? `hsl(${(g.key * 29) % 360} 75% 46%)` : "#3a3330"; x.beginPath(); x.ellipse(nx, ny, 0.52, 0.38, -0.35, 0, TAU); x.fill(); x.fillRect(nx + 0.38, ny - 2, 0.13, 2);
+      }
+      x.restore();
+    };
+    this._film([x0, y0, x1 - x0, y1 - y0], (x, t, dt, px) => {
+      const p = this._acting(a.name), s = this._show_, piece = s?.piece, now = s ? (performance.now() - s.at()) / 1000 : -1;
+      if (!p || !piece) { told = -1; return swarm.draw(x, dt); }
+      if (rest) sheet(x, piece, now, smooth((now + 0.15) / 0.5) * smooth((piece.secs - now) / 0.7));
+      for (const g of piece.notes) {
         const age = now - g.t; if (age < 0 || age > 0.55) continue;
-        const k = key(g.key), f = 1 - smooth((age - 0.16) / 0.38), hue = (g.key * 29) % 360, q = [[-1, k.lo], [1, k.lo], [1, k.hi], [-1, k.hi]].map(([a_, v]) => this._on(pl, k.u + a_ * k.w, v)), mid = this._on(pl, k.u, (k.lo + k.hi) / 2);
-        if (g.t > told) { told = g.t; swarm.add({ x: mid[0], y: mid[1] - 2 * unit, vx: rnd(-14, 14) * px, vy: rnd(-62, -42) * px, g: 6 * px, sway: rnd(2, 5) * px, size: rnd(6.5, 9.5) * px, life: rnd(1.6, 2.4), color: `hsl(${hue} 90% 74%)`, shape: "note", turn: rnd(-0.2, 0.2), halo: "255,236,190" }); }
-        x.globalAlpha = f; x.fillStyle = `hsl(${hue} 95% ${k.dark ? 58 : 66}%)`; x.beginPath(); q.forEach((c) => x.lineTo(...c)); x.closePath(); x.fill();
+        const k = key(g.key), f = 1 - smooth((age - 0.16) / 0.38), hue = (g.key * 29) % 360, mid = this._on(pl, k.u, (k.lo + k.hi) / 2);
+        if (g.t > told) { told = g.t; swarm.add({ x: mid[0], y: mid[1] - (seen ? 2 : 14) * unit, vx: rnd(-14, 14) * px, vy: rnd(-62, -42) * px, g: 6 * px, sway: rnd(2, 5) * px, size: rnd(6.5, 9.5) * px, life: rnd(1.6, 2.4), color: `hsl(${hue} 90% 74%)`, shape: "note", turn: rnd(-0.2, 0.2), halo: "255,236,190" }); }
+        if (!seen) continue;      // from behind the keys are out of sight
+        x.globalAlpha = f; x.fillStyle = `hsl(${hue} 95% ${k.dark ? 58 : 66}%)`; x.beginPath(); [[-1, k.lo], [1, k.lo], [1, k.hi], [-1, k.hi]].forEach(([e, v]) => x.lineTo(...this._on(pl, k.u + e * k.w, v))); x.closePath(); x.fill();
         x.globalCompositeOperation = "lighter"; x.globalAlpha = 0.5 * f; shine(x, "255,214,140", mid[0], mid[1], Math.max(7 * unit, 9 * px)); x.globalCompositeOperation = "source-over";
       }
       x.globalAlpha = 1;
